@@ -1,6 +1,6 @@
 import unittest
 
-from textutil import slugify, truncate, word_count
+from textutil import capitalize_words, slugify, truncate, word_count
 
 
 class SlugifyTest(unittest.TestCase):
@@ -65,6 +65,21 @@ class TruncateTest(unittest.TestCase):
     def test_tiny_n(self):
         self.assertEqual(truncate("hello", 1), "…")
         self.assertEqual(truncate("hello", 0), "")
+
+
+class CapitalizeWordsTest(unittest.TestCase):
+    def test_capitalizes_first_letter_and_lowercases_rest(self):
+        self.assertEqual(capitalize_words("hELLO wORLD"), "Hello World")
+
+    def test_preserves_whitespace(self):
+        self.assertEqual(capitalize_words("  a\tb\n\nc  "), "  A\tB\n\nC  ")
+
+    def test_empty_and_blank(self):
+        self.assertEqual(capitalize_words(""), "")
+        self.assertEqual(capitalize_words("   "), "   ")
+
+    def test_non_letter_start_and_chinese(self):
+        self.assertEqual(capitalize_words("3d 你好 -ABC"), "3d 你好 -abc")
 
 
 if __name__ == "__main__":

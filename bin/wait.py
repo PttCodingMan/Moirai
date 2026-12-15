@@ -180,8 +180,14 @@ class Waiter:
                 checks = moirai.api(f"commits/{head}/check-runs?check_name={self.check}")["check_runs"]
                 red = first_red_check(checks)
                 if red == "skipped":
-                    self.finish(Exit(2, f"PR #{pr}: {self.check} was skipped, so nothing was tested. The CI summary"
-                                        " job needs if: always() and must fail when any of its needs fails"))
+                    # Auto-merge turned on while CI ran merges the PR the moment the check is skipped: stop it, and
+                    # if it is too late, go on as for any merged PR so its red $BASE gets an owner
+                    if pull["auto_merge"] is not None:
+                        moirai.execute("gh", "pr", "merge", str(pr), "--disable-auto", quiet=True)
+                        pull = moirai.api(f"pulls/{pr}")
+                        if pull["merged"]:
+                            return pull
+                    self.finish(Exit(2, f"PR #{pr}: {self.skipped_check()}"))
                 if red:
                     # Not behind, the PR contains $BASE's latest commit and its CI tests the same base as $BASE's CI;
                     # when $BASE is red too, the red may not be this PR's
@@ -206,7 +212,15 @@ class Waiter:
                         print(f"PR #{pr}: merged directly")
             self.tick(why)
 
+    def skipped_check(self):
+        return (f"{self.check} was skipped, so nothing was tested. The CI summary job needs if: always()"
+                " and must fail when any of its needs fails")
+
     def report_merge(self, pull):
+        # GitHub usually merges a PR whose check was skipped before the loop above sees the skip
+        checks = moirai.api(f"commits/{pull['head']['sha']}/check-runs?check_name={self.check}")["check_runs"]
+        if first_red_check(checks) == "skipped":
+            print(f"PR #{self.pr} merged although {self.skipped_check()}")
         # The time spent queueing and the number of updates; when these grow, one-at-a-time merging slows delivery
         events = moirai.api(f"issues/{self.pr}/events?per_page=100")
         ready = next((e["created_at"] for e in events if e["event"] == "ready_for_review"), pull["created_at"])

@@ -8,13 +8,19 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
 - Your PR is the one for the branch checked out in your worktree (`gh pr view` there). If you already have one open, finish it first; a red PR comes before new work.
 - Check the latest `beta` run (`gh run list --branch beta --event push --limit 1`). If `beta` is red and no open PR fixes it, fixing it is your next task.
 - Run `scripts/start.sh <branch> "<title>" "<scope>"` before writing code. It creates a worktree branched from `beta`, opens a draft PR and prints the worktree path. Work only in that worktree. If it says the limit is reached, don't start.
-- Then run `scripts/start.sh` again. If an older open PR covers the same work, including a fix for a red `beta`, close yours with `gh pr close <PR> --delete-branch`, remove your worktree and pick another task.
+- Then run `scripts/start.sh` again. If an older open PR covers the same work, including a fix for a red `beta`, close yours (see **Closing a PR**) and pick another task.
 
 **Work**
 
 - Push often. If the scope changes, edit the `Scope:` line in the PR body.
 - Every feature ships with tests, including one that walks through it as a user would. They are the only thing that tells other agents they broke it.
-- If you stop, close the PR and say why.
+- If you stop, close the PR (see **Closing a PR**).
+
+**Closing a PR**
+
+- Run this outside your worktree, in the directory where you ran `scripts/start.sh`: `git worktree remove <worktree> && gh pr close <PR> --delete-branch --comment "<why>"`.
+- The worktree has to go first: while it exists, `gh` can't delete the branch and leaves the remote branch behind.
+- If `git worktree remove` refuses because of untracked files, deal with them and run it again. The PR stays open until it succeeds.
 
 **Merge**
 

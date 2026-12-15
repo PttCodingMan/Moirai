@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 800" role="img" data-theme="dark" font-family='system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'>
+  <title>With and without Moirai</title>
+  <desc>Two PRs are each green. Without Moirai both merge into main, main breaks, users get it and nobody owns the fix. With Moirai, PR B is updated with PR A and retested, turns red, its agent fixes it, and a person promotes a tried version to main.</desc>
+  <style><![CDATA[
+    svg { --bg:#FAF9F5; --surface:#F3F1EA; --border:#D6D3C7; --text:#3D3A33; --muted:#8A867C;
+          --pri:#C2552E; --pri-fill:#FBEDE7; --pri-text:#7A2E14;
+          --sec:#5B7A2E; --sec-fill:#EEF3E6; --sec-text:#364B17;
+          --bad:#B3261E; --bad-fill:#FCEBEA; --bad-text:#7A1A14; }
+    @media (prefers-color-scheme: dark) {
+      svg:not([data-theme="light"]) {
+        --bg:#1F1E1B; --surface:#2A2925; --border:#45423B; --text:#E8E4D8; --muted:#8F8A7E;
+        --pri:#E07A52; --pri-fill:#3A2219; --pri-text:#F6C9B5;
+        --sec:#9CBF6B; --sec-fill:#263020; --sec-text:#D3E6B8;
+        --bad:#F2928A; --bad-fill:#3B1E1C; --bad-text:#F9C9C4; }
+    }
+    svg[data-theme="dark"] {
+      --bg:#1F1E1B; --surface:#2A2925; --border:#45423B; --text:#E8E4D8; --muted:#8F8A7E;
+      --pri:#E07A52; --pri-fill:#3A2219; --pri-text:#F6C9B5;
+      --sec:#9CBF6B; --sec-fill:#263020; --sec-text:#D3E6B8;
+      --bad:#F2928A; --bad-fill:#3B1E1C; --bad-text:#F9C9C4; }
+
+    .canvas { fill: var(--bg); }
+    .boundary { fill: none; stroke: var(--border); stroke-width: 1.25; stroke-dasharray: 6 4; }
+    .boundary-label { fill: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+
+    .node rect, .node path, .node ellipse { fill: var(--surface); stroke: var(--border); stroke-width: 1.25; }
+    .node .title { fill: var(--text); font-size: 14px; font-weight: 600; }
+    .node .sub { fill: var(--muted); font-size: 12px; }
+    .node.primary rect { fill: var(--pri-fill); stroke: var(--pri); stroke-width: 1.5; }
+    .node.primary .title { fill: var(--pri-text); }
+    .node.primary .sub { fill: var(--pri); }
+    .node.data rect, .node.data path, .node.data ellipse { fill: var(--sec-fill); stroke: var(--sec); }
+    .node.data .title { fill: var(--sec-text); }
+    .node.data .sub { fill: var(--sec); }
+    .node.bad rect { fill: var(--bad-fill); stroke: var(--bad); stroke-width: 1.5; stroke-dasharray: 5 3; }
+    .node.bad .title { fill: var(--bad-text); }
+    .node.bad .sub { fill: var(--bad); }
+    .node.external rect { fill: none; stroke: var(--muted); stroke-dasharray: 4 3; }
+
+    text { dominant-baseline: central; }
+    .c { text-anchor: middle; }
+
+    .edge { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-linejoin: round; marker-end: url(#arrow); }
+    .edge.async { stroke-dasharray: 5 4; }
+    .edge-label { fill: var(--muted); font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .legend text { fill: var(--muted); font-size: 12px; }
+  ]]></style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1.5 1.5 L8.5 5 L1.5 8.5" fill="none" style="stroke:var(--muted)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect class="canvas" width="760" height="800" rx="12"/>
+  <rect class="boundary" x="24" y="24" width="348" height="712" rx="12"/><text class="boundary-label" x="356" y="46" text-anchor="end">Without Moirai</text>
+  <rect class="boundary" x="388" y="24" width="348" height="712" rx="12"/><text class="boundary-label" x="720" y="46" text-anchor="end">With Moirai</text>
+  <g class="node data" transform="translate(48,72)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">PR A</text><text class="sub c" x="70" y="38">renames f to g</text></g>
+  <g class="node data" transform="translate(208,72)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">PR B</text><text class="sub c" x="70" y="38">still calls f</text></g>
+  <text class="edge-label c" x="198" y="150">both green, both merged</text>
+  <path class="edge" d="M118 128 V168 H176 V214"/>
+  <path class="edge" d="M278 128 V168 H220 V214"/>
+  <g class="node data" transform="translate(142,216)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">main</text><text class="sub c" x="56" y="52">A + B</text></g>
+  <path class="edge" d="M198 288 V350"/>
+  <text class="edge-label" x="210" y="320">shipped</text>
+  <g class="node bad" transform="translate(110,352)"><rect width="176" height="56" rx="8"/><text class="title c" x="88" y="20">main is broken</text><text class="sub c" x="88" y="38">B calls a missing f</text></g>
+  <path class="edge" d="M198 408 V478"/>
+  <text class="edge-label" x="210" y="444">found later</text>
+  <g class="node bad" transform="translate(110,480)"><rect width="176" height="56" rx="8"/><text class="title c" x="88" y="20">Nobody owns it</text><text class="sub c" x="88" y="38">users already have it</text></g>
+  <g class="node data" transform="translate(412,72)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">PR A</text><text class="sub c" x="70" y="38">renames f to g</text></g>
+  <g class="node data" transform="translate(572,72)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">PR B</text><text class="sub c" x="70" y="38">still calls f</text></g>
+  <path class="edge" d="M482 128 V214"/>
+  <text class="edge-label" x="494" y="172">green, merged</text>
+  <g class="node data" transform="translate(426,216)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">beta</text><text class="sub c" x="56" y="52">A merged</text></g>
+  <path class="edge" d="M642 128 V214"/>
+  <text class="edge-label" x="654" y="172">behind</text>
+  <g class="node" transform="translate(572,216)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">Updated</text><text class="sub c" x="70" y="38">retested with A</text></g>
+  <path class="edge" d="M642 272 V318"/>
+  <g class="node bad" transform="translate(572,320)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">Red, exit 2</text><text class="sub c" x="70" y="38">f is gone</text></g>
+  <path class="edge" d="M642 376 V422"/>
+  <g class="node" transform="translate(572,424)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">B's agent fixes</text><text class="sub c" x="70" y="38">now calls g</text></g>
+  <path class="edge" d="M642 480 V526"/>
+  <text class="edge-label" x="630" y="504" text-anchor="end">green, merged</text>
+  <g class="node data" transform="translate(586,528)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">beta</text><text class="sub c" x="56" y="52">A + B</text></g>
+  <path class="edge" d="M586 564 H554"/>
+  <g class="node primary" transform="translate(412,536)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">Person tries it</text><text class="sub c" x="70" y="38">picks a version</text></g>
+  <path class="edge" d="M482 592 V638"/>
+  <text class="edge-label" x="494" y="616">promote</text>
+  <g class="node data" transform="translate(426,640)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">main</text><text class="sub c" x="56" y="52">approved commit</text></g>
+  <g class="legend" transform="translate(24,768)"><g class="node"><rect x="0" y="-7" width="24" height="14" rx="3"/></g><text x="32" y="0">Step</text><g class="node primary"><rect x="120" y="-7" width="24" height="14" rx="3"/></g><text x="152" y="0">By a person</text><g class="node bad"><rect x="270" y="-7" width="24" height="14" rx="3"/></g><text x="302" y="0">Problem</text><g class="node data"><rect x="400" y="-7" width="24" height="14" rx="3"/></g><text x="432" y="0">PR, branch, version</text></g>
+</svg>

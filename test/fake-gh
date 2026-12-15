@@ -9,6 +9,9 @@ def jq(out): sys.exit(subprocess.run(["jq", "-r", opt("--jq") or "."], input=jso
 if a[0] != "api":
     log(*a)
     if a[:2] == ["pr", "list"]: jq(S.get("prs", []))
+    # merge_fails：auto 只讓開 auto-merge 失敗（PR 已經能直接合併），all 連直接合併也失敗
+    if a[:2] == ["pr", "merge"] and (S.get("merge_fails") == "all" or (S.get("merge_fails") == "auto" and "--auto" in a)):
+        sys.exit("GraphQL: Pull request is in clean status")
     sys.exit(0)
 path = next(x for x in a[1:] if x.startswith("repos/")).replace("repos/{owner}/{repo}", "")
 method = opt("-X") or "GET"

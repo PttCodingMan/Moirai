@@ -102,12 +102,12 @@ logged "wait：把 draft 標成 ready" "pr ready 1"
 state "{\"pull\":$(pr),\"behind\":2,\"update_conflict\":true,\"checks\":[]}"; check "wait：有衝突" 5 "conflicts with beta" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr ',"mergeable_state":"dirty"'),\"checks\":[]}"
 check "wait：沒落後就不信舊的衝突狀態" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
-state "{\"pull\":$(pr),\"checks\":[\"failure\"]}";               check "wait：PR 紅燈" 2 "is red" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$(pr),\"checks\":[\"failure\"],\"runs\":[]}";   check "wait：PR 紅燈" 2 "is red" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr),\"checks\":[\"skipped\"]}";               check "wait：彙總檢查被略過算紅燈" 2 "if: always()" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr ',"auto_merge":null'),\"checks\":[]}";      check "wait：沒開 auto-merge 照樣等" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
 logged "wait：幫忙開 auto-merge" "pr merge 1 --auto --merge"
 noauto=$(pr ',"auto_merge":null')
-state "{\"pull\":$noauto,\"checks\":[\"failure\"]}";              check "wait：沒開 auto-merge 也先報紅燈" 2 "is red" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$noauto,\"checks\":[\"failure\"],\"runs\":[]}";  check "wait：沒開 auto-merge 也先報紅燈" 2 "is red" "$ROOT/bin/wait.sh" 1
 notlogged "wait：紅燈不開 auto-merge" "pr merge"
 state "{\"pull\":$noauto,\"checks\":[\"skipped\"]}";              check "wait：沒開 auto-merge 也先報檢查被略過" 2 "if: always()" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$noauto,\"behind\":2,\"update_conflict\":true,\"checks\":[]}"
@@ -122,6 +122,28 @@ state "{\"pull\":$noauto,\"checks\":[],\"merge_fails\":\"all\"}"
 check "wait：連直接合併都失敗就報出錯" 8 "wait.sh failed" "$ROOT/bin/wait.sh" 1
 state '{}';                                                      check "wait：查不到 PR 就報出錯" 8 "wait.sh failed" "$ROOT/bin/wait.sh" 1
 check "wait：沒給 PR 編號" 8 "wait.sh <PR number>" "$ROOT/bin/wait.sh"
+check "wait：不認得的參數" 8 "usage" "$ROOT/bin/wait.sh" 1 --bogus
+# beta 的 run：new 包含這個 PR，old 不包含
+Rn='{"conclusion":"failure","head_sha":"new","id":78}'; Gn='{"conclusion":"success","head_sha":"new"}'
+Ro='{"conclusion":"failure","head_sha":"old77777","id":77}'; Go='{"conclusion":"success","head_sha":"old"}'
+In='{"conclusion":null,"status":"in_progress","head_sha":"new"}'; Io='{"conclusion":null,"status":"in_progress","head_sha":"old"}'
+redpr() { echo "{\"pull\":${2:-$(pr)},\"checks\":[\"failure\"],\"runs\":[$1]}"; }
+state "$(redpr "$Go")";  check "wait：PR 紅燈、beta 綠燈算自己的" 2 "is red; fix it first" "$ROOT/bin/wait.sh" 1
+state "$(redpr "$Ro")";  check "wait：PR 紅燈、beta 也紅" 9 "is red, and so is beta (old7777, run 77)" "$ROOT/bin/wait.sh" 1
+state "$(redpr "$Ro" "$noauto")"; check "wait：beta 也紅時先報 9" 9 "so is beta" "$ROOT/bin/wait.sh" 1
+notlogged "wait：beta 也紅時不開 auto-merge" "pr merge"
+cancelled='{"conclusion":"cancelled","head_sha":"x"}'
+state "$(redpr "$cancelled,$Ro")"
+check "wait：判斷 beta 時略過被取消的 run" 9 "so is beta" "$ROOT/bin/wait.sh" 1
+state "$(redpr "$Io,$Ro")"; check "wait：beta 還在跑就先等" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+state "$(redpr "$Io,$Go")"; check "wait：等 beta 跑完才判斷紅燈是誰的" 4 "whether beta is red too" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+state "$(redpr "$Ro" "$noauto")"
+check "wait：--wait-red 等 beta 修好" 4 "beta isn't fixed yet" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1 --wait-red
+notlogged "wait：--wait-red 等的時候不開 auto-merge" "pr merge"
+state "$(redpr "$Go")";  check "wait：--wait-red 遇到自己的紅燈照樣報" 2 "is red; fix it first" "$ROOT/bin/wait.sh" 1 --wait-red
+state "{\"pull\":$(pr),\"checks\":[\"failure\"],\"runs\":[$Ro],\"then\":[{},{\"top\":{\"behind\":1}},{\"merged\":true,\"state\":\"closed\",\"top\":{\"runs\":[$Gn,$Ro]}}]}"
+check "wait：--wait-red 在 beta 修好後更新、重測、合併" 0 "is ready to try" "$ROOT/bin/wait.sh" 1 --wait-red
+logged "wait：beta 修好後更新分支" "PUT /pulls/1/update-branch"
 state "{\"pull\":$(pr ',"state":"closed"'),\"checks\":[]}";       check "wait：PR 被關閉" 1 "was closed" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr),\"checks\":[]}";                          check "wait：逾時" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr),\"behind\":2,\"checks\":[\"failure\"],\"then\":[{},$done_],\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
@@ -147,6 +169,18 @@ check "wait：run 被取消就繼續等" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin
 old='{"conclusion":"success","head_sha":"old"}'
 state "{\"pull\":$m,\"runs\":[$old,$old,$old]}";                   check "wait：只改文件，沒有 CI" 0 "didn't trigger CI" "$ROOT/bin/wait.sh" 1
 called "wait：遇到不含 PR 的 run 就不再往前比對" 1 "/compare/m..."
+state "{\"pull\":$m,\"runs\":[$Rn,$Ro]}";  check "wait：合併前 beta 就紅了" 9 "already was before PR #1 merged" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$m,\"runs\":[$Rn,$Go]}";  check "wait：合併前 beta 是綠的" 3 "beta is red" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$m,\"runs\":[$Rn,{\"conclusion\":\"cancelled\",\"head_sha\":\"old\"},$Ro]}"
+check "wait：合併前的 run 被取消就看更舊的" 9 "already was" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$m,\"runs\":[$Rn,$Io,$Go]}"; check "wait：合併前的 run 還在跑就先等" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$m,\"runs\":[$Rn,$Gn]}";  check "wait：包含 PR 的 run 綠過就能試用" 0 "is ready to try in beta new" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$m,\"runs\":[$Rn,$In]}";  check "wait：包含 PR 的 run 還在跑就先等" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$m,\"runs\":[$Rn,$Go]}"
+check "wait：--wait-red 合併後也等 beta 修好" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1 --wait-red
+state "{\"pull\":$m,\"runs\":[$Rn,$Ro],\"runs_then\":[[$Gn,$Rn,$Ro]]}"
+check "wait：--wait-red 等到 beta 修好" 0 "is ready to try" "$ROOT/bin/wait.sh" 1 --wait-red
+state "{\"pull\":$m,\"runs\":[$Ro]}";       check "wait：只改文件的 PR 合進紅燈的 beta" 9 "already was" "$ROOT/bin/wait.sh" 1
 
 state '{}'
 check "promote：沒確認就不放行" 1 "Not promoted" bash -c "echo n | '$ROOT/bin/promote.sh' $A"

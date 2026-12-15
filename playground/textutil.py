@@ -15,3 +15,7 @@ def truncate(text, n):
     if n <= 0:
         return ""
     return text[: n - 1] + "…"
+
+
+def capitalize_words(text):
+    return re.sub(r"\S+", lambda m: m.group()[0].upper() + m.group()[1:].lower(), text)

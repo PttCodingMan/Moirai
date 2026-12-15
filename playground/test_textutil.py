@@ -1,6 +1,6 @@
 import unittest
 
-from textutil import slugify, word_count
+from textutil import slugify, truncate, word_count
 
 
 class SlugifyTest(unittest.TestCase):
@@ -29,6 +29,20 @@ class WordCountTest(unittest.TestCase):
 
     def test_blank_text_has_no_words(self):
         self.assertEqual(word_count("   "), 0)
+
+
+class TruncateTest(unittest.TestCase):
+    def test_short_text_unchanged(self):
+        self.assertEqual(truncate("hello", 5), "hello")
+
+    def test_long_text_cut_with_ellipsis_within_n(self):
+        result = truncate("hello world", 8)
+        self.assertEqual(result, "hello w…")
+        self.assertEqual(len(result), 8)
+
+    def test_tiny_n(self):
+        self.assertEqual(truncate("hello", 1), "…")
+        self.assertEqual(truncate("hello", 0), "")
 
 
 if __name__ == "__main__":

@@ -198,6 +198,14 @@ logged "promote：改成直接合併，仍鎖定 commit" "pr merge promote/${A:0
 state '{"merge_fails":"all"}'
 check "promote：合併不了就報錯" 1 "clean status" bash -c "echo y | '$ROOT/bin/promote.sh' $A"
 check "promote：已經在 main" 0 "already in main" "$ROOT/bin/promote.sh" origin/main
+mkdir bin docs; echo x > bin/s; echo y > docs/d
+git add bin/s; git commit -q -m "change a script"; git add docs/d; git commit -q -m "change the docs"; git push -q origin beta
+R=$(git rev-parse HEAD); export ROOT R
+listed() { echo n | RISK_PATHS=${1-} "$ROOT/bin/promote.sh" "$R"; }
+check "promote：標出碰到高風險路徑的改動" 0 "change a script  [risk]" bash -c "$(declare -f listed); listed 'bin/ *.sql' | grep script"
+check "promote：列出碰到的檔案" 1 "      bin/s" bash -c "$(declare -f listed); listed 'bin/ *.sql'"
+check "promote：沒碰到的改動不標" 1 "" bash -c "$(declare -f listed); listed 'bin/ *.sql' | grep docs | grep -F '[risk]'"
+check "promote：沒設定高風險路徑就都不標" 1 "" bash -c "$(declare -f listed); listed | grep -e '\[risk\]' -e bin/s"
 
 # watch 讀 start.sh 的輸出；issue 的標題和內文裡的記號是它認同一個 issue 和通知過什麼的依據
 red2h="$(run '"failure"' r0000002 52 '' 0.5),$(run '"timed_out"' r0000001 50 '' 2.5),$green"

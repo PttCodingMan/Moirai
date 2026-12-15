@@ -22,3 +22,9 @@ def mode(numbers):
         counts[n] = counts.get(n, 0) + 1
     best = max(counts.values())
     return min(n for n, c in counts.items() if c == best)
+
+
+def clamp(x, lo, hi):
+    if lo > hi:
+        raise ValueError("clamp lower bound is greater than upper bound")
+    return max(lo, min(x, hi))

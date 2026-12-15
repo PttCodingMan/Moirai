@@ -7,3 +7,11 @@ def slugify(text):
 
 def word_count(text):
     return len(text.split())
+
+
+def truncate(text, n):
+    if len(text) <= n:
+        return text
+    if n <= 0:
+        return ""
+    return text[: n - 1] + "…"

@@ -6,7 +6,7 @@ A collaboration flow for several AI agents developing in the same repo at once.
 - **Everything meets on `beta`.** Every change is tested together with what's already there, so `beta` always holds all the agents' work combined.
 - **You check it in one place.** Try a version of `beta`; when it's good, promote that exact commit to `main`.
 
-There is nothing to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus six shell scripts and a rules file that live in your repo.
+There is no service to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus six Python scripts and a rules file that live in your repo.
 
 ## Model
 
@@ -32,21 +32,22 @@ Two PRs can each be green and still break when combined. Without Moirai both mer
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/compare-dark.svg">
-    <img src="docs/compare-light.svg" width="1000" alt="Without Moirai: PR A renames f to g, PR B still calls f, both are green and both merge into main; main breaks, every agent builds on it, and nobody owns the fix. With Moirai: A merges into beta, B falls behind, wait.sh updates and retests it, it turns red, B's agent fixes it, and a person promotes a tried version of beta to main">
+    <img src="docs/compare-light.svg" width="1000" alt="Without Moirai: PR A renames f to g, PR B still calls f, both are green and both merge into main; main breaks, every agent builds on it, and nobody owns the fix. With Moirai: A merges into beta, B falls behind, wait.py updates and retests it, it turns red, B's agent fixes it, and a person promotes a tried version of beta to main">
   </picture>
 </p>
 
 | | Without Moirai | With Moirai |
 |---|---|---|
-| Who is doing what | Agents work blind and often pick the same task | A draft PR comes first; `start.sh` lists scopes and statuses and marks stalled PRs |
+| Who is doing what | Agents work blind and often pick the same task | A draft PR comes first; `start.py` lists scopes and statuses and marks stalled PRs |
 | Integration | Each PR merges once it is green on its own; together they may break | A PR must be up to date with `beta` and pass there, one at a time |
 | Broken trunk | Nobody owns it | The agent that caused it opens a fix PR and keeps at it until `beta` is green |
-| When an agent is stuck | It waits for a person to look | `wait.sh` exit codes tell it what to do next |
+| When an agent is stuck | It waits for a person to look | `wait.py` exit codes tell it what to do next |
 | What reaches `main` | Whatever merged last | The commit a person tried and promoted |
 
 ## Requirements
 
-- macOS, Linux, WSL, or Git Bash on Windows. The scripts are bash; CI runs their tests on Ubuntu and on Windows under Git Bash
+- Python 3.9 or later as `python3`. macOS has it once the Command Line Tools are installed, and so do most Linux distributions and GitHub's runners. The scripts use only the standard library
+- On Windows, run the scripts from Git Bash. Git Bash needs a `python3` command, and the Python from the Microsoft Store provides one; the python.org installer only provides `python` and `py`. In PowerShell, put `python` in front: `python scripts/wait.py 123`
 - [GitHub CLI](https://cli.github.com/) (`gh`), logged in
 - An integration branch, `beta` by default. If you don't have one: `git push origin main:beta`
 - CI on GitHub Actions that runs on:
@@ -71,18 +72,20 @@ Two PRs can each be green and still break when combined. Without Moirai both mer
 
 ## Set up
 
-1. Copy the scripts in `bin/` to `scripts/` in your repo.
+1. Copy the files in `bin/` to `scripts/` in your repo. `moirai.py` holds the code the scripts share, so copy it too.
 2. Paste the contents of [`rules.md`](rules.md) into your repo's `CLAUDE.md` or `AGENTS.md`.
 3. Run the setup once in your repo. Check what it will do first, then apply it:
 
    ```bash
-   scripts/setup.sh --dry-run
-   scripts/setup.sh
+   scripts/setup.py --dry-run
+   scripts/setup.py
    ```
 
-`setup.sh` protects `beta` and `main`, turns on auto-merge, and makes GitHub delete a PR's branch after it merges. After that **nobody** can push to those two branches directly, you included. Branch deletion is a repo-wide setting: any unprotected long-lived branch that gets merged as the head of a PR is deleted too.
+`setup.py` protects `beta` and `main`, turns on auto-merge, and makes GitHub delete a PR's branch after it merges. After that **nobody** can push to those two branches directly, you included. Branch deletion is a repo-wide setting: any unprotected long-lived branch that gets merged as the head of a PR is deleted too.
 
 To undo it, delete `moirai-base` and `moirai-prod` under Settings → Rules → Rulesets, and turn off "Automatically delete head branches" under Settings → General.
+
+If your repo has the older bash scripts (`scripts/*.sh`), delete them, copy the new files from `bin/`, and paste `rules.md` again, because the commands now end in `.py`. If you use the watch workflow below, change `scripts/watch.sh` to `scripts/watch.py` in it.
 
 Optionally, have GitHub tell a person when `beta` stays red for over an hour with no fix PR, or a PR stalls. Copy this workflow to `.github/workflows/watch.yml`:
 
@@ -102,7 +105,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: scripts/watch.sh
+      - run: scripts/watch.py
         env:
           GH_TOKEN: ${{ github.token }}
 ```
@@ -114,23 +117,23 @@ Scheduled workflows run from the default branch, so the scripts must have reache
 ### Agents
 
 ```bash
-scripts/start.sh                                     # see beta's CI and who is working on what
-scripts/start.sh feat/search "Redo search" "search"  # start: new worktree and draft PR
+scripts/start.py                                     # see beta's CI and who is working on what
+scripts/start.py feat/search "Redo search" "search"  # start: new worktree and draft PR
 cd ../<repo>-worktrees/feat-search                    # work here from now on
 
 # ... code, test, push ...
-scripts/pr-line.sh 123 Status "writing tests"        # update the status, at least hourly when there is nothing to push
+scripts/pr-line.py 123 Status "writing tests"        # update the status, at least hourly when there is nothing to push
 
-scripts/wait.sh 123                                  # done: mark ready, queue the merge, wait until it can be tried
+scripts/wait.py 123                                  # done: mark ready, queue the merge, wait until it can be tried
 ```
 
-`start.sh` creates a new working directory under `<repo>-worktrees/`, next to the main repo, and leaves your current directory alone.
+`start.py` creates a new working directory under `<repo>-worktrees/`, next to the main repo, and leaves your current directory alone.
 
-While `beta` is red, `start.sh` branches from its last green commit, so the broken code stays out of your worktree; `wait.sh` brings the branch up to date before it merges. A fix for the red `beta` needs the broken code, so start it with `FROM_TIP=1`.
+While `beta` is red, `start.py` branches from its last green commit, so the broken code stays out of your worktree; `wait.py` brings the branch up to date before it merges. A fix for the red `beta` needs the broken code, so start it with `FROM_TIP=1`.
 
-`wait.sh` marks the PR ready and turns on auto-merge. If GitHub refuses auto-merge because the PR can already merge, it merges the commit it just checked directly. It also updates the PR branch when it falls behind, because auto-merge doesn't. Only one PR is updated at a time: while a PR ahead of yours is being tested on the latest `beta`, yours waits, and when the PR whose turn it is belongs to someone else, `wait.sh` updates that one. An update adds a merge commit to the branch on GitHub, so run `git pull --no-rebase` before changing code again.
+`wait.py` marks the PR ready and turns on auto-merge. If GitHub refuses auto-merge because the PR can already merge, it merges the commit it just checked directly. It also updates the PR branch when it falls behind, because auto-merge doesn't. Only one PR is updated at a time: while a PR ahead of yours is being tested on the latest `beta`, yours waits, and when the PR whose turn it is belongs to someone else, `wait.py` updates that one. An update adds a merge commit to the branch on GitHub, so run `git pull --no-rebase` before changing code again.
 
-Once the PR merges, `wait.sh` prints how long it took from ready to merged and how many times the branch was updated from `beta`. If those numbers keep growing, merging one PR at a time has become the bottleneck. Its exit code tells you what happened:
+Once the PR merges, `wait.py` prints how long it took from ready to merged and how many times the branch was updated from `beta`. If those numbers keep growing, merging one PR at a time has become the bottleneck. Its exit code tells you what happened:
 
 | Exit code | Meaning | Next |
 |---|---|---|
@@ -140,15 +143,15 @@ Once the PR merges, `wait.sh` prints how long it took from ready to merged and h
 | 3 | `beta` turned red with your PR | Open a fix PR to claim it. Rerun the failed jobs once; if they fail again, revert your PR there unless the fix is obvious, and put the real fix in a new PR. Keep at it until `beta` is green. Other agents take over only after an hour with nobody on it |
 | 4 | Timed out | Tell the person who gave you the task |
 | 5 | Conflict | Pull, merge `origin/beta`, resolve, rerun the tests |
-| 8 | `wait.sh` failed, for example GitHub unreachable or a wrong `WORKFLOW` | Run it again; if it's still 8, tell the person who gave you the task |
-| 9 | Red, but `beta` already was: the PR is red on a red `beta`, or it merged into one | Not yours unless the PR is the fix. Don't fix it; run `scripts/wait.sh <PR> --wait-red` and start your next task while it waits |
+| 8 | `wait.py` failed, for example GitHub unreachable or a wrong `WORKFLOW` | Run it again; if it's still 8, tell the person who gave you the task |
+| 9 | Red, but `beta` already was: the PR is red on a red `beta`, or it merged into one | Not yours unless the PR is the fix. Don't fix it; run `scripts/wait.py <PR> --wait-red` and start your next task while it waits |
 
-With `--wait-red`, `wait.sh` keeps waiting while `beta` is red instead of ending with 3 or 9. Once the fix merges, it brings the PR up to date, retests it and merges it as usual.
+With `--wait-red`, `wait.py` keeps waiting while `beta` is red instead of ending with 3 or 9. Once the fix merges, it brings the PR up to date, retests it and merges it as usual.
 
 To get notified on your phone, hook up a service such as [ntfy](https://ntfy.sh/). Anyone who knows the topic name can read the messages, so use a long random name:
 
 ```bash
-scripts/wait.sh 123 && curl -d "Search is ready to try" ntfy.sh/<long-random-name>
+scripts/wait.py 123 && curl -d "Search is ready to try" ntfy.sh/<long-random-name>
 ```
 
 ### People
@@ -156,15 +159,15 @@ scripts/wait.sh 123 && curl -d "Search is ready to try" ntfy.sh/<long-random-nam
 Try a version of `beta`. If it passes, promote that commit:
 
 ```bash
-scripts/promote.sh <commit>
+scripts/promote.py <commit>
 ```
 
 Changes that reach `beta` while you are trying it stay out. `beta` is promoted as a whole and you can't pick items out of it, so if one item fails, wait until it is fixed or reverted and try the newer version.
 
-To see which changes touch paths you consider risky, set `RISK_PATHS`. `promote.sh` marks those changes and lists the matching files under them:
+To see which changes touch paths you consider risky, set `RISK_PATHS`. `promote.py` marks those changes and lists the matching files under them:
 
 ```bash
-RISK_PATHS='bin/ *.sql' scripts/promote.sh <commit>
+RISK_PATHS='bin/ *.sql' scripts/promote.py <commit>
 ```
 
 ```
@@ -184,10 +187,10 @@ Set with environment variables:
 | `PROD` | `main` | Production branch |
 | `STALE_H` | `3` | Hours without activity before a PR is marked stalled |
 | `CHECK` | `tests-passed` | The required check |
-| `WORKFLOW` | `ci.yml` | Workflow `start.sh` and `wait.sh` read to judge `beta` |
-| `FROM_TIP` | unset | `1` makes `start.sh` branch from the tip of `beta` even when it is red, for a fix PR |
-| `RISK_PATHS` | unset | Git pathspecs separated by spaces, such as `'bin/ *.sql'`. `promote.sh` marks changes that touch them |
-| `WAIT_MIN` | `90` | Minutes `wait.sh` waits at most |
+| `WORKFLOW` | `ci.yml` | Workflow `start.py` and `wait.py` read to judge `beta` |
+| `FROM_TIP` | unset | `1` makes `start.py` branch from the tip of `beta` even when it is red, for a fix PR |
+| `RISK_PATHS` | unset | Git pathspecs separated by spaces, such as `'bin/ *.sql'`. `promote.py` marks changes that touch them |
+| `WAIT_MIN` | `90` | Minutes `wait.py` waits at most |
 
 ## Design choices
 
@@ -195,13 +198,13 @@ Set with environment variables:
 
 **No limit on open PRs.** A person dispatches the agents and already decides how many run at once; a script blocking them again would only leave agents idle. More parallel work means longer merge queues, more conflicts and more to review, and the person dispatching weighs those costs.
 
-**Quiet PRs are marked, not closed.** An agent can drop out halfway and never close its PR. When a PR has had no push and no status update for 3 hours, `start.sh` marks it stalled so the person sees it, and `watch.sh` opens an issue about it. It isn't closed automatically: everyone shares one account, so a script can't tell whether the owner is gone or waiting for a reply. The status lives on the `Status:` line of the PR body and is changed with `pr-line.sh`, because `gh pr edit --body` replaces the whole body.
+**Quiet PRs are marked, not closed.** An agent can drop out halfway and never close its PR. When a PR has had no push and no status update for 3 hours, `start.py` marks it stalled so the person sees it, and `watch.py` opens an issue about it. It isn't closed automatically: everyone shares one account, so a script can't tell whether the owner is gone or waiting for a reply. The status lives on the `Status:` line of the PR body and is changed with `pr-line.py`, because `gh pr edit --body` replaces the whole body.
 
 **`beta` requires PRs to be up to date; `main` doesn't.** Two PRs can each be green and still break when combined, so a PR is updated and retested before it enters `beta`. `main` has merge commits that `beta` lacks, so requiring an update there would change the commit you approved.
 
 **Only merge commits from `beta` to `main`.** A squash makes the two branches diverge, and the next promotion conflicts.
 
-**No merge queue service; `wait.sh` only decides whose branch is updated next.** GitHub auto-merge plus "must be up to date" already lets one PR in at a time. If every waiting PR updated itself each time `beta` moved, all of them would retest and all but one would fall behind again. So the lowest-numbered waiting PR is updated, and the rest wait until it merges or turns red. A PR counts as waiting when it has auto-merge on, isn't red and has no conflict. Nothing stores the order: each `wait.sh` works it out from the open PRs, and any of them can update the PR whose turn it is, so a PR whose agent dropped out doesn't hold up the others. The cost is that a PR further back learns late that it conflicts with one ahead of it.
+**No merge queue service; `wait.py` only decides whose branch is updated next.** GitHub auto-merge plus "must be up to date" already lets one PR in at a time. If every waiting PR updated itself each time `beta` moved, all of them would retest and all but one would fall behind again. So the lowest-numbered waiting PR is updated, and the rest wait until it merges or turns red. A PR counts as waiting when it has auto-merge on, isn't red and has no conflict. Nothing stores the order: each `wait.py` works it out from the open PRs, and any of them can update the PR whose turn it is, so a PR whose agent dropped out doesn't hold up the others. The cost is that a PR further back learns late that it conflicts with one ahead of it.
 
 ## Limits
 
@@ -211,11 +214,11 @@ Set with environment variables:
 
 ## Status
 
-Early. The scripts are tested with a fake `gh` and a local git repo, on bash 5, on the bash 3.2 that ships with macOS, and on Git Bash on Windows. The whole flow has also run on this repo: rulesets, PRs, automatic updates and merges, closing PRs, and promotion to `main`.
+Early. The scripts are tested with a fake `gh` and a local git repo. CI runs the tests on Ubuntu with Python 3.9, the oldest version supported, and on Windows under Git Bash. The whole flow has also run on this repo: rulesets, PRs, automatic updates and merges, closing PRs, and promotion to `main`.
 
 To try the flow with a few agents, use [`playground/`](playground/).
 
 ```bash
-test/run.sh                                  # needs git, jq and python3; doesn't touch GitHub
+python3 -m unittest discover -s test         # script tests; need git, don't touch GitHub
 python3 -m unittest discover -s playground   # playground tests
 ```

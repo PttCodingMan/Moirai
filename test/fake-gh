@@ -18,7 +18,9 @@ method = opt("-X") or "GET"
 body = sys.stdin.read() if "--input" in a else ""
 log(method, path, json.loads(body)["name"] if body else "", *[a[i + 1] for i, x in enumerate(a) if x in ("-f", "-F")])
 if method != "GET":
-    if "update-branch" in path: S["behind"] = 0; S["checks"] = []   # 新的 head，還沒有結果
+    if "update-branch" in path:
+        if S.get("update_conflict"): sys.exit("gh: merge conflict between base and head (HTTP 422)")
+        S["behind"] = 0; S["checks"] = []   # 新的 head，還沒有結果
     out = json.loads(body) if body else {"allow_auto_merge": True, "delete_branch_on_merge": True}
     if re.fullmatch(r"/pulls/\d+", path): S["pull"]["body"] = opt("-f").split("=", 1)[1]; out = S["pull"]
 elif m := re.match(r"/branches/(.+)", path):

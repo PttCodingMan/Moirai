@@ -16,17 +16,24 @@ tick() { [ "$(now)" -lt "$END" ] || { echo "Timed out: $1"; exit 4; }; sleep "$E
 # gh 的結果先存進變數再讀：process substitution 裡的失敗不會觸發 ERR，會被當成空結果
 while :; do
   pull=$(gh api "$P/pulls/$PR" --jq '[.state, .merged, .draft, (.auto_merge != null),
-    (.mergeable_state // "unknown"), (.merge_commit_sha // "-"), .head.sha] | @tsv')
-  IFS=$'\t' read -r state merged draft auto mstate sha head <<<"$pull"
+    (.merge_commit_sha // "-"), .head.sha] | @tsv')
+  IFS=$'\t' read -r state merged draft auto sha head <<<"$pull"
   [ "$merged" = true ] && break
   [ "$state" = open ] || { echo "PR #$PR was closed without merging"; exit 1; }
   [ "$draft" = false ] || { echo "PR #$PR is still a draft; run gh pr ready first"; exit 6; }
-  [ "$mstate" != dirty ] || { echo "PR #$PR conflicts with $BASE; resolve it first"; exit 5; }
   # mergeable_state 不一定會說落後（可能只回 blocked），所以直接比對 commit
   behind=$(gh api "$P/compare/$BASE...$head" --jq .behind_by)
   if [ "$behind" != 0 ]; then
     echo "PR #$PR is behind ${BASE}; updating and retesting"
-    gh api -X PUT "$P/pulls/$PR/update-branch" -f expected_head_sha="$head" --silent || true
+    # 衝突只看 update-branch 的結果：mergeable_state 在 push 後會短暫停在舊的 dirty；
+    # 沒落後的分支已經包含整個 $BASE，不可能衝突
+    if ! err=$(gh api -X PUT "$P/pulls/$PR/update-branch" -f expected_head_sha="$head" --silent 2>&1); then
+      case $err in
+        *"merge conflict"*)
+          # PR 剛好在這時合併，GitHub 也會回這個錯
+          [ "$(gh api "$P/pulls/$PR" --jq .merged)" = true ] || { echo "PR #$PR conflicts with $BASE; resolve it first"; exit 5; } ;;
+      esac
+    fi
   else
     red=$(gh api "$P/commits/$head/check-runs?check_name=$CHECK" \
       --jq '[.check_runs[].conclusion | select(. == "failure" or . == "timed_out" or . == "skipped")] | .[0] // ""')

@@ -95,8 +95,7 @@ cd ../<repo>-worktrees/feat-search                    # work here from now on
 # ... code, test, push ...
 scripts/pr-line.sh 123 Status "writing tests"        # update the status, at least hourly when there is nothing to push
 
-gh pr ready && gh pr merge --auto --merge            # done: queue the merge
-scripts/wait.sh 123                                  # wait until it can be tried
+gh pr ready 123 && gh pr merge 123 --auto --merge && scripts/wait.sh 123   # done: queue the merge and wait until it can be tried
 ```
 
 `start.sh` creates a new working directory under `<repo>-worktrees/`, next to the main repo, and leaves your current directory alone.

@@ -76,14 +76,16 @@ check "pr-line：只能改 Scope 和 Status" 1 "Scope or Status" "$ROOT/bin/pr-l
 pr() { echo "{\"state\":\"open\",\"merged\":false,\"draft\":false,\"auto_merge\":{\"merge_method\":\"merge\"},\"mergeable_state\":\"blocked\",\"merge_commit_sha\":\"m\",\"head\":{\"sha\":\"h\"}${1:-}}"; }
 done_='{"merged":true,"state":"closed"}'
 state "{\"pull\":$(pr ',"draft":true'),\"checks\":[]}";           check "wait：還是 draft" 6 "gh pr ready" "$ROOT/bin/wait.sh" 1
-state "{\"pull\":$(pr ',"mergeable_state":"dirty"'),\"checks\":[]}"; check "wait：有衝突" 5 "conflicts with beta" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$(pr),\"behind\":2,\"update_conflict\":true,\"checks\":[]}"; check "wait：有衝突" 5 "conflicts with beta" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$(pr ',"mergeable_state":"dirty"'),\"checks\":[]}"
+check "wait：沒落後就不信舊的衝突狀態" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr),\"checks\":[\"failure\"]}";               check "wait：PR 紅燈" 2 "is red" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr),\"checks\":[\"skipped\"]}";               check "wait：彙總檢查被略過算紅燈" 2 "if: always()" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr ',"auto_merge":null'),\"checks\":[]}";      check "wait：沒開 auto-merge" 7 "gh pr merge --auto" "$ROOT/bin/wait.sh" 1
 noauto=$(pr ',"auto_merge":null')
 state "{\"pull\":$noauto,\"checks\":[\"failure\"]}";              check "wait：沒開 auto-merge 也先報紅燈" 2 "is red" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$noauto,\"checks\":[\"skipped\"]}";              check "wait：沒開 auto-merge 也先報檢查被略過" 2 "if: always()" "$ROOT/bin/wait.sh" 1
-state "{\"pull\":$(pr ',"auto_merge":null,"mergeable_state":"dirty"'),\"checks\":[]}"
+state "{\"pull\":$noauto,\"behind\":2,\"update_conflict\":true,\"checks\":[]}"
 check "wait：沒開 auto-merge 也先報衝突" 5 "conflicts with beta" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$noauto,\"behind\":2,\"checks\":[\"failure\"]}"
 check "wait：落後時不看舊的紅燈" 7 "gh pr merge --auto" "$ROOT/bin/wait.sh" 1
@@ -94,6 +96,12 @@ state "{\"pull\":$(pr),\"checks\":[]}";                          check "wait：�
 state "{\"pull\":$(pr),\"behind\":2,\"checks\":[\"failure\"],\"then\":[{},$done_],\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
 check "wait：落後會更新，再等到綠燈" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
 logged "wait：呼叫了更新分支" "PUT /pulls/1/update-branch"
+state "{\"pull\":$(pr ',"mergeable_state":"dirty"'),\"behind\":2,\"checks\":[],\"then\":[{},$done_],\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
+check "wait：落後但更新成功，就不信舊的衝突狀態" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$(pr),\"behind\":2,\"update_conflict\":true,\"checks\":[],\"then\":[$done_],\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
+check "wait：剛好合併時的衝突錯誤不算衝突" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$(pr),\"behind\":2,\"update_conflict\":true,\"checks\":[],\"then\":[$done_],\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
+check "wait：不印出更新分支的錯誤" 1 "" bash -c "'$ROOT/bin/wait.sh' 1 2>&1 | grep -q 'HTTP 422'"
 m=$(pr ',"merged":true')
 state "{\"pull\":$m,\"runs\":[{\"conclusion\":\"failure\",\"head_sha\":\"new\"}]}";  check "wait：beta 紅燈" 3 "beta is red" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$m,\"runs\":[{\"conclusion\":\"startup_failure\",\"head_sha\":\"new\"}]}"

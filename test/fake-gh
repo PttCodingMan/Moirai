@@ -38,6 +38,7 @@ elif path.startswith("/commits/docs-only/"): out = {"total_count": 0}
 elif "/check-runs" in path: out = {"total_count": len(S["checks"]), "check_runs": [{"conclusion": c} for c in S["checks"]]}
 elif path == "/rulesets": out = [{"name": n} for n in S.get("rulesets", [])]
 elif path.startswith("/pulls?"): out = S["pulls"]
+elif path.startswith("/issues?"): out = S.get("issues", [])
 elif path.startswith("/pulls/"):
     out = dict(S["pull"])
     if S.get("then"):      # 下一次查詢時的狀態；top 裡的是 PR 以外的狀態

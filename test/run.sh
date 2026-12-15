@@ -268,6 +268,14 @@ state "{\"pulls\":[$quiet],\"runs\":[$green],\"issues\":[$(issue 'red')]}"; "$RO
 logged "watch：解除後再發生的狀況會再通知" "issue comment 20 --body [stalled 3h] #10"
 state "{\"pulls\":[],\"runs\":[$green],\"issues\":[$(issue 'red #10')]}"; "$ROOT/bin/watch.sh" >/dev/null
 logged "watch：狀況都解除就關掉 issue" "issue close 20"
+twin=$(issue '#10' | sed 's/"number":20/"number":21/')
+state "{\"pulls\":[$quiet],\"runs\":[$green],\"issues\":[$twin,$(issue '#10')]}"; "$ROOT/bin/watch.sh" >/dev/null
+logged "watch：重複的 issue 關掉後開的" "issue close 21 --comment Duplicate of #20."
+notlogged "watch：重複的 issue 留最早的" "issue close 20"
+logged "watch：留下的 issue 照常更新" "issue edit 20"
+state "{\"pulls\":[],\"runs\":[$green],\"issues\":[$twin,$(issue '#10')]}"; "$ROOT/bin/watch.sh" >/dev/null
+logged "watch：狀況解除時重複的 issue 也關掉" "issue close 21"
+logged "watch：狀況解除時最早的 issue 也關掉" "issue close 20 --comment All clear."
 
 state '{"branches":["main"],"checks":["success"]}';        check "setup：缺分支" 1 "No beta branch" "$ROOT/bin/setup.sh"
 state '{"branches":["main","beta"],"checks":[]}';          check "setup：檢查不存在" 1 "has the tests-passed check" "$ROOT/bin/setup.sh"

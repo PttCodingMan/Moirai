@@ -89,7 +89,7 @@ scripts/wait.sh 123                                  # 等到能試用為止
 | 0 | 已進 `beta`，可以試用 | 通知派工的人 |
 | 1 | PR 被關閉 | 通知派工的人 |
 | 2 | PR 紅燈 | 先 pull，修好，再等一次。如果是 `tests-passed` 被略過，CI 設定也要修 |
-| 3 | `beta` 紅燈 | 重跑失敗的 job，仍失敗就修或 revert |
+| 3 | `beta` 紅燈 | 先開修正 PR 佔下來，修到 `beta` 綠燈；超過 1 小時沒人處理，其他 agent 才接手 |
 | 4 | 逾時 | 通知派工的人 |
 | 5 | 有衝突 | 先 pull，合併 `origin/beta`、解決、重測 |
 | 6 | 還是 draft | 執行 `gh pr ready` |

@@ -1,0 +1,150 @@
+import time
+import unittest
+
+from support import ScriptTest, load, pull, run
+
+start = load("start")
+
+GREEN = run("success", "g0000001", 10, hours=3)
+RED = run("failure", "r0000002", 52, hours=0.5)
+
+
+def base_status(*runs):
+    return start.base_status(list(runs), time.time())
+
+
+def label(pr, stale_hours=3):
+    return start.open_pr(pr, time.time(), stale_hours)
+
+
+class BaseStatusTest(unittest.TestCase):
+    def test_green_shows_the_commit(self):
+        self.assertEqual(base_status(GREEN).text, "green (g000000)")
+
+    def test_red_counts_hours_from_the_first_failure_after_the_last_green(self):
+        status = base_status(RED, run("cancelled", "c0000001", 51, hours=1), run("timed_out", "r0000001", 50, hours=2.5), GREEN)
+        self.assertEqual(status.text, "red for 2h (r000000, run 52)")
+        self.assertEqual(status.red_hours, 2)
+
+    def test_a_running_run_shows_the_result_before_it(self):
+        self.assertEqual(base_status(run(None, "i0000001", 11, "in_progress"), GREEN).text,
+                         "green (g000000), newer run in progress")
+
+    def test_no_runs_means_no_result(self):
+        self.assertEqual(base_status().text, "no CI result yet")
+
+    def test_only_running_runs_mean_no_result_yet(self):
+        self.assertEqual(base_status(run(None, "i0000001", 11, "in_progress")).text, "no CI result yet, run in progress")
+
+    def test_the_last_green_commit_is_kept_while_red(self):
+        self.assertEqual(base_status(RED, GREEN).green, "g0000001")
+
+
+class OpenPrTest(unittest.TestCase):
+    def test_lists_scope_and_status(self):
+        pr = pull(7, "Search", body="Scope: search\r\nStatus: writing tests\r\nx", hours=1)
+        self.assertTrue(label(pr).text.startswith("[in progress] #7 Search | search | writing tests | "))
+
+    def test_marks_missing_scope_and_status(self):
+        pr = pull(8, "Login", draft=False, body=None, hours=2)
+        self.assertTrue(label(pr).text.startswith("[ready] #8 Login | no scope | no status | "))
+
+    def test_marks_a_pr_quiet_for_three_hours_as_stalled(self):
+        self.assertTrue(label(pull(10, "Quiet", hours=3.05)).text.startswith("[stalled 3h] #10 Quiet"))
+
+    def test_a_pr_quiet_for_less_than_three_hours_is_in_progress(self):
+        self.assertTrue(label(pull(11, "Almost", hours=2.95)).text.startswith("[in progress] #11 Almost"))
+
+    def test_marks_a_pr_from_a_fork_as_external(self):
+        fork = {**pull(9, "Outside", draft=False), "head": {"repo": None}}
+        self.assertTrue(label(fork).text.startswith("[external] #9"))
+
+
+TWO = [pull(7, "Search", body="Scope: search\r\nStatus: writing tests\r\nx", hours=1),
+       pull(8, "Login", draft=False, body=None, hours=2)]
+
+
+class ListTest(ScriptTest):
+    def test_shows_beta_ci(self):
+        self.state(pulls=[], runs=[GREEN])
+        self.assertExit(self.script("start"), 0, "beta: green (g000000)")
+
+    def test_nobody_working(self):
+        self.state(pulls=[], runs=[])
+        self.assertExit(self.script("start"), 0, "0 in progress")
+
+    def test_stops_when_beta_ci_cant_be_read(self):
+        self.state(pulls=[])
+        self.assertExit(self.script("start"), 1)
+
+    def test_stalled_prs_are_not_counted(self):
+        self.state(pulls=[*TWO, pull(10, "Quiet", hours=3.05), pull(11, "Almost", hours=2.95)], runs=[])
+        r = self.script("start")
+        self.assertExit(r, 0, "3 in progress")
+        self.assertIn("[stalled 3h] #10 Quiet", r.out)
+
+    def test_stalled_hours_can_be_changed(self):
+        self.state(pulls=[*TWO, pull(10, "Quiet", hours=3.05), pull(11, "Almost", hours=2.95)], runs=[])
+        self.assertExit(self.script("start", env={"STALE_H": "4"}), 0, "4 in progress")
+
+    def test_prs_from_forks_are_not_counted(self):
+        self.state(pulls=[*TWO, {**pull(9, "Outside", draft=False), "head": {"repo": None}}], runs=[])
+        r = self.script("start")
+        self.assertExit(r, 0, "2 in progress")
+        self.assertIn("[external] #9", r.out)
+
+    def test_prints_non_ascii_titles_scopes_and_statuses(self):
+        self.state(pulls=[pull(7, "搜尋", body="Scope: 搜尋頁\r\nStatus: 寫測試中", hours=1)], runs=[])
+        self.assertExit(self.script("start"), 0, "[in progress] #7 搜尋 | 搜尋頁 | 寫測試中 | ")
+
+
+class OpenTest(ScriptTest):
+    def setUp(self):
+        super().setUp()
+        self.green_commit = self.make_repo()
+        self.tip = self.git("rev-parse", "origin/beta")
+
+    def worktree(self, branch):
+        return self.dir / "w-worktrees" / branch
+
+    def test_opens_a_worktree_branch_and_draft_pr(self):
+        self.state(pulls=TWO, runs=[GREEN])
+        (self.cwd / "f").write_text("x")
+        self.git("add", "f")
+        self.assertExit(self.script("start", "feat/y", "New feature", "wiki"), 0, "Worktree: ")
+        self.assertEqual(self.git("branch", "--show-current"), "beta")
+        self.assertEqual(self.git("status", "--porcelain"), "A  f")
+        self.assertEqual(self.git("branch", "--show-current", cwd=self.worktree("feat-y")), "feat/y")
+        self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("feat-y")), self.tip)
+        self.assertIn("feat/y", self.git("ls-remote", "--heads", "origin", "feat/y"))
+        self.assertLogged("pr create --draft --base beta --head feat/y --title New feature --body Scope: wiki\nStatus: started")
+
+    def test_starts_with_a_non_ascii_title(self):
+        self.state(pulls=[], runs=[GREEN])
+        self.assertExit(self.script("start", "feat/u", "新功能", "首頁"), 0, "Worktree: ")
+        self.assertEqual(self.git("log", "-1", "--format=%s", cwd=self.worktree("feat-u")), "Start: 新功能")
+        self.assertLogged("--title 新功能 --body Scope: 首頁")
+
+    def test_branches_from_the_last_green_commit_while_beta_is_red(self):
+        self.state(pulls=[], runs=[RED, run("success", self.green_commit, 10, hours=3)])
+        self.assertExit(self.script("start", "feat/g", "g", "g"), 0, f"branching from last green {self.green_commit[:7]}")
+        self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("feat-g")), self.green_commit)
+
+    def test_from_tip_branches_from_the_tip_while_beta_is_red(self):
+        self.state(pulls=[], runs=[RED, run("success", self.green_commit, 10, hours=3)])
+        self.assertExit(self.script("start", "feat/t", "t", "t", env={"FROM_TIP": "1"}), 0, "Worktree: ")
+        self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("feat-t")), self.tip)
+
+    def test_branches_from_the_tip_when_no_run_was_green(self):
+        self.state(pulls=[], runs=[RED])
+        self.assertExit(self.script("start", "feat/n", "n", "n"), 0, "no green run found; branching from tip")
+        self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("feat-n")), self.tip)
+
+    def test_needs_a_title_and_scope(self):
+        self.state(pulls=[], runs=[GREEN])
+        self.assertExit(self.script("start", "feat/m"), 1, "title required")
+        self.assertExit(self.script("start", "feat/m", "m"), 1, "scope required")
+
+
+if __name__ == "__main__":
+    unittest.main()

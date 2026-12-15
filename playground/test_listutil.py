@@ -1,6 +1,6 @@
 import unittest
 
-from listutil import chunk, dedupe, flatten
+from listutil import chunk, dedupe, flatten, pairwise
 
 
 class ChunkTest(unittest.TestCase):
@@ -13,8 +13,8 @@ class ChunkTest(unittest.TestCase):
 
 
 class DedupeTest(unittest.TestCase):
-    def test_keeps_the_first_occurrence_in_order(self):
-        self.assertEqual(dedupe([3, 1, 3, 2, 1]), [3, 1, 2])
+    def test_returns_unique_items_sorted(self):
+        self.assertEqual(dedupe([3, 1, 3, 2, 1]), [1, 2, 3])
 
 
 class FlattenTest(unittest.TestCase):
@@ -29,6 +29,21 @@ class FlattenTest(unittest.TestCase):
         data = [[1], [2]]
         flatten(data)
         self.assertEqual(data, [[1], [2]])
+
+
+class PairwiseTest(unittest.TestCase):
+    def test_returns_adjacent_pairs(self):
+        self.assertEqual(pairwise([1, 2, 3]), [(1, 2), (2, 3)])
+
+    def test_fewer_than_two_items_gives_empty_list(self):
+        self.assertEqual(pairwise([]), [])
+        self.assertEqual(pairwise([1]), [])
+
+    def test_user_walkthrough_dedupe_then_pairwise(self):
+        self.assertEqual(pairwise(dedupe([1, 1, 2, 3, 2])), [(1, 2), (2, 3)])
+
+    def test_accepts_any_iterable(self):
+        self.assertEqual(pairwise("abc"), [("a", "b"), ("b", "c")])
 
 
 if __name__ == "__main__":

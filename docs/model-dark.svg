@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 464" role="img" data-theme="dark" font-family='system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'>
   <title>Moirai flow</title>
-  <desc>Each agent checks who is doing what, opens a draft PR and works in its own worktree; when done, the PR is brought up to date with beta and merges once CI passes; a person tries a beta version and promotes it to main.</desc>
+  <desc>Each agent checks who is doing what, opens a draft PR and works in its own worktree, branched from the latest green beta; when done, wait.py brings the waiting PRs up to date with beta one at a time and each merges once CI passes; if beta turns red after a merge, the agent reverts first in a fix PR; a person tries a beta version and promotes it to main.</desc>
   <style><![CDATA[
     svg { --bg:#FAF9F5; --surface:#F3F1EA; --border:#D6D3C7; --text:#3D3A33; --muted:#8A867C;
           --pri:#C2552E; --pri-fill:#FBEDE7; --pri-text:#7A2E14;
@@ -52,19 +52,19 @@
   </defs>
   <rect class="canvas" width="1100" height="464" rx="12"/>
   <rect class="boundary" x="24" y="24" width="340" height="384" rx="12"/><text class="boundary-label" x="348" y="46" text-anchor="end">Clotho spins: each works alone</text>
-  <g class="node" transform="translate(44,72)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Who's doing what</text><text class="sub c" x="76" y="38">start.sh</text></g>
+  <g class="node" transform="translate(44,72)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Who's doing what</text><text class="sub c" x="76" y="38">start.py</text></g>
   <path class="edge" d="M196 100 H226"/>
   <text class="edge-label" x="211" y="62" text-anchor="middle">taken</text>
   <g class="node" transform="translate(228,72)"><rect width="120" height="56" rx="8"/><text class="title c" x="60" y="20">Another task</text><text class="sub c" x="60" y="38">red PR first</text></g>
   <path class="edge" d="M120 128 V198"/>
-  <text class="edge-label" x="132" y="164">free to start</text>
+  <text class="edge-label" x="132" y="156">free: branch off</text><text class="edge-label" x="132" y="172">latest green beta</text>
   <g class="node data" transform="translate(44,200)"><rect width="152" height="56" rx="28"/><text class="title c" x="76" y="20">Open a draft PR</text><text class="sub c" x="76" y="38">scope and status</text></g>
   <path class="edge" d="M120 256 V326"/>
   <g class="node" transform="translate(44,328)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Code and tests</text><text class="sub c" x="76" y="38">own worktree</text></g>
   <path class="edge" d="M196 356 H372 V100 H398"/>
   <text class="edge-label" x="206" y="344">done, mark ready</text>
   <rect class="boundary" x="380" y="24" width="340" height="384" rx="12"/><text class="boundary-label" x="704" y="46" text-anchor="end">Lachesis measures: one merge at a time</text>
-  <g class="node" transform="translate(400,72)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Catch up with beta</text><text class="sub c" x="76" y="38">wait.sh updates it</text></g>
+  <g class="node" transform="translate(400,72)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Catch up with beta</text><text class="sub c" x="76" y="38">wait.py, in queue order</text></g>
   <path class="edge" d="M476 128 V198"/>
   <g class="node" transform="translate(400,200)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">CI</text><text class="sub c" x="76" y="38">beta + this PR</text></g>
   <path class="edge" d="M552 216 H582"/>
@@ -73,7 +73,9 @@
   <text class="edge-label" x="569" y="252" text-anchor="middle">push</text>
   <g class="node" transform="translate(584,200)"><rect width="120" height="56" rx="8"/><text class="title c" x="60" y="20">Agent fixes</text><text class="sub c" x="60" y="38">PR stays open</text></g>
   <path class="edge" d="M476 256 V318"/>
-  <text class="edge-label" x="488" y="288">green, auto-merge</text>
+  <text class="edge-label" x="488" y="272">green, auto-merge</text>
+  <path class="edge" d="M644 328 V258"/>
+  <text class="edge-label" x="636" y="288" text-anchor="end">red beta:</text><text class="edge-label" x="636" y="302" text-anchor="end">revert first</text>
   <g class="node data" transform="translate(420,320)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">beta</text><text class="sub c" x="56" y="52">PR merged</text></g>
   <path class="edge" d="M532 356 H582"/>
   <text class="edge-label" x="557" y="342" text-anchor="middle">retest</text>
@@ -86,7 +88,7 @@
   <text class="edge-label" x="923" y="62" text-anchor="middle">fails</text>
   <g class="node" transform="translate(940,72)"><rect width="120" height="56" rx="8"/><text class="title c" x="60" y="20">Agent fixes it</text><text class="sub c" x="60" y="38">back to the start</text></g>
   <path class="edge" d="M832 128 V190"/>
-  <text class="edge-label" x="844" y="160">passes, promote.sh</text>
+  <text class="edge-label" x="844" y="160">passes, promote.py</text>
   <g class="node data" transform="translate(776,192)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">main</text><text class="sub c" x="56" y="52">approved</text></g>
   <g class="legend" transform="translate(24,440)"><g class="node"><rect x="0" y="-7" width="24" height="14" rx="3"/></g><text x="32" y="0">Step</text><g class="node primary"><rect x="120" y="-7" width="24" height="14" rx="3"/></g><text x="152" y="0">By a person</text><g class="node data"><rect x="270" y="-7" width="24" height="14" rx="3"/></g><text x="302" y="0">PR, branch, version</text></g>
 </svg>

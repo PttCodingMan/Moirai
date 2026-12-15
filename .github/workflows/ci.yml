@@ -7,16 +7,35 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # setup-python has no Python 3.9 build for newer Ubuntu releases
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: test/run.sh
+      # The oldest Python the scripts support, the one macOS's Command Line Tools ship
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.9"
+      - run: python3 -m unittest discover -s test
       - run: python3 -m unittest discover -s playground
 
+  # Windows users mostly run the scripts from Git Bash; run them there for real
+  test-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m unittest discover -s test
+      # The tests replace gh; this runs the real gh.exe against this repo once, read-only
+      - run: bin/start.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   tests-passed:
-    # 上游失敗時這個 job 被略過的話，GitHub 會把它當成通過
+    # If this job were skipped after an upstream failure, GitHub would count it as passing
     if: always()
-    needs: [test]
+    needs: [test, test-windows]
     runs-on: ubuntu-latest
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')

@@ -1,6 +1,6 @@
 ## Moirai flow (draft PR first, one merge at a time)
 
-Several agents work on this repo at once. `beta` is the integration branch; `main` is what users get.
+Several agents work on this repo at once. `beta` is the integration branch; `main` holds the versions a person tried and approved.
 
 **Start**
 

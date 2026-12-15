@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 800" role="img" data-theme="dark" font-family='system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 508" role="img" data-theme="dark" font-family='system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'>
   <title>With and without Moirai</title>
-  <desc>Two PRs are each green. Without Moirai both merge into main, main breaks, users get it and nobody owns the fix. With Moirai, PR B is updated with PR A and retested, turns red, its agent fixes it, and a person promotes a tried version to main.</desc>
+  <desc>Two agents' PRs are each green. Without Moirai both merge into main, main breaks, every agent builds on it and nobody owns the fix. With Moirai, PR B is updated with PR A and retested, turns red, its agent fixes it, and a person promotes a tried version of beta to main.</desc>
   <style><![CDATA[
     svg { --bg:#FAF9F5; --surface:#F3F1EA; --border:#D6D3C7; --text:#3D3A33; --muted:#8A867C;
           --pri:#C2552E; --pri-fill:#FBEDE7; --pri-text:#7A2E14;
@@ -50,40 +50,37 @@
       <path d="M1.5 1.5 L8.5 5 L1.5 8.5" fill="none" style="stroke:var(--muted)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
   </defs>
-  <rect class="canvas" width="760" height="800" rx="12"/>
-  <rect class="boundary" x="24" y="24" width="348" height="712" rx="12"/><text class="boundary-label" x="356" y="46" text-anchor="end">Without Moirai</text>
-  <rect class="boundary" x="388" y="24" width="348" height="712" rx="12"/><text class="boundary-label" x="720" y="46" text-anchor="end">With Moirai</text>
-  <g class="node data" transform="translate(48,72)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">PR A</text><text class="sub c" x="70" y="38">renames f to g</text></g>
-  <g class="node data" transform="translate(208,72)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">PR B</text><text class="sub c" x="70" y="38">still calls f</text></g>
-  <text class="edge-label c" x="198" y="150">both green, both merged</text>
-  <path class="edge" d="M118 128 V168 H176 V214"/>
-  <path class="edge" d="M278 128 V168 H220 V214"/>
-  <g class="node data" transform="translate(142,216)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">main</text><text class="sub c" x="56" y="52">A + B</text></g>
-  <path class="edge" d="M198 288 V350"/>
-  <text class="edge-label" x="210" y="320">shipped</text>
-  <g class="node bad" transform="translate(110,352)"><rect width="176" height="56" rx="8"/><text class="title c" x="88" y="20">main is broken</text><text class="sub c" x="88" y="38">B calls a missing f</text></g>
-  <path class="edge" d="M198 408 V478"/>
-  <text class="edge-label" x="210" y="444">found later</text>
-  <g class="node bad" transform="translate(110,480)"><rect width="176" height="56" rx="8"/><text class="title c" x="88" y="20">Nobody owns it</text><text class="sub c" x="88" y="38">users already have it</text></g>
-  <g class="node data" transform="translate(412,72)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">PR A</text><text class="sub c" x="70" y="38">renames f to g</text></g>
-  <g class="node data" transform="translate(572,72)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">PR B</text><text class="sub c" x="70" y="38">still calls f</text></g>
-  <path class="edge" d="M482 128 V214"/>
-  <text class="edge-label" x="494" y="172">green, merged</text>
-  <g class="node data" transform="translate(426,216)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">beta</text><text class="sub c" x="56" y="52">A merged</text></g>
-  <path class="edge" d="M642 128 V214"/>
-  <text class="edge-label" x="654" y="172">behind</text>
-  <g class="node" transform="translate(572,216)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">Updated</text><text class="sub c" x="70" y="38">retested with A</text></g>
-  <path class="edge" d="M642 272 V318"/>
-  <g class="node bad" transform="translate(572,320)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">Red, exit 2</text><text class="sub c" x="70" y="38">f is gone</text></g>
-  <path class="edge" d="M642 376 V422"/>
-  <g class="node" transform="translate(572,424)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">B's agent fixes</text><text class="sub c" x="70" y="38">now calls g</text></g>
-  <path class="edge" d="M642 480 V526"/>
-  <text class="edge-label" x="630" y="504" text-anchor="end">green, merged</text>
-  <g class="node data" transform="translate(586,528)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">beta</text><text class="sub c" x="56" y="52">A + B</text></g>
-  <path class="edge" d="M586 564 H554"/>
-  <g class="node primary" transform="translate(412,536)"><rect width="140" height="56" rx="8"/><text class="title c" x="70" y="20">Person tries it</text><text class="sub c" x="70" y="38">picks a version</text></g>
-  <path class="edge" d="M482 592 V638"/>
-  <text class="edge-label" x="494" y="616">promote</text>
-  <g class="node data" transform="translate(426,640)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">main</text><text class="sub c" x="56" y="52">approved commit</text></g>
-  <g class="legend" transform="translate(24,768)"><g class="node"><rect x="0" y="-7" width="24" height="14" rx="3"/></g><text x="32" y="0">Step</text><g class="node primary"><rect x="120" y="-7" width="24" height="14" rx="3"/></g><text x="152" y="0">By a person</text><g class="node bad"><rect x="270" y="-7" width="24" height="14" rx="3"/></g><text x="302" y="0">Problem</text><g class="node data"><rect x="400" y="-7" width="24" height="14" rx="3"/></g><text x="432" y="0">PR, branch, version</text></g>
+  <rect class="canvas" width="1000" height="508" rx="12"/>
+  <rect class="boundary" x="24" y="24" width="952" height="184" rx="12"/><text class="boundary-label" x="40" y="46" text-anchor="start">Without Moirai</text>
+  <g class="node data" transform="translate(48,56)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">PR A</text><text class="sub c" x="68" y="38">renames f to g</text></g>
+  <g class="node data" transform="translate(48,128)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">PR B</text><text class="sub c" x="68" y="38">still calls f</text></g>
+  <path class="edge" d="M184 84 H242 V110 H298"/>
+  <text class="edge-label" x="192" y="72">green, merged</text>
+  <path class="edge" d="M184 156 H242 V130 H298"/>
+  <text class="edge-label" x="192" y="170">green, merged</text>
+  <g class="node data" transform="translate(300,84)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">main</text><text class="sub c" x="56" y="52">A + B</text></g>
+  <path class="edge" d="M412 120 H470"/>
+  <g class="node bad" transform="translate(472,92)"><rect width="176" height="56" rx="8"/><text class="title c" x="88" y="20">main is broken</text><text class="sub c" x="88" y="38">B calls a missing f</text></g>
+  <path class="edge" d="M648 120 H698"/>
+  <g class="node bad" transform="translate(700,92)"><rect width="176" height="56" rx="8"/><text class="title c" x="88" y="20">Agents build on it</text><text class="sub c" x="88" y="38">nobody owns the fix</text></g>
+  <rect class="boundary" x="24" y="232" width="952" height="220" rx="12"/><text class="boundary-label" x="40" y="254" text-anchor="start">With Moirai</text>
+  <g class="node data" transform="translate(48,268)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">PR A</text><text class="sub c" x="68" y="38">renames f to g</text></g>
+  <path class="edge" d="M184 296 H210"/>
+  <g class="node data" transform="translate(212,260)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">beta</text><text class="sub c" x="56" y="52">A merged</text></g>
+  <path class="edge async" d="M268 332 V362"/>
+  <text class="edge-label" x="280" y="347">into B</text>
+  <g class="node data" transform="translate(48,364)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">PR B</text><text class="sub c" x="68" y="38">still calls f</text></g>
+  <path class="edge" d="M184 392 H210"/>
+  <g class="node" transform="translate(212,364)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">Behind, updated</text><text class="sub c" x="68" y="38">retested with A</text></g>
+  <path class="edge" d="M348 392 H374"/>
+  <g class="node bad" transform="translate(376,364)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">Red, exit 2</text><text class="sub c" x="68" y="38">f is gone</text></g>
+  <path class="edge" d="M512 392 H538"/>
+  <g class="node" transform="translate(540,364)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">B's agent fixes</text><text class="sub c" x="68" y="38">now calls g</text></g>
+  <path class="edge" d="M676 392 H702"/>
+  <g class="node data" transform="translate(704,356)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">beta</text><text class="sub c" x="56" y="52">A + B</text></g>
+  <path class="edge" d="M760 356 V326"/>
+  <g class="node primary" transform="translate(692,268)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">Person tries it</text><text class="sub c" x="68" y="38">picks a version</text></g>
+  <path class="edge" d="M828 296 H854"/>
+  <g class="node data" transform="translate(856,260)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">main</text><text class="sub c" x="56" y="52">approved</text></g>
+  <g class="legend" transform="translate(24,484)"><g class="node"><rect x="0" y="-7" width="24" height="14" rx="3"/></g><text x="32" y="0">Step</text><g class="node primary"><rect x="120" y="-7" width="24" height="14" rx="3"/></g><text x="152" y="0">By a person</text><g class="node bad"><rect x="270" y="-7" width="24" height="14" rx="3"/></g><text x="302" y="0">Problem</text><g class="node data"><rect x="400" y="-7" width="24" height="14" rx="3"/></g><text x="432" y="0">PR, branch, version</text></g>
 </svg>

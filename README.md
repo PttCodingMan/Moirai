@@ -25,6 +25,25 @@ The name comes from the three Fates of Greek myth, one for each stage:
 | **Lachesis** | Measures each thread | The PR is brought up to date with `beta`, tested, and merged automatically, one at a time |
 | **Atropos** | Cuts the thread for good | A person tries a chosen version and only then lets it into `main` |
 
+## Why
+
+Two PRs can each be green and still break when combined. Without Moirai both merge and the break reaches users. With Moirai the second PR is retested on top of the first before it merges:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/compare-dark.svg">
+    <img src="docs/compare-light.svg" width="760" alt="Without Moirai: PR A renames f to g, PR B still calls f, both are green and both merge into main, main breaks and users get it. With Moirai: A merges into beta, B falls behind, wait.sh updates and retests it, it turns red, B's agent fixes it, and a person promotes a tried version of beta to main">
+  </picture>
+</p>
+
+| | Without Moirai | With Moirai |
+|---|---|---|
+| Who is doing what | Agents work blind and often pick the same task | A draft PR comes first; `start.sh` lists scopes and statuses and marks stalled PRs |
+| Integration | Each PR merges once it is green on its own; together they may break | A PR must be up to date with `beta` and pass there, one at a time |
+| Broken trunk | Nobody owns it | The agent that caused it opens a fix PR and keeps at it until `beta` is green |
+| When an agent is stuck | It waits for a person to look | `wait.sh` exit codes tell it what to do next |
+| What users get | Whatever merged last | The commit a person tried and promoted |
+
 ## Requirements
 
 - [GitHub CLI](https://cli.github.com/) (`gh`), logged in

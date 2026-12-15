@@ -14,7 +14,7 @@ jobs:
       - run: python3 -m unittest discover -s playground
 
   tests-passed:
-    # 上游失敗時這個 job 被略過的話，GitHub 會把它當成通過
+    # If this job were skipped because an upstream job failed, GitHub would treat it as passed
     if: always()
     needs: [test]
     runs-on: ubuntu-latest

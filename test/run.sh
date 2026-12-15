@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 用假的 gh 和本機 git repo 測 bin/ 的腳本，不會連到 GitHub。需要 git、jq、python3。
+# Tests the bin/ scripts with a fake gh and local git repos, without touching GitHub. Needs git, jq and python3.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir "$T/bin"; ln -s "$ROOT/test/fake-gh" "$T/bin/gh"
@@ -7,7 +7,7 @@ export PATH="$T/bin:$PATH" FAKE=$T EVERY=0 GRACE_MIN=0 GIT_CONFIG_GLOBAL=/dev/nu
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 fail=0
 state() { echo "$1" > "$T/state.json"; : > "$T/log"; }
-check() { # 說明 預期結束碼 輸出要有的字 指令...
+check() { # description expected-exit-code text-in-output command...
   local name=$1 want=$2 text=$3 out code; shift 3
   out=$("$@" 2>&1); code=$?
   if [ "$code" = "$want" ] && grep -qF -- "$text" <<<"$out"; then echo "ok    $name"
@@ -15,8 +15,8 @@ check() { # 說明 預期結束碼 輸出要有的字 指令...
 }
 logged() { if grep -qF -- "$2" "$T/log"; then echo "ok    $1"; else echo "FAIL  $1"; sed 's/^/      /' "$T/log"; fail=1; fi; }
 notlogged() { if grep -qF -- "$2" "$T/log"; then echo "FAIL  $1"; sed 's/^/      /' "$T/log"; fail=1; else echo "ok    $1"; fi; }
-ago() { jq -nr --argjson h "$1" 'now - $h * 3600 | todate'; }   # 幾小時前的 updated_at
-called() { # 說明 預期次數 呼叫裡的字
+ago() { jq -nr --argjson h "$1" 'now - $h * 3600 | todate'; }   # updated_at that many hours ago
+called() { # description expected-count text-in-call
   local n; n=$(grep -cF -- "$3" "$T/log")
   if [ "$n" = "$2" ]; then echo "ok    $1"; else echo "FAIL  ${1} (called ${n} times, expected ${2})"; fail=1; fi
 }
@@ -27,129 +27,129 @@ git switch -q -c beta; for x in A B; do git commit -q --allow-empty -m "$x"; don
 A=$(git rev-parse beta~1)
 
 here='"head":{"repo":{"full_name":"o/r"}},"base":{"repo":{"full_name":"o/r"}}'
-fork='{"number":9,"draft":false,"title":"外部的","body":"","updated_at":"2026-12-15T06:00:00Z","head":{"repo":null},"base":{"repo":{"full_name":"o/r"}}}'
-two='{'"$here"',"number":7,"draft":true,"title":"搜尋","body":"Scope: search\r\nStatus: 寫測試中\r\nx","updated_at":"'"$(ago 1)"'"},{'"$here"',"number":8,"draft":false,"title":"登入","body":null,"updated_at":"'"$(ago 2)"'"}'
-state '{"pulls":[]}';        check "start：沒有人在做" 0 "0 in progress" "$ROOT/bin/start.sh"
-state "{\"pulls\":[$two]}";  check "start：列出範圍" 0 "[in progress] #7 搜尋 | search |" "$ROOT/bin/start.sh"
-check "start：列出狀態" 0 "#7 搜尋 | search | 寫測試中 |" "$ROOT/bin/start.sh"
-check "start：沒寫範圍和狀態" 0 "#8 登入 | no scope | no status |" "$ROOT/bin/start.sh"
-quiet='{'"$here"',"number":10,"draft":true,"title":"停了","body":"","updated_at":"'"$(ago 3.05)"'"}'
-almost='{'"$here"',"number":11,"draft":true,"title":"快停了","body":"","updated_at":"'"$(ago 2.95)"'"}'
+fork='{"number":9,"draft":false,"title":"Outside","body":"","updated_at":"2026-12-15T06:00:00Z","head":{"repo":null},"base":{"repo":{"full_name":"o/r"}}}'
+two='{'"$here"',"number":7,"draft":true,"title":"Search","body":"Scope: search\r\nStatus: writing tests\r\nx","updated_at":"'"$(ago 1)"'"},{'"$here"',"number":8,"draft":false,"title":"Login","body":null,"updated_at":"'"$(ago 2)"'"}'
+state '{"pulls":[]}';        check "start: nobody is working" 0 "0 in progress" "$ROOT/bin/start.sh"
+state "{\"pulls\":[$two]}";  check "start: lists the scope" 0 "[in progress] #7 Search | search |" "$ROOT/bin/start.sh"
+check "start: lists the status" 0 "#7 Search | search | writing tests |" "$ROOT/bin/start.sh"
+check "start: no scope or status written" 0 "#8 Login | no scope | no status |" "$ROOT/bin/start.sh"
+quiet='{'"$here"',"number":10,"draft":true,"title":"Stopped","body":"","updated_at":"'"$(ago 3.05)"'"}'
+almost='{'"$here"',"number":11,"draft":true,"title":"Almost stopped","body":"","updated_at":"'"$(ago 2.95)"'"}'
 state "{\"pulls\":[$two,$quiet,$almost]}"
-check "start：停滯的 PR 不算進行中" 0 "3 in progress" "$ROOT/bin/start.sh"
-check "start：標出停滯的 PR" 0 "[stalled 3h] #10 停了" "$ROOT/bin/start.sh"
-check "start：不到 3 小時不算停滯" 0 "[in progress] #11 快停了" "$ROOT/bin/start.sh"
-check "start：可以調整停滯的時間" 0 "4 in progress" env STALE_H=4 "$ROOT/bin/start.sh"
-check "start：開著的 PR 再多也能開工" 0 "Worktree: " "$ROOT/bin/start.sh" feat/x x x
-state "{\"pulls\":[$two,$fork]}"; check "start：外部 PR 不算進行中" 0 "2 in progress" "$ROOT/bin/start.sh"
-check "start：標出外部 PR" 0 "[external] #9" "$ROOT/bin/start.sh"
+check "start: stalled PRs don't count as in progress" 0 "3 in progress" "$ROOT/bin/start.sh"
+check "start: marks stalled PRs" 0 "[stalled 3h] #10 Stopped" "$ROOT/bin/start.sh"
+check "start: under 3 hours isn't stalled" 0 "[in progress] #11 Almost stopped" "$ROOT/bin/start.sh"
+check "start: the stall time is adjustable" 0 "4 in progress" env STALE_H=4 "$ROOT/bin/start.sh"
+check "start: can start no matter how many PRs are open" 0 "Worktree: " "$ROOT/bin/start.sh" feat/x x x
+state "{\"pulls\":[$two,$fork]}"; check "start: outside PRs don't count as in progress" 0 "2 in progress" "$ROOT/bin/start.sh"
+check "start: marks outside PRs" 0 "[external] #9" "$ROOT/bin/start.sh"
 echo x > f; git add f
-check "start：開工" 0 "Worktree: " "$ROOT/bin/start.sh" feat/y "新功能" "wiki"
-check "start：不動目前的工作目錄" 0 "beta" git branch --show-current
-check "start：未 commit 的改動還在" 0 "A  f" git status --porcelain
+check "start: starts work" 0 "Worktree: " "$ROOT/bin/start.sh" feat/y "New feature" "wiki"
+check "start: leaves the current working directory alone" 0 "beta" git branch --show-current
+check "start: uncommitted changes are kept" 0 "A  f" git status --porcelain
 git rm -qf f
-check "start：在新的 worktree 開分支" 0 "feat/y" git -C "$T/w-worktrees/feat-y" branch --show-current
-logged "start：開的是 draft PR" "pr create --draft --base beta --head feat/y"
-logged "start：PR 說明帶初始狀態" "Status: started"
-check "start：分支已推上去" 0 "feat/y" git ls-remote --heads origin feat/y
+check "start: creates the branch in a new worktree" 0 "feat/y" git -C "$T/w-worktrees/feat-y" branch --show-current
+logged "start: opens a draft PR" "pr create --draft --base beta --head feat/y"
+logged "start: the PR body has the initial status" "Status: started"
+check "start: the branch is pushed" 0 "feat/y" git ls-remote --heads origin feat/y
 
 body() { gh api "repos/{owner}/{repo}/pulls/1" --jq .body; }
-body_is() { # 說明 預期的整段 PR 說明
+body_is() { # description expected-whole-PR-body
   if [ "$(body)" = "$2" ]; then echo "ok    $1"; else echo "FAIL  $1"; body | sed 's/^/      /'; fail=1; fi
 }
 state '{"pull":{"number":1,"body":"Scope: search\r\nStatus: started\r\nx"}}'
-check "pr-line：更新狀態" 0 "寫測試中" "$ROOT/bin/pr-line.sh" 1 Status "寫測試中"
-check "pr-line：換掉舊的狀態" 0 "Status: 寫測試中" body
-check "pr-line：只留一行狀態" 0 "1" bash -c "$(declare -f body); body | grep -c '^Status: '"
-check "pr-line：範圍不變" 0 "Scope: search" body
-check "pr-line：其他內容不變" 0 "x" bash -c "$(declare -f body); body | tail -1"
-check "pr-line：更新範圍" 0 "search, wiki" "$ROOT/bin/pr-line.sh" 1 Scope "search, wiki"
-check "pr-line：更新範圍時狀態不變" 0 "Status: 寫測試中" body
+check "pr-line: updates the status" 0 "writing tests" "$ROOT/bin/pr-line.sh" 1 Status "writing tests"
+check "pr-line: replaces the old status" 0 "Status: writing tests" body
+check "pr-line: keeps a single status line" 0 "1" bash -c "$(declare -f body); body | grep -c '^Status: '"
+check "pr-line: scope unchanged" 0 "Scope: search" body
+check "pr-line: other content unchanged" 0 "x" bash -c "$(declare -f body); body | tail -1"
+check "pr-line: updates the scope" 0 "search, wiki" "$ROOT/bin/pr-line.sh" 1 Scope "search, wiki"
+check "pr-line: updating the scope keeps the status" 0 "Status: writing tests" body
 state '{"pull":{"number":1,"body":"Scope: search"}}'
-"$ROOT/bin/pr-line.sh" 1 Status "等回覆" >/dev/null
-body_is "pr-line：沒有狀態就加在最後" "$(printf 'Scope: search\nStatus: 等回覆')"
+"$ROOT/bin/pr-line.sh" 1 Status "waiting for a reply" >/dev/null
+body_is "pr-line: appends the status when there is none" "$(printf 'Scope: search\nStatus: waiting for a reply')"
 state '{"pull":{"number":1,"body":null}}'
 "$ROOT/bin/pr-line.sh" 1 Status "$(printf 'a\nb')" >/dev/null
-body_is "pr-line：空的說明只寫一行，換行變空格" "Status: a b"
-check "pr-line：只能改 Scope 和 Status" 1 "Scope or Status" "$ROOT/bin/pr-line.sh" 1 Foo x
+body_is "pr-line: an empty body gets a single line, newlines become spaces" "Status: a b"
+check "pr-line: only Scope and Status can be changed" 1 "Scope or Status" "$ROOT/bin/pr-line.sh" 1 Foo x
 
 pr() { echo "{\"state\":\"open\",\"merged\":false,\"draft\":false,\"auto_merge\":{\"merge_method\":\"merge\"},\"mergeable_state\":\"blocked\",\"merge_commit_sha\":\"m\",\"head\":{\"sha\":\"h\"}${1:-}}"; }
 done_='{"merged":true,"state":"closed"}'
-state "{\"pull\":$(pr ',"draft":true'),\"checks\":[]}";           check "wait：draft 照樣等" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
-logged "wait：把 draft 標成 ready" "pr ready 1"
-state "{\"pull\":$(pr),\"behind\":2,\"update_conflict\":true,\"checks\":[]}"; check "wait：有衝突" 5 "conflicts with beta" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$(pr ',"draft":true'),\"checks\":[]}";           check "wait: waits on a draft too" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+logged "wait: marks the draft ready" "pr ready 1"
+state "{\"pull\":$(pr),\"behind\":2,\"update_conflict\":true,\"checks\":[]}"; check "wait: conflict" 5 "conflicts with beta" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr ',"mergeable_state":"dirty"'),\"checks\":[]}"
-check "wait：沒落後就不信舊的衝突狀態" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
-state "{\"pull\":$(pr),\"checks\":[\"failure\"]}";               check "wait：PR 紅燈" 2 "is red" "$ROOT/bin/wait.sh" 1
-state "{\"pull\":$(pr),\"checks\":[\"skipped\"]}";               check "wait：彙總檢查被略過算紅燈" 2 "if: always()" "$ROOT/bin/wait.sh" 1
-state "{\"pull\":$(pr ',"auto_merge":null'),\"checks\":[]}";      check "wait：沒開 auto-merge 照樣等" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
-logged "wait：幫忙開 auto-merge" "pr merge 1 --auto --merge"
+check "wait: not behind, so a stale conflict state is ignored" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$(pr),\"checks\":[\"failure\"]}";               check "wait: PR is red" 2 "is red" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$(pr),\"checks\":[\"skipped\"]}";               check "wait: a skipped summary check counts as red" 2 "if: always()" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$(pr ',"auto_merge":null'),\"checks\":[]}";      check "wait: waits without auto-merge too" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+logged "wait: enables auto-merge" "pr merge 1 --auto --merge"
 noauto=$(pr ',"auto_merge":null')
-state "{\"pull\":$noauto,\"checks\":[\"failure\"]}";              check "wait：沒開 auto-merge 也先報紅燈" 2 "is red" "$ROOT/bin/wait.sh" 1
-notlogged "wait：紅燈不開 auto-merge" "pr merge"
-state "{\"pull\":$noauto,\"checks\":[\"skipped\"]}";              check "wait：沒開 auto-merge 也先報檢查被略過" 2 "if: always()" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$noauto,\"checks\":[\"failure\"]}";              check "wait: reports red first even without auto-merge" 2 "is red" "$ROOT/bin/wait.sh" 1
+notlogged "wait: no auto-merge on red" "pr merge"
+state "{\"pull\":$noauto,\"checks\":[\"skipped\"]}";              check "wait: reports a skipped check first even without auto-merge" 2 "if: always()" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$noauto,\"behind\":2,\"update_conflict\":true,\"checks\":[]}"
-check "wait：沒開 auto-merge 也先報衝突" 5 "conflicts with beta" "$ROOT/bin/wait.sh" 1
+check "wait: reports a conflict first even without auto-merge" 5 "conflicts with beta" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$noauto,\"behind\":2,\"checks\":[\"failure\"],\"then\":[{},$done_],\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
-check "wait：落後時不看舊的紅燈" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
-logged "wait：更新後才開 auto-merge" "pr merge 1 --auto --merge"
+check "wait: ignores a stale red while behind" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
+logged "wait: enables auto-merge after updating" "pr merge 1 --auto --merge"
 state "{\"pull\":$noauto,\"checks\":[],\"merge_fails\":\"auto\",\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
-check "wait：開 auto-merge 被拒就直接合併" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
-logged "wait：直接合併時鎖定測過的 commit" "pr merge 1 --merge --match-head-commit h"
+check "wait: merges directly when auto-merge is refused" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
+logged "wait: a direct merge is pinned to the tested commit" "pr merge 1 --merge --match-head-commit h"
 state "{\"pull\":$noauto,\"checks\":[],\"merge_fails\":\"all\"}"
-check "wait：連直接合併都失敗就報出錯" 8 "wait.sh failed" "$ROOT/bin/wait.sh" 1
-state '{}';                                                      check "wait：查不到 PR 就報出錯" 8 "wait.sh failed" "$ROOT/bin/wait.sh" 1
-check "wait：沒給 PR 編號" 8 "wait.sh <PR number>" "$ROOT/bin/wait.sh"
-state "{\"pull\":$(pr ',"state":"closed"'),\"checks\":[]}";       check "wait：PR 被關閉" 1 "was closed" "$ROOT/bin/wait.sh" 1
-state "{\"pull\":$(pr),\"checks\":[]}";                          check "wait：逾時" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+check "wait: fails when even a direct merge fails" 8 "wait.sh failed" "$ROOT/bin/wait.sh" 1
+state '{}';                                                      check "wait: fails when the PR can't be fetched" 8 "wait.sh failed" "$ROOT/bin/wait.sh" 1
+check "wait: no PR number given" 8 "wait.sh <PR number>" "$ROOT/bin/wait.sh"
+state "{\"pull\":$(pr ',"state":"closed"'),\"checks\":[]}";       check "wait: PR closed" 1 "was closed" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$(pr),\"checks\":[]}";                          check "wait: times out" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr),\"behind\":2,\"checks\":[\"failure\"],\"then\":[{},$done_],\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
-check "wait：落後會更新，再等到綠燈" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
-logged "wait：呼叫了更新分支" "PUT /pulls/1/update-branch"
+check "wait: updates when behind, then waits for green" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
+logged "wait: calls update-branch" "PUT /pulls/1/update-branch"
 state "{\"pull\":$(pr ',"mergeable_state":"dirty"'),\"behind\":2,\"checks\":[],\"then\":[{},$done_],\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
-check "wait：落後但更新成功，就不信舊的衝突狀態" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
+check "wait: behind but updated fine, so a stale conflict state is ignored" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr),\"behind\":2,\"update_conflict\":true,\"checks\":[],\"then\":[$done_],\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
-check "wait：剛好合併時的衝突錯誤不算衝突" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
+check "wait: a conflict error while the PR merges isn't a conflict" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr),\"behind\":2,\"update_conflict\":true,\"checks\":[],\"then\":[$done_],\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
-check "wait：不印出更新分支的錯誤" 1 "" bash -c "'$ROOT/bin/wait.sh' 1 2>&1 | grep -q 'HTTP 422'"
+check "wait: doesn't print the update-branch error" 1 "" bash -c "'$ROOT/bin/wait.sh' 1 2>&1 | grep -q 'HTTP 422'"
 m=$(pr ',"merged":true')
-state "{\"pull\":$m,\"runs\":[{\"conclusion\":\"failure\",\"head_sha\":\"new\"}]}";  check "wait：beta 紅燈" 3 "beta is red" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$m,\"runs\":[{\"conclusion\":\"failure\",\"head_sha\":\"new\"}]}";  check "wait: beta is red" 3 "beta is red" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$m,\"runs\":[{\"conclusion\":\"startup_failure\",\"head_sha\":\"new\"}]}"
-check "wait：beta 的 CI 啟動失敗算紅燈" 3 "beta is red" "$ROOT/bin/wait.sh" 1
+check "wait: a beta CI startup failure counts as red" 3 "beta is red" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$m,\"runs\":[{\"conclusion\":\"neutral\",\"head_sha\":\"new\"},{\"conclusion\":\"failure\",\"head_sha\":\"new\"}]}"
-check "wait：有結論的 run 不當成還在跑" 3 "beta is red" "$ROOT/bin/wait.sh" 1
-state "{\"pull\":$m}";                                            check "wait：查不到 beta 的 CI 就報出錯" 8 "wait.sh failed" "$ROOT/bin/wait.sh" 1
+check "wait: a run with a conclusion isn't treated as running" 3 "beta is red" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$m}";                                            check "wait: fails when beta CI can't be fetched" 8 "wait.sh failed" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$m,\"runs\":[{\"conclusion\":null,\"status\":\"in_progress\",\"head_sha\":\"new\"},{\"conclusion\":\"failure\",\"head_sha\":\"new\"}]}"
-check "wait：修復還在跑，先不報紅燈" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+check "wait: doesn't report red while a fix is still running" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$m,\"runs\":[{\"conclusion\":\"cancelled\",\"head_sha\":\"new\"}]}"
-check "wait：run 被取消就繼續等" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+check "wait: keeps waiting when the run is cancelled" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
 old='{"conclusion":"success","head_sha":"old"}'
-state "{\"pull\":$m,\"runs\":[$old,$old,$old]}";                   check "wait：只改文件，沒有 CI" 0 "didn't trigger CI" "$ROOT/bin/wait.sh" 1
-called "wait：遇到不含 PR 的 run 就不再往前比對" 1 "/compare/m..."
+state "{\"pull\":$m,\"runs\":[$old,$old,$old]}";                   check "wait: docs-only change, no CI" 0 "didn't trigger CI" "$ROOT/bin/wait.sh" 1
+called "wait: stops comparing at the first run without the PR" 1 "/compare/m..."
 
 state '{}'
-check "promote：沒確認就不放行" 1 "Not promoted" bash -c "echo n | '$ROOT/bin/promote.sh' $A"
-check "promote：不在 beta 上" 1 "is not on beta" "$ROOT/bin/promote.sh" "$(git rev-parse origin/feat/y)"
-check "promote：放行舊的一版" 0 "Will merge into main" bash -c "echo y | '$ROOT/bin/promote.sh' $A"
-check "promote：只帶那一版" 0 "$A" git ls-remote origin "refs/heads/promote/${A:0:7}"
-logged "promote：鎖定 commit" "--auto --merge --match-head-commit $A"
+check "promote: no promotion without confirmation" 1 "Not promoted" bash -c "echo n | '$ROOT/bin/promote.sh' $A"
+check "promote: not on beta" 1 "is not on beta" "$ROOT/bin/promote.sh" "$(git rev-parse origin/feat/y)"
+check "promote: promotes an older version" 0 "Will merge into main" bash -c "echo y | '$ROOT/bin/promote.sh' $A"
+check "promote: carries only that version" 0 "$A" git ls-remote origin "refs/heads/promote/${A:0:7}"
+logged "promote: pins the commit" "--auto --merge --match-head-commit $A"
 state '{"prs":[{"number":5}]}'
-check "promote：重跑" 0 "Will merge into main" bash -c "echo y | '$ROOT/bin/promote.sh' $A"
-notlogged "promote：已有 PR 就不重開" "pr create"
-logged "promote：重跑仍設定 auto-merge" "--auto --merge --match-head-commit $A"
+check "promote: rerun" 0 "Will merge into main" bash -c "echo y | '$ROOT/bin/promote.sh' $A"
+notlogged "promote: doesn't reopen an existing PR" "pr create"
+logged "promote: a rerun still sets auto-merge" "--auto --merge --match-head-commit $A"
 state '{"merge_fails":"auto"}'
-check "promote：PR 一開就能合併" 0 "Merged into main" bash -c "echo y | '$ROOT/bin/promote.sh' $A"
-logged "promote：改成直接合併，仍鎖定 commit" "pr merge promote/${A:0:7} --merge --match-head-commit $A"
+check "promote: PR is mergeable as soon as it opens" 0 "Merged into main" bash -c "echo y | '$ROOT/bin/promote.sh' $A"
+logged "promote: merges directly, still pinned to the commit" "pr merge promote/${A:0:7} --merge --match-head-commit $A"
 state '{"merge_fails":"all"}'
-check "promote：合併不了就報錯" 1 "clean status" bash -c "echo y | '$ROOT/bin/promote.sh' $A"
-check "promote：已經在 main" 0 "already in main" "$ROOT/bin/promote.sh" origin/main
+check "promote: fails when it can't merge" 1 "clean status" bash -c "echo y | '$ROOT/bin/promote.sh' $A"
+check "promote: already in main" 0 "already in main" "$ROOT/bin/promote.sh" origin/main
 
-state '{"branches":["main"],"checks":["success"]}';        check "setup：缺分支" 1 "No beta branch" "$ROOT/bin/setup.sh"
-state '{"branches":["main","beta"],"checks":[]}';          check "setup：檢查不存在" 1 "has the tests-passed check" "$ROOT/bin/setup.sh"
+state '{"branches":["main"],"checks":["success"]}';        check "setup: missing branch" 1 "No beta branch" "$ROOT/bin/setup.sh"
+state '{"branches":["main","beta"],"checks":[]}';          check "setup: check doesn't exist" 1 "has the tests-passed check" "$ROOT/bin/setup.sh"
 state '{"branches":["main","beta"],"checks":["success"],"rulesets":["moirai-base"]}'
-check "setup：重複執行" 0 "moirai-base already exists" "$ROOT/bin/setup.sh"
-logged "setup：補上缺的" "POST /rulesets moirai-prod"
-logged "setup：開啟合併後自動刪除分支" "delete_branch_on_merge=true"
+check "setup: runs again" 0 "moirai-base already exists" "$ROOT/bin/setup.sh"
+logged "setup: adds the missing one" "POST /rulesets moirai-prod"
+logged "setup: enables deleting branches after merge" "delete_branch_on_merge=true"
 state '{"branches":["main","beta"],"checks":["success"]}'
-check "setup：dry-run 列出要改的 repo 設定" 0 "delete_branch_on_merge=true" "$ROOT/bin/setup.sh" --dry-run
-notlogged "setup：dry-run 不改 repo 設定" "PATCH"
+check "setup: dry-run lists the repo settings to change" 0 "delete_branch_on_merge=true" "$ROOT/bin/setup.sh" --dry-run
+notlogged "setup: dry-run doesn't change repo settings" "PATCH"
 [ "$fail" = 0 ] && echo "all passed"; exit "$fail"

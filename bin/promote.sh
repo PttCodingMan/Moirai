@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# promote.sh <驗收過的 commit>：把 $BASE 上的這一版放進 ${PROD}。只給人執行，不給 agent。
+# promote.sh <verified commit>: move this version on $BASE into ${PROD}. For people only, not agents.
 set -euo pipefail
 BASE=${BASE:-beta}; PROD=${PROD:-main}
 git fetch -q origin "$PROD" "$BASE"
@@ -17,8 +17,8 @@ git push -q origin "$SHA:refs/heads/$B"
 if [ "$(gh pr list --head "$B" --base "$PROD" --state open --json number --jq length)" = 0 ]; then
   gh pr create --base "$PROD" --head "$B" --title "Promote $BASE ${SHA:0:7} to $PROD" --body "Verified on $BASE at $SHA."
 fi
-# 這個 commit 在 $BASE 已經測過，PR 常常一開就能合併，這時 GitHub 不讓開 auto-merge，改成直接合併。
-# 直接合併一樣要過 ruleset，不會繞過檢查。
+# This commit was already tested on $BASE, so the PR is often mergeable as soon as it opens. GitHub then refuses auto-merge, so merge directly.
+# A direct merge still has to pass the ruleset; it doesn't bypass any check.
 if gh pr merge "$B" --auto --merge --match-head-commit "$SHA" 2>/dev/null; then
   echo "Will merge into $PROD once CI passes"
 else

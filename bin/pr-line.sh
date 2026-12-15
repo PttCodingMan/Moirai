@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# pr-line.sh <PR 編號> <Scope|Status> "<內容>"：改寫 PR 說明裡的那一行，其他內容不動
-# gh pr edit --body 會換掉整段說明，直接用很容易把另一行弄丟，所以統一用這支改
+# pr-line.sh <PR number> <Scope|Status> "<text>": rewrite that line of the PR body and leave the rest untouched
+# gh pr edit --body replaces the whole body and easily drops the other line, so always edit through this script
 set -euo pipefail
 PR=${1:?PR number required}; key=${2:-}; value=${3:-}
 case $key in Scope|Status) ;; *) echo "The second argument must be Scope or Status"; exit 1 ;; esac

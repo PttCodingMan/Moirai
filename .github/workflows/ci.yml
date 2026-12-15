@@ -13,8 +13,6 @@ jobs:
       - run: test/run.sh
 
   tests-passed:
-    # 上游失敗時這個 job 被略過的話，GitHub 會把它當成通過
-    if: always()
     needs: [test]
     runs-on: ubuntu-latest
     steps:

@@ -87,4 +87,5 @@ state '{"branches":["main","beta"],"checks":[]}';          check "setup：檢查
 state '{"branches":["main","beta"],"checks":["success"],"rulesets":["moirai-base"]}'
 check "setup：重複執行" 0 "moirai-base 已存在" "$ROOT/bin/setup.sh"
 logged "setup：補上缺的" "POST /rulesets moirai-prod"
+check "e2e：故意失敗" 0 "" false
 [ "$fail" = 0 ] && echo "全部通過"; exit "$fail"

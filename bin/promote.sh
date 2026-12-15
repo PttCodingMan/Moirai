@@ -14,6 +14,8 @@ read -rp "確定放行？(y/N) " ok || true
 
 B=promote/${SHA:0:7}
 git push -q origin "$SHA:refs/heads/$B"
-gh pr create --base "$PROD" --head "$B" --title "Promote $BASE ${SHA:0:7} to $PROD" --body "Verified on $BASE at $SHA."
+if [ "$(gh pr list --head "$B" --base "$PROD" --state open --json number --jq length)" = 0 ]; then
+  gh pr create --base "$PROD" --head "$B" --title "Promote $BASE ${SHA:0:7} to $PROD" --body "Verified on $BASE at $SHA."
+fi
 gh pr merge "$B" --auto --merge --match-head-commit "$SHA"
 echo "CI 通過後會自動進 $PROD"

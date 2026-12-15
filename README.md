@@ -103,7 +103,9 @@ scripts/wait.sh 123                                  # done: mark ready, queue t
 
 While `beta` is red, `start.sh` branches from its last green commit, so the broken code stays out of your worktree; `wait.sh` brings the branch up to date before it merges. A fix for the red `beta` needs the broken code, so start it with `FROM_TIP=1`.
 
-`wait.sh` marks the PR ready and turns on auto-merge. If GitHub refuses auto-merge because the PR can already merge, it merges the commit it just checked directly. It also updates the PR branch when it falls behind, because auto-merge doesn't. That adds a merge commit to the branch on GitHub, so run `git pull --no-rebase` before changing code again. Its exit code tells you what happened:
+`wait.sh` marks the PR ready and turns on auto-merge. If GitHub refuses auto-merge because the PR can already merge, it merges the commit it just checked directly. It also updates the PR branch when it falls behind, because auto-merge doesn't. Only one PR is updated at a time: while a PR ahead of yours is being tested on the latest `beta`, yours waits, and when the PR whose turn it is belongs to someone else, `wait.sh` updates that one. An update adds a merge commit to the branch on GitHub, so run `git pull --no-rebase` before changing code again.
+
+Once the PR merges, `wait.sh` prints how long it took from ready to merged and how many times the branch was updated from `beta`. If those numbers keep growing, merging one PR at a time has become the bottleneck. Its exit code tells you what happened:
 
 | Exit code | Meaning | Next |
 |---|---|---|
@@ -174,7 +176,7 @@ Set with environment variables:
 
 **Only merge commits from `beta` to `main`.** A squash makes the two branches diverge, and the next promotion conflicts.
 
-**No custom merge queue.** GitHub auto-merge plus "must be up to date" already lets one PR in at a time. The cost is that every time `beta` moves, the other PRs retest.
+**No merge queue service; `wait.sh` only decides whose branch is updated next.** GitHub auto-merge plus "must be up to date" already lets one PR in at a time. If every waiting PR updated itself each time `beta` moved, all of them would retest and all but one would fall behind again. So the lowest-numbered waiting PR is updated, and the rest wait until it merges or turns red. A PR counts as waiting when it has auto-merge on, isn't red and has no conflict. Nothing stores the order: each `wait.sh` works it out from the open PRs, and any of them can update the PR whose turn it is, so a PR whose agent dropped out doesn't hold up the others. The cost is that a PR further back learns late that it conflicts with one ahead of it.
 
 ## Limits
 

@@ -5,7 +5,7 @@ def chunk(items, size):
 
 
 def dedupe(items):
-    return list(dict.fromkeys(items))
+    return sorted(set(items))
 
 
 def flatten(items):

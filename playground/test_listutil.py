@@ -13,8 +13,8 @@ class ChunkTest(unittest.TestCase):
 
 
 class DedupeTest(unittest.TestCase):
-    def test_keeps_the_first_occurrence_in_order(self):
-        self.assertEqual(dedupe([3, 1, 3, 2, 1]), [3, 1, 2])
+    def test_returns_unique_items_sorted(self):
+        self.assertEqual(dedupe([3, 1, 3, 2, 1]), [1, 2, 3])
 
 
 class FlattenTest(unittest.TestCase):

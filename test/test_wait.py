@@ -167,6 +167,22 @@ class BeforeMergeTest(ScriptTest):
         self.state(pull=pr(), checks=["skipped"])
         self.assertExit(self.script("wait", "1"), 2, "if: always()")
 
+    def test_turns_auto_merge_off_when_the_summary_check_was_skipped(self):
+        self.state(pull=pr(), checks=["skipped"])
+        self.assertExit(self.script("wait", "1"), 2, "if: always()")
+        self.assertLogged("pr merge 1 --disable-auto")
+        self.assertFalse(self.saved_state()["pull"]["merged"])
+
+    def test_a_pr_merged_with_a_skipped_check_goes_on_as_merged(self):
+        self.state(pull=pr(), checks=["skipped"], then=[DONE], runs=[RN, GO])
+        result = self.script("wait", "1")
+        self.assertExit(result, 3, "merged although tests-passed was skipped")
+        self.assertIn("if: always()", result.out)
+
+    def test_says_when_a_pr_merged_before_its_skipped_check_was_seen(self):
+        self.state(pull=MERGED, checks=["skipped"], runs=[RN, GO])
+        self.assertExit(self.script("wait", "1"), 3, "merged although tests-passed was skipped")
+
     def test_turns_auto_merge_on_and_waits(self):
         self.state(pull=NOAUTO, checks=[])
         self.assertExit(self.script("wait", "1", env=WAIT0), 4, "Timed out")

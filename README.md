@@ -143,8 +143,11 @@ scripts/promote.sh <commit>
 
 ## 狀態
 
-剛開始。腳本用假的 `gh` 和本機 git repo 測過，bash 5 和 macOS 內建的 bash 3.2 都跑過，查詢的部分也對真實的 public repo 試過。建立 ruleset、開 PR、自動合併和放行，**還沒有在真的 repo 上完整跑過**。
+剛開始。腳本用假的 `gh` 和本機 git repo 測過，bash 5 和 macOS 內建的 bash 3.2 都跑過。建立 ruleset、開 PR、自動更新和合併、關閉 PR，也在這個 repo 實際跑過；放行到 `main` **還沒有**。
+
+想派幾個 agent 實際試這套流程，可以用 [`playground/`](playground/)。
 
 ```bash
-test/run.sh      # 需要 git、jq、python3，不會連到 GitHub
+test/run.sh                                  # 需要 git、jq、python3，不會連到 GitHub
+python3 -m unittest discover -s playground   # playground 的測試
 ```

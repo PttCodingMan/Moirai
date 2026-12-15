@@ -4,7 +4,7 @@
 
 - agent 不用等人，也不用互相等。
 - 每個改動都和已經進去的東西一起測過，才會進 `beta`。
-- 進 `main` 的，一定是人驗收過的那一版。
+- 進 `main` 的，是人驗收過的那一版。
 
 靠的是 GitHub 本身的功能加上四支小腳本，不用架伺服器。
 
@@ -28,7 +28,7 @@
 ## 需要什麼
 
 - [GitHub CLI](https://cli.github.com/)（`gh`），已登入
-- 一條整合分支，預設叫 `beta`
+- 一條整合分支，預設叫 `beta`。還沒有的話：`git push origin main:beta`
 - GitHub Actions 的 CI，要在這些時候執行：
   - PR 到 `beta` 和 `main`
   - push 到 `beta`
@@ -121,12 +121,12 @@ scripts/promote.sh <commit>
 
 - **擋不住用你帳號的 agent 動 `main`。** GitHub 只看帳號。要真的擋住，得給 agent 獨立的帳號或 GitHub App。
 - **抓不到沒有測試的問題。** 其他 agent 弄壞你的功能時，只有測試會發現，所以每個功能都要附測試。
-- **名額不是嚴格的。** 兩個 agent 同時開工，可能超出一個。
+- **名額不是嚴格的。** 兩個 agent 同時開工，可能超出一個。從 fork 來的外部 PR 會列出來，但不佔名額。
 - **資料庫 migration 這類連號的檔案會搶號。** 這種題目一次只派一個。
 
 ## 狀態
 
-剛開始。腳本用假的 `gh` 和本機 git repo 測過，查詢的部分也對真實的 public repo 試過。建立 ruleset、開 PR、自動合併和放行，**還沒有在真的 repo 上完整跑過**。
+剛開始。腳本用假的 `gh` 和本機 git repo 測過，查詢的部分也對真實的 public repo 試過。建立 ruleset、開 PR、自動合併和放行，**還沒有在真的 repo 上完整跑過**，也還沒在 macOS 內建的 bash 3.2 上試過。
 
 ```bash
 test/run.sh      # 需要 git、jq、python3，不會連到 GitHub

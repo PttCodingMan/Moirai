@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# promote.sh <驗收過的 commit>：把 $BASE 上的這一版放進 $PROD。只給人執行，不給 agent。
+# promote.sh <驗收過的 commit>：把 $BASE 上的這一版放進 ${PROD}。只給人執行，不給 agent。
 set -euo pipefail
 BASE=${BASE:-beta}; PROD=${PROD:-main}
 git fetch -q origin "$PROD" "$BASE"

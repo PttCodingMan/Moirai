@@ -16,8 +16,9 @@ while :; do
   [ "$state" = open ] || { echo "PR #$PR 被關閉，沒有合併"; exit 1; }
   [ "$draft" = false ] || { echo "PR #$PR 還是 draft，先執行 gh pr ready"; exit 6; }
   [ "$mstate" != dirty ] || { echo "PR #$PR 和 $BASE 衝突，要先解決"; exit 5; }
-  if [ "$mstate" = behind ]; then
-    echo "PR #$PR 落後 $BASE，更新後重測"
+  # mergeable_state 不一定會說落後（可能只回 blocked），所以直接比對 commit
+  if [ "$(gh api "$P/compare/$BASE...$head" --jq .behind_by)" != 0 ]; then
+    echo "PR #$PR 落後 ${BASE}，更新後重測"
     gh api -X PUT "$P/pulls/$PR/update-branch" -f expected_head_sha="$head" --silent || true
   else
     red=$(gh api "$P/commits/$head/check-runs?check_name=$CHECK" \
@@ -29,19 +30,23 @@ done
 
 GRACE=$(( $(now) + GRACE_MIN * 60 ))
 while :; do
-  found=
+  found=; running=
   # 較新的 push 可能取消舊的 run，所以看「包含這個 PR」的最新一次結果
   while IFS=$'\t' read -r result run_sha; do
     case $(gh api "$P/compare/$sha...$run_sha" --jq .status) in ahead|identical) ;; *) continue ;; esac
     found=1
     case $result in
       success) echo "PR #$PR 可以試用了，$BASE 版本 ${run_sha:0:7}"; exit 0 ;;
-      failure|timed_out) echo "$BASE 紅燈（${run_sha:0:7}），PR #$PR 還不能試用"; exit 3 ;;
+      cancelled) ;;
+      failure|timed_out)
+        [ -z "$running" ] || break    # 更新的一版還在跑，可能就是修復，等它的結果
+        echo "$BASE 紅燈（${run_sha:0:7}），PR #$PR 還不能試用"; exit 3 ;;
+      *) running=1 ;;
     esac
   done < <(gh api "$P/actions/workflows/$WORKFLOW/runs?branch=$BASE&event=push&per_page=10" \
     --jq '.workflow_runs[] | [(.conclusion // .status), .head_sha] | @tsv')
   if [ -z "$found" ] && [ "$(now)" -ge "$GRACE" ]; then
-    echo "PR #$PR 已進 $BASE，這次沒有觸發 CI（例如只改文件）"; exit 0
+    echo "PR #$PR 已進 ${BASE}，這次沒有觸發 CI（例如只改文件）"; exit 0
   fi
   tick "PR #$PR 已合併，等 $BASE 的 CI"
 done

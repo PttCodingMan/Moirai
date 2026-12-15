@@ -11,7 +11,7 @@ check() { # 說明 預期結束碼 輸出要有的字 指令...
   local name=$1 want=$2 text=$3 out code; shift 3
   out=$("$@" 2>&1); code=$?
   if [ "$code" = "$want" ] && grep -qF -- "$text" <<<"$out"; then echo "ok    $name"
-  else echo "FAIL  $name（結束碼 $code，預期 $want）"; echo "$out" | sed 's/^/      /'; fail=1; fi
+  else echo "FAIL  ${name}（結束碼 ${code}，預期 ${want}）"; echo "$out" | sed 's/^/      /'; fail=1; fi
 }
 logged() { if grep -qF -- "$2" "$T/log"; then echo "ok    $1"; else echo "FAIL  $1"; sed 's/^/      /' "$T/log"; fail=1; fi; }
 
@@ -20,10 +20,14 @@ git switch -q -c main 2>/dev/null; git commit -q --allow-empty -m base; git push
 git switch -q -c beta; for x in A B; do git commit -q --allow-empty -m "$x"; done; git push -q origin beta
 A=$(git rev-parse beta~1)
 
-two='{"number":7,"draft":true,"title":"搜尋","body":"Scope: search\r\nx","updated_at":"2026-12-15T08:00:00Z"},{"number":8,"draft":false,"title":"登入","body":null,"updated_at":"2026-12-15T07:00:00Z"}'
+here='"head":{"repo":{"full_name":"o/r"}},"base":{"repo":{"full_name":"o/r"}}'
+fork='{"number":9,"draft":false,"title":"外部的","body":"","updated_at":"2026-12-15T06:00:00Z","head":{"repo":null},"base":{"repo":{"full_name":"o/r"}}}'
+two='{'"$here"',"number":7,"draft":true,"title":"搜尋","body":"Scope: search\r\nx","updated_at":"2026-12-15T08:00:00Z"},{'"$here"',"number":8,"draft":false,"title":"登入","body":null,"updated_at":"2026-12-15T07:00:00Z"}'
 state '{"pulls":[]}';        check "start：沒有人在做" 0 "目前 0 件" "$ROOT/bin/start.sh"
-state "{\"pulls\":[$two]}";  check "start：列出範圍" 0 "#7 [進行中] 搜尋｜search" "$ROOT/bin/start.sh"
+state "{\"pulls\":[$two]}";  check "start：列出範圍" 0 "[進行中] #7 搜尋｜search｜" "$ROOT/bin/start.sh"
 check "start：額滿不開工" 1 "已達上限" env MAX=2 "$ROOT/bin/start.sh" feat/x x x
+state "{\"pulls\":[$two,$fork]}"; check "start：外部 PR 不佔名額" 0 "目前 2 件" "$ROOT/bin/start.sh"
+echo x > f; git add f;       check "start：有未 commit 的改動" 1 "worktree" "$ROOT/bin/start.sh" feat/z z z; git rm -qf f
 check "start：開工" 0 "目前 2 件" "$ROOT/bin/start.sh" feat/y "新功能" "wiki"
 logged "start：開的是 draft PR" "pr create --draft --base beta --head feat/y"
 check "start：分支已推上去" 0 "feat/y" git ls-remote --heads origin feat/y
@@ -35,12 +39,15 @@ state "{\"pull\":$(pr ',"mergeable_state":"dirty"'),\"checks\":[]}"; check "wait
 state "{\"pull\":$(pr),\"checks\":[\"failure\"]}";               check "wait：PR 紅燈" 2 "紅燈" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr ',"state":"closed"'),\"checks\":[]}";       check "wait：PR 被關閉" 1 "被關閉" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr),\"checks\":[]}";                          check "wait：逾時" 4 "逾時" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
-state "{\"pull\":$(pr ',"mergeable_state":"behind"'),\"checks\":[\"failure\"],\"then\":[{},$done_],\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
+state "{\"pull\":$(pr),\"behind\":2,\"checks\":[\"failure\"],\"then\":[{},$done_],\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
 check "wait：落後會更新，再等到綠燈" 0 "可以試用了" "$ROOT/bin/wait.sh" 1
 logged "wait：呼叫了更新分支" "PUT /pulls/1/update-branch"
 m=$(pr ',"merged":true')
 state "{\"pull\":$m,\"runs\":[{\"conclusion\":\"failure\",\"head_sha\":\"new\"}]}";  check "wait：beta 紅燈" 3 "beta 紅燈" "$ROOT/bin/wait.sh" 1
-state "{\"pull\":$m,\"runs\":[{\"conclusion\":\"cancelled\",\"head_sha\":\"new\"}]}"; check "wait：run 被取消就繼續等" 4 "逾時" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$m,\"runs\":[{\"conclusion\":null,\"status\":\"in_progress\",\"head_sha\":\"new\"},{\"conclusion\":\"failure\",\"head_sha\":\"new\"}]}"
+check "wait：修復還在跑，先不報紅燈" 4 "逾時" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$m,\"runs\":[{\"conclusion\":\"cancelled\",\"head_sha\":\"new\"}]}"
+check "wait：run 被取消就繼續等" 4 "逾時" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$m,\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"old\"}]}";   check "wait：只改文件，沒有 CI" 0 "沒有觸發 CI" "$ROOT/bin/wait.sh" 1
 
 state '{}'
@@ -52,7 +59,7 @@ logged "promote：鎖定 commit" "--auto --merge --match-head-commit $A"
 check "promote：已經在 main" 0 "已經在 main" "$ROOT/bin/promote.sh" origin/main
 
 state '{"branches":["main"],"checks":["success"]}';        check "setup：缺分支" 1 "沒有 beta 分支" "$ROOT/bin/setup.sh"
-state '{"branches":["main","beta"],"checks":[]}';          check "setup：檢查不存在" 1 "沒有「tests-passed」" "$ROOT/bin/setup.sh"
+state '{"branches":["main","beta"],"checks":[]}';          check "setup：檢查不存在" 1 "沒有 tests-passed" "$ROOT/bin/setup.sh"
 state '{"branches":["main","beta"],"checks":["success"],"rulesets":["moirai-base"]}'
 check "setup：重複執行" 0 "moirai-base 已存在" "$ROOT/bin/setup.sh"
 logged "setup：補上缺的" "POST /rulesets moirai-prod"

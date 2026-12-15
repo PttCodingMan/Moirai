@@ -8,8 +8,13 @@ for b in "$BASE" "$PROD"; do
   gh api "repos/{owner}/{repo}/branches/$b" --jq .name >/dev/null 2>&1 || { echo "沒有 $b 分支，請先建立"; exit 1; }
 done
 # 要求一個不存在的檢查，會讓所有 PR 永遠無法合併，所以先確認它真的跑過
-seen=$(gh api "repos/{owner}/{repo}/commits/$BASE/check-runs?check_name=$CHECK" --jq .total_count)
-[ "$seen" != 0 ] || { echo "$BASE 最新的 commit 沒有「$CHECK」這個檢查，請先讓 CI 跑出來，或用 CHECK= 指定名稱"; exit 1; }
+# 只改文件的 commit 可能沒有跑 CI，所以往回看幾個
+seen=0
+for sha in $(gh api "repos/{owner}/{repo}/commits?sha=$BASE&per_page=10" --jq '.[].sha'); do
+  seen=$(gh api "repos/{owner}/{repo}/commits/$sha/check-runs?check_name=$CHECK" --jq .total_count)
+  [ "$seen" = 0 ] || break
+done
+[ "$seen" != 0 ] || { echo "$BASE 最近的 commit 沒有 ${CHECK} 這個檢查，請先讓 CI 跑出來，或用 CHECK= 指定名稱"; exit 1; }
 
 ruleset() { # 名稱 分支 合併前必須更新到最新 允許的合併方式
   cat <<JSON
@@ -40,9 +45,9 @@ apply() {
   fi
 }
 
-# $BASE：每個 PR 都要和最新的 $BASE 一起測過才能進
+# ${BASE}：每個 PR 都要和最新的 $BASE 一起測過才能進
 apply moirai-base "$BASE" true '["merge", "squash", "rebase"]'
-# $PROD：不要求更新。它有 $BASE 沒有的 merge commit，要求更新會改掉你驗收過的 commit。
+# ${PROD}：不要求更新。它有 $BASE 沒有的 merge commit，要求更新會改掉你驗收過的 commit。
 # 只准用 merge commit，squash 會讓兩條分支分岔，下次放行就衝突。
 apply moirai-prod "$PROD" false '["merge"]'
 

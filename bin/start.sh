@@ -4,14 +4,18 @@
 set -euo pipefail
 BASE=${BASE:-beta}; MAX=${MAX:-3}
 
+# 從 fork 來的 PR 是外部貢獻，列出來但不佔名額
 busy=$(gh api "repos/{owner}/{repo}/pulls?state=open&base=$BASE&per_page=100" --jq '.[] |
-  "#\(.number) \(if .draft then "[進行中]" else "[等合併]" end) \(.title)｜\((.body // "") | capture("(?m)^Scope: (?<s>[^\r\n]*)").s // "沒寫範圍")｜\(.updated_at[0:16])Z"')
-n=$(grep -c . <<<"$busy" || true)
-echo "目前 $n 件（上限 $MAX）"; [ "$n" = 0 ] || echo "$busy"
+  (if .head.repo.full_name != .base.repo.full_name then "[外部]" elif .draft then "[進行中]" else "[等合併]" end) as $kind |
+  ((.body // "") | split("\n") | map(select(startswith("Scope: ")) | .[7:] | rtrimstr("\r")) | .[0] // "沒寫範圍") as $scope |
+  "\($kind) #\(.number) \(.title)｜\($scope)｜\(.updated_at[0:16])Z"')
+n=$(grep -cE '^\[(進行中|等合併)\]' <<<"$busy" || true)
+echo "目前 ${n} 件（上限 ${MAX}）"; [ -z "$busy" ] || echo "$busy"
 [ $# -gt 0 ] || exit 0
 
 branch=${1:?}; title=${2:?請寫標題}; scope=${3:?請寫範圍}
 [ "$n" -lt "$MAX" ] || { echo "已達上限，先處理開著的 PR"; exit 1; }
+[ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "這個工作目錄有還沒 commit 的改動，請換一個 worktree"; exit 1; }
 git fetch -q origin "$BASE"
 git switch -q -c "$branch" --no-track "origin/$BASE"
 git commit -q --allow-empty -m "Start: $title"

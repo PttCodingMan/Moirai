@@ -1,6 +1,6 @@
 import unittest
 
-from mathutil import mean, median, mode
+from mathutil import clamp, mean, median, mode
 
 
 class MeanTest(unittest.TestCase):
@@ -41,3 +41,28 @@ class ModeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClampTest(unittest.TestCase):
+    def test_value_inside_range_is_unchanged(self):
+        self.assertEqual(clamp(5, 0, 10), 5)
+
+    def test_value_below_range_becomes_lo(self):
+        self.assertEqual(clamp(-3, 0, 10), 0)
+
+    def test_value_above_range_becomes_hi(self):
+        self.assertEqual(clamp(42, 0, 10), 10)
+
+    def test_bounds_are_inclusive(self):
+        self.assertEqual(clamp(0, 0, 10), 0)
+        self.assertEqual(clamp(10, 0, 10), 10)
+
+    def test_lo_equal_hi_is_allowed(self):
+        self.assertEqual(clamp(7, 3, 3), 3)
+
+    def test_lo_greater_than_hi_is_an_error(self):
+        with self.assertRaises(ValueError):
+            clamp(5, 10, 0)
+
+    def test_user_walkthrough_clamps_a_list_of_readings(self):
+        self.assertEqual([clamp(v, 0, 100) for v in [-5, 50, 120]], [0, 50, 100])

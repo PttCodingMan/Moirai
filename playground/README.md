@@ -20,7 +20,7 @@ Start every agent from the repo root and give it one of the tasks below, with th
 
 > Follow the flow in `rules.md` for this task. The `scripts/` in `rules.md` is `bin/` in this repo. Only change files under `playground/`, and add tests.
 
-Paste it as is: `rules.md` is written for repos that install Moirai, and this repo keeps the scripts in `bin/`.
+Paste it as is: `rules.md` is written for repos that use Moirai, and this repo keeps the scripts in `bin/`.
 
 ### Parallel merges: different files
 

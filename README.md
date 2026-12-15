@@ -1,19 +1,19 @@
 # Moirai
 
-A workflow for integrating, testing and releasing changes when several agents work on different tasks in the same repo.
+A collaboration flow for several AI agents developing in the same repo at once: who works on what, how their changes are tested together, and when a person lets a version into `main`.
 
 - Agents don't wait for a person or for each other.
 - Every change is tested together with everything already merged before it reaches `beta`.
 - What reaches `main` is the version a person tried and approved.
 
-It runs on GitHub features plus five small scripts. There is no server to run.
+There is nothing to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus five shell scripts and a rules file that live in your repo.
 
 ## Model
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/model-dark.svg">
-    <img src="docs/model-light.svg" width="512" alt="Moirai flow: an agent opens a draft PR before writing code; when done, the PR is brought up to date with beta and merged automatically once CI passes; a person tries it and promotes it to main">
+    <img src="docs/model-light.svg" width="1000" alt="Moirai flow: an agent opens a draft PR before writing code; when done, the PR is brought up to date with beta and merged automatically once CI passes; a person tries it and promotes it to main">
   </picture>
 </p>
 
@@ -27,12 +27,12 @@ The name comes from the three Fates of Greek myth, one for each stage:
 
 ## Why
 
-Two PRs can each be green and still break when combined. Without Moirai both merge and the break reaches users. With Moirai the second PR is retested on top of the first before it merges:
+Two PRs can each be green and still break when combined. Without Moirai both merge, and every agent after that builds on a broken `main`. With Moirai the second PR is retested on top of the first before it merges:
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/compare-dark.svg">
-    <img src="docs/compare-light.svg" width="760" alt="Without Moirai: PR A renames f to g, PR B still calls f, both are green and both merge into main, main breaks and users get it. With Moirai: A merges into beta, B falls behind, wait.sh updates and retests it, it turns red, B's agent fixes it, and a person promotes a tried version of beta to main">
+    <img src="docs/compare-light.svg" width="1000" alt="Without Moirai: PR A renames f to g, PR B still calls f, both are green and both merge into main; main breaks, every agent builds on it, and nobody owns the fix. With Moirai: A merges into beta, B falls behind, wait.sh updates and retests it, it turns red, B's agent fixes it, and a person promotes a tried version of beta to main">
   </picture>
 </p>
 
@@ -42,7 +42,7 @@ Two PRs can each be green and still break when combined. Without Moirai both mer
 | Integration | Each PR merges once it is green on its own; together they may break | A PR must be up to date with `beta` and pass there, one at a time |
 | Broken trunk | Nobody owns it | The agent that caused it opens a fix PR and keeps at it until `beta` is green |
 | When an agent is stuck | It waits for a person to look | `wait.sh` exit codes tell it what to do next |
-| What users get | Whatever merged last | The commit a person tried and promoted |
+| What reaches `main` | Whatever merged last | The commit a person tried and promoted |
 
 ## Requirements
 
@@ -68,7 +68,7 @@ Two PRs can each be green and still break when combined. Without Moirai both mer
 > [!IMPORTANT]
 > Branch protection uses GitHub rulesets. They are free for public repos; **private repos need GitHub Pro or higher**. Without them a red PR can still merge, and the whole flow is only a convention.
 
-## Install
+## Set up
 
 1. Copy the scripts in `bin/` to `scripts/` in your repo.
 2. Paste the contents of [`rules.md`](rules.md) into your repo's `CLAUDE.md` or `AGENTS.md`.

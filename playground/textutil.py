@@ -6,7 +6,8 @@ def slugify(text):
 
 
 def word_count(text):
-    return sum(1 for token in text.split() if any(ch.isalnum() for ch in token))
+    tokens = re.findall(r"[^\s-]+", text)
+    return sum(1 for token in tokens if any(ch.isalnum() for ch in token))
 
 
 def truncate(text, n):
@@ -15,3 +16,7 @@ def truncate(text, n):
     if n <= 0:
         return ""
     return text[: n - 1] + "…"
+
+
+def capitalize_words(text):
+    return re.sub(r"\S+", lambda m: m.group()[0].upper() + m.group()[1:].lower(), text)

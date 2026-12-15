@@ -4,6 +4,8 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir "$T/bin"; ln -s "$ROOT/test/fake-gh" "$T/bin/gh"
 export PATH="$T/bin:$PATH" FAKE=$T EVERY=0 GRACE_MIN=0 GIT_CONFIG_GLOBAL=/dev/null
+# Windows 上的 Python 預設用系統編碼讀寫，假的 gh 碰到中文會出錯
+export PYTHONUTF8=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 fail=0
 state() { echo "$1" > "$T/state.json"; : > "$T/log"; }

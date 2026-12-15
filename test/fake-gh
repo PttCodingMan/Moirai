@@ -5,7 +5,11 @@ D = os.environ["FAKE"]; S = json.load(open(f"{D}/state.json")); a = sys.argv[1:]
 def log(*x): open(f"{D}/log", "a").write(" ".join(x) + "\n")
 def save(): json.dump(S, open(f"{D}/state.json", "w"))
 def opt(n): return a[a.index(n) + 1] if n in a else None
-def jq(out): sys.exit(subprocess.run(["jq", "-r", opt("--jq") or "."], input=json.dumps(out), text=True).returncode)
+def jq(out):
+    r = subprocess.run(["jq", "-r", opt("--jq") or "."], input=json.dumps(out).encode(), capture_output=True)
+    # Windows 版的 jq 輸出 CRLF，真的 gh 內建的 jq 只輸出 LF
+    sys.stdout.buffer.write(r.stdout.replace(b"\r\n", b"\n")); sys.stderr.buffer.write(r.stderr)
+    sys.exit(r.returncode)
 if a[0] != "api":
     log(*a)
     if a[:2] == ["pr", "list"]: jq(S.get("prs", []))

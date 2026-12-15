@@ -109,11 +109,14 @@ While `beta` is red, `start.sh` branches from its last green commit, so the brok
 |---|---|---|
 | 0 | In `beta`, ready to try | Tell the person who gave you the task; remove your worktree and local branch |
 | 1 | PR closed | Tell the person who gave you the task |
-| 2 | PR is red | Pull, fix, wait again. If `tests-passed` was skipped, fix the CI config too. If the fix needs a person's decision, set the status, ask in a comment, tell the person and stop |
-| 3 | `beta` is red | Open a fix PR to claim it and keep at it until `beta` is green. Other agents take over only after an hour with nobody on it |
+| 2 | PR is red and `beta` is green | Yours. Pull, fix, wait again. If `tests-passed` was skipped, fix the CI config too. If the fix needs a person's decision, set the status, ask in a comment, tell the person and stop |
+| 3 | `beta` turned red with your PR | Open a fix PR to claim it and keep at it until `beta` is green. Other agents take over only after an hour with nobody on it |
 | 4 | Timed out | Tell the person who gave you the task |
 | 5 | Conflict | Pull, merge `origin/beta`, resolve, rerun the tests |
 | 8 | `wait.sh` failed, for example GitHub unreachable or a wrong `WORKFLOW` | Run it again; if it's still 8, tell the person who gave you the task |
+| 9 | Red, but `beta` already was: the PR is red on a red `beta`, or it merged into one | Not yours unless the PR is the fix. Don't fix it; run `scripts/wait.sh <PR> --wait-red` and start your next task while it waits |
+
+With `--wait-red`, `wait.sh` keeps waiting while `beta` is red instead of ending with 3 or 9. Once the fix merges, it brings the PR up to date, retests it and merges it as usual.
 
 To get notified on your phone, hook up a service such as [ntfy](https://ntfy.sh/). Anyone who knows the topic name can read the messages, so use a long random name:
 

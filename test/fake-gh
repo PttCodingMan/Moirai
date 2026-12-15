@@ -20,6 +20,7 @@ log(method, path, json.loads(body)["name"] if body else "", *[a[i + 1] for i, x 
 if method != "GET":
     if "update-branch" in path: S["behind"] = 0; S["checks"] = []   # 新的 head，還沒有結果
     out = json.loads(body) if body else {"allow_auto_merge": True, "delete_branch_on_merge": True}
+    if re.fullmatch(r"/pulls/\d+", path): S["pull"]["body"] = opt("-f").split("=", 1)[1]; out = S["pull"]
 elif m := re.match(r"/branches/(.+)", path):
     if m[1] not in S["branches"]: sys.exit(1)
     out = {"name": m[1]}

@@ -6,7 +6,7 @@
 - 每個改動都和已經進去的東西一起測過，才會進 `beta`。
 - 進 `main` 的，是人驗收過的那一版。
 
-靠的是 GitHub 本身的功能加上四支小腳本，不用架伺服器。
+靠的是 GitHub 本身的功能加上五支小腳本，不用架伺服器。
 
 ## 模型
 
@@ -21,7 +21,7 @@
 
 | 階段 | 神話 | 在這裡 |
 |---|---|---|
-| **Clotho** | 紡出每一條線 | 每個 agent 先開 draft PR 再開發。PR 就是名額，也是範圍說明 |
+| **Clotho** | 紡出每一條線 | 每個 agent 先開 draft PR 再開發。PR 就是登記，也寫明範圍和狀態 |
 | **Lachesis** | 量每一條線 | PR 更新到最新的 `beta`，測過才自動合併，一次進一個 |
 | **Atropos** | 剪斷，不能反悔 | 人試用選定的一版，通過才放進 `main` |
 
@@ -74,6 +74,7 @@ scripts/start.sh feat/search "搜尋頁改版" "search"     # 開工，開新的
 cd ../<repo>-worktrees/feat-search                    # 之後都在這裡做
 
 # ……開發、測試、push……
+scripts/pr-line.sh 123 Status "寫測試中"              # 更新狀態，沒東西可推時至少每小時一次
 
 gh pr ready && gh pr merge --auto --merge            # 完成，排隊合併
 scripts/wait.sh 123                                  # 等到能試用為止
@@ -88,7 +89,7 @@ scripts/wait.sh 123                                  # 等到能試用為止
 | 0 | 已進 `beta`，可以試用 | 通知派工的人 |
 | 1 | PR 被關閉 | 通知派工的人 |
 | 2 | PR 紅燈 | 先 pull，修好，再等一次。如果是 `tests-passed` 被略過，CI 設定也要修 |
-| 3 | `beta` 紅燈 | 重跑失敗的 job，仍失敗就修或 revert |
+| 3 | `beta` 紅燈 | 先開修正 PR 佔下來，修到 `beta` 綠燈；超過 1 小時沒人處理，其他 agent 才接手 |
 | 4 | 逾時 | 通知派工的人 |
 | 5 | 有衝突 | 先 pull，合併 `origin/beta`、解決、重測 |
 | 6 | 還是 draft | 執行 `gh pr ready` |
@@ -119,14 +120,18 @@ scripts/promote.sh <commit>
 |---|---|---|
 | `BASE` | `beta` | 整合分支 |
 | `PROD` | `main` | 正式分支 |
-| `MAX` | `3` | 最多同時開著幾個 PR |
+| `STALE_H` | `3` | PR 幾小時沒動靜就標成停滯 |
 | `CHECK` | `tests-passed` | 必須通過的檢查 |
 | `WORKFLOW` | `ci.yml` | `wait.sh` 看哪個 workflow 判斷 `beta` 的狀態 |
 | `WAIT_MIN` | `90` | `wait.sh` 最多等幾分鐘 |
 
 ## 為什麼這樣設計
 
-**先開 PR 再寫程式。** 開著的 PR 數量就是同時進行的工作數，標題和範圍就是誰在做什麼，不用另外維護名額或看板。
+**先開 PR 再寫程式。** 開著的 PR 就是同時進行的工作，標題、範圍和狀態就是誰在做什麼，不用另外維護看板。
+
+**不限制同時開幾個 PR。** agent 是人派的，派幾個已經由人決定，腳本再擋一次只會讓 agent 閒著。同時做的事越多，合併排隊越久、衝突越多、要驗收的也越多，這些成本由派工的人自己拿捏。
+
+**沒動靜的 PR 只標記，不關掉。** agent 可能中途斷掉，沒走完關 PR 的步驟。PR 超過 3 小時沒有 push、沒有更新狀態，`start.sh` 就標成停滯，讓派工的人看到。不自動關，是因為大家共用一個帳號，分不出它是主人不在了，還是在等人回覆。狀態寫在 PR 說明的 `Status:` 那一行，用 `pr-line.sh` 改，因為 `gh pr edit --body` 會換掉整段說明。
 
 **`beta` 要求 PR 是最新的，`main` 不要求。** 兩個 PR 各自綠燈，合起來可能是壞的，所以進 `beta` 前要更新再測。`main` 有 `beta` 沒有的 merge commit，要求更新會改掉你驗收過的 commit。
 
@@ -138,7 +143,6 @@ scripts/promote.sh <commit>
 
 - **擋不住用你帳號的 agent 動 `main`。** GitHub 只看帳號。要真的擋住，得給 agent 獨立的帳號或 GitHub App。
 - **抓不到沒有測試的問題。** 其他 agent 弄壞你的功能時，只有測試會發現，所以每個功能都要附測試。
-- **名額不是嚴格的。** 兩個 agent 同時開工，可能超出一個。從 fork 來的外部 PR 會列出來，但不佔名額。
 - **資料庫 migration 這類連號的檔案會搶號。** 這種題目一次只派一個。
 
 ## 狀態

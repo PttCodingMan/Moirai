@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 用假的 gh 和本機 git repo 測四支腳本，不會連到 GitHub。需要 git、jq、python3。
+# 用假的 gh 和本機 git repo 測 bin/ 的腳本，不會連到 GitHub。需要 git、jq、python3。
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir "$T/bin"; ln -s "$ROOT/test/fake-gh" "$T/bin/gh"
@@ -15,6 +15,7 @@ check() { # 說明 預期結束碼 輸出要有的字 指令...
 }
 logged() { if grep -qF -- "$2" "$T/log"; then echo "ok    $1"; else echo "FAIL  $1"; sed 's/^/      /' "$T/log"; fail=1; fi; }
 notlogged() { if grep -qF -- "$2" "$T/log"; then echo "FAIL  $1"; sed 's/^/      /' "$T/log"; fail=1; else echo "ok    $1"; fi; }
+ago() { jq -nr --argjson h "$1" 'now - $h * 3600 | todate'; }   # 幾小時前的 updated_at
 called() { # 說明 預期次數 呼叫裡的字
   local n; n=$(grep -cF -- "$3" "$T/log")
   if [ "$n" = "$2" ]; then echo "ok    $1"; else echo "FAIL  ${1}（呼叫 ${n} 次，預期 ${2}）"; fail=1; fi
@@ -27,11 +28,20 @@ A=$(git rev-parse beta~1)
 
 here='"head":{"repo":{"full_name":"o/r"}},"base":{"repo":{"full_name":"o/r"}}'
 fork='{"number":9,"draft":false,"title":"外部的","body":"","updated_at":"2026-12-15T06:00:00Z","head":{"repo":null},"base":{"repo":{"full_name":"o/r"}}}'
-two='{'"$here"',"number":7,"draft":true,"title":"搜尋","body":"Scope: search\r\nx","updated_at":"2026-12-15T08:00:00Z"},{'"$here"',"number":8,"draft":false,"title":"登入","body":null,"updated_at":"2026-12-15T07:00:00Z"}'
+two='{'"$here"',"number":7,"draft":true,"title":"搜尋","body":"Scope: search\r\nStatus: 寫測試中\r\nx","updated_at":"'"$(ago 1)"'"},{'"$here"',"number":8,"draft":false,"title":"登入","body":null,"updated_at":"'"$(ago 2)"'"}'
 state '{"pulls":[]}';        check "start：沒有人在做" 0 "目前 0 件" "$ROOT/bin/start.sh"
 state "{\"pulls\":[$two]}";  check "start：列出範圍" 0 "[進行中] #7 搜尋｜search｜" "$ROOT/bin/start.sh"
-check "start：額滿不開工" 1 "已達上限" env MAX=2 "$ROOT/bin/start.sh" feat/x x x
-state "{\"pulls\":[$two,$fork]}"; check "start：外部 PR 不佔名額" 0 "目前 2 件" "$ROOT/bin/start.sh"
+check "start：列出狀態" 0 "#7 搜尋｜search｜寫測試中｜" "$ROOT/bin/start.sh"
+check "start：沒寫範圍和狀態" 0 "#8 登入｜沒寫範圍｜沒寫狀態｜" "$ROOT/bin/start.sh"
+quiet='{'"$here"',"number":10,"draft":true,"title":"停了","body":"","updated_at":"'"$(ago 3.05)"'"}'
+almost='{'"$here"',"number":11,"draft":true,"title":"快停了","body":"","updated_at":"'"$(ago 2.95)"'"}'
+state "{\"pulls\":[$two,$quiet,$almost]}"
+check "start：停滯的 PR 不算進行中" 0 "目前 3 件進行中" "$ROOT/bin/start.sh"
+check "start：標出停滯的 PR" 0 "[停滯 3 小時] #10 停了" "$ROOT/bin/start.sh"
+check "start：不到 3 小時不算停滯" 0 "[進行中] #11 快停了" "$ROOT/bin/start.sh"
+check "start：可以調整停滯的時間" 0 "目前 4 件進行中" env STALE_H=4 "$ROOT/bin/start.sh"
+check "start：開著的 PR 再多也能開工" 0 "工作目錄：" "$ROOT/bin/start.sh" feat/x x x
+state "{\"pulls\":[$two,$fork]}"; check "start：外部 PR 不算進行中" 0 "目前 2 件進行中" "$ROOT/bin/start.sh"
 echo x > f; git add f
 check "start：開工" 0 "工作目錄：" "$ROOT/bin/start.sh" feat/y "新功能" "wiki"
 check "start：不動目前的工作目錄" 0 "beta" git branch --show-current
@@ -39,7 +49,28 @@ check "start：未 commit 的改動還在" 0 "A  f" git status --porcelain
 git rm -qf f
 check "start：在新的 worktree 開分支" 0 "feat/y" git -C "$T/w-worktrees/feat-y" branch --show-current
 logged "start：開的是 draft PR" "pr create --draft --base beta --head feat/y"
+logged "start：PR 說明帶初始狀態" "Status: started"
 check "start：分支已推上去" 0 "feat/y" git ls-remote --heads origin feat/y
+
+body() { gh api "repos/{owner}/{repo}/pulls/1" --jq .body; }
+body_is() { # 說明 預期的整段 PR 說明
+  if [ "$(body)" = "$2" ]; then echo "ok    $1"; else echo "FAIL  $1"; body | sed 's/^/      /'; fail=1; fi
+}
+state '{"pull":{"number":1,"body":"Scope: search\r\nStatus: started\r\nx"}}'
+check "pr-line：更新狀態" 0 "寫測試中" "$ROOT/bin/pr-line.sh" 1 Status "寫測試中"
+check "pr-line：換掉舊的狀態" 0 "Status: 寫測試中" body
+check "pr-line：只留一行狀態" 0 "1" bash -c "$(declare -f body); body | grep -c '^Status: '"
+check "pr-line：範圍不變" 0 "Scope: search" body
+check "pr-line：其他內容不變" 0 "x" bash -c "$(declare -f body); body | tail -1"
+check "pr-line：更新範圍" 0 "search, wiki" "$ROOT/bin/pr-line.sh" 1 Scope "search, wiki"
+check "pr-line：更新範圍時狀態不變" 0 "Status: 寫測試中" body
+state '{"pull":{"number":1,"body":"Scope: search"}}'
+"$ROOT/bin/pr-line.sh" 1 Status "等回覆" >/dev/null
+body_is "pr-line：沒有狀態就加在最後" "$(printf 'Scope: search\nStatus: 等回覆')"
+state '{"pull":{"number":1,"body":null}}'
+"$ROOT/bin/pr-line.sh" 1 Status "$(printf 'a\nb')" >/dev/null
+body_is "pr-line：空的說明只寫一行，換行變空格" "Status: a b"
+check "pr-line：只能改 Scope 和 Status" 1 "Scope 或 Status" "$ROOT/bin/pr-line.sh" 1 Foo x
 
 pr() { echo "{\"state\":\"open\",\"merged\":false,\"draft\":false,\"auto_merge\":{\"merge_method\":\"merge\"},\"mergeable_state\":\"blocked\",\"merge_commit_sha\":\"m\",\"head\":{\"sha\":\"h\"}${1:-}}"; }
 done_='{"merged":true,"state":"closed"}'

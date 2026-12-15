@@ -34,6 +34,18 @@
   - push 到 `beta`
 - 一個彙總結果的檢查，預設叫 `tests-passed`。所有測試通過它才通過，而且每個 PR 都要回報，只改文件的 PR 也一樣
 
+  這個 job 一定要加 `if: always()`。沒加的話，上游測試失敗時它會被略過，GitHub 又把略過的必要檢查當成通過，紅燈的 PR 照樣能合併：
+
+  ```yaml
+  tests-passed:
+    if: always()
+    needs: [test]          # 換成你所有的測試 job
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1
+  ```
+
 > [!IMPORTANT]
 > 分支保護用的是 GitHub ruleset。public repo 免費可用，**private repo 需要 GitHub Pro 以上**。沒有它，紅燈也能合併，整套流程就只剩約定。
 
@@ -48,9 +60,9 @@
    scripts/setup.sh
    ```
 
-`setup.sh` 會保護 `beta` 和 `main`，並開啟 auto-merge。套用後**所有人**都不能直接 push 這兩條分支，包括你自己。
+`setup.sh` 會保護 `beta` 和 `main`，開啟 auto-merge，並讓 PR 合併後自動刪掉來源分支。套用後**所有人**都不能直接 push 這兩條分支，包括你自己。自動刪除是整個 repo 的設定，沒有被保護的長期分支，只要當成 PR 的來源合併，也會被刪掉。
 
-要復原，到 repo 的 Settings → Rules → Rulesets 刪掉 `moirai-base` 和 `moirai-prod`。
+要復原，到 repo 的 Settings → Rules → Rulesets 刪掉 `moirai-base` 和 `moirai-prod`，再到 Settings → General 關掉 Automatically delete head branches。
 
 ## 使用
 
@@ -58,7 +70,8 @@
 
 ```bash
 scripts/start.sh                                     # 看誰正在做什麼
-scripts/start.sh feat/search "搜尋頁改版" "search"     # 開工，建立 draft PR
+scripts/start.sh feat/search "搜尋頁改版" "search"     # 開工，開新的 worktree 和 draft PR
+cd ../<repo>-worktrees/feat-search                    # 之後都在這裡做
 
 # ……開發、測試、push……
 
@@ -66,17 +79,21 @@ gh pr ready && gh pr merge --auto --merge            # 完成，排隊合併
 scripts/wait.sh 123                                  # 等到能試用為止
 ```
 
-`wait.sh` 會在 PR 落後時自動更新分支，因為 auto-merge 不會做這件事。它用結束碼說明結果：
+`start.sh` 會在主 repo 旁邊的 `<repo>-worktrees/` 開一個新的工作目錄，不會動到你目前所在的目錄。
+
+`wait.sh` 會在 PR 落後時自動更新分支，因為 auto-merge 不會做這件事。這會讓 GitHub 上的分支多一個 merge commit，之後要改程式前先 `git pull --no-rebase`。它用結束碼說明結果：
 
 | 結束碼 | 意思 | 接下來 |
 |---|---|---|
 | 0 | 已進 `beta`，可以試用 | 通知派工的人 |
 | 1 | PR 被關閉 | 通知派工的人 |
-| 2 | PR 紅燈 | 修好，再等一次 |
+| 2 | PR 紅燈 | 先 pull，修好，再等一次。如果是 `tests-passed` 被略過，CI 設定也要修 |
 | 3 | `beta` 紅燈 | 重跑失敗的 job，仍失敗就修或 revert |
 | 4 | 逾時 | 通知派工的人 |
-| 5 | 有衝突 | 合併 `origin/beta`、解決、重測 |
+| 5 | 有衝突 | 先 pull，合併 `origin/beta`、解決、重測 |
 | 6 | 還是 draft | 執行 `gh pr ready` |
+| 7 | 沒開 auto-merge | 執行 `gh pr merge --auto --merge` |
+| 8 | `wait.sh` 出錯，例如連不到 GitHub、`WORKFLOW` 名稱錯 | 再跑一次，還是 8 就通知派工的人 |
 
 想在手機收到通知，可以接上 [ntfy](https://ntfy.sh/) 這類服務。知道主題名稱的人都看得到內容，名稱要夠隨機：
 
@@ -126,8 +143,11 @@ scripts/promote.sh <commit>
 
 ## 狀態
 
-剛開始。腳本用假的 `gh` 和本機 git repo 測過，查詢的部分也對真實的 public repo 試過。建立 ruleset、開 PR、自動合併和放行，**還沒有在真的 repo 上完整跑過**，也還沒在 macOS 內建的 bash 3.2 上試過。
+剛開始。腳本用假的 `gh` 和本機 git repo 測過，bash 5 和 macOS 內建的 bash 3.2 都跑過。建立 ruleset、開 PR、自動更新和合併、關閉 PR，也在這個 repo 實際跑過；放行到 `main` **還沒有**。
+
+想派幾個 agent 實際試這套流程，可以用 [`playground/`](playground/)。
 
 ```bash
-test/run.sh      # 需要 git、jq、python3，不會連到 GitHub
+test/run.sh                                  # 需要 git、jq、python3，不會連到 GitHub
+python3 -m unittest discover -s playground   # playground 的測試
 ```

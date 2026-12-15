@@ -5,15 +5,18 @@ D = os.environ["FAKE"]; S = json.load(open(f"{D}/state.json")); a = sys.argv[1:]
 def log(*x): open(f"{D}/log", "a").write(" ".join(x) + "\n")
 def save(): json.dump(S, open(f"{D}/state.json", "w"))
 def opt(n): return a[a.index(n) + 1] if n in a else None
+def jq(out): sys.exit(subprocess.run(["jq", "-r", opt("--jq") or "."], input=json.dumps(out), text=True).returncode)
 if a[0] != "api":
-    log(*a); sys.exit(0)
+    log(*a)
+    if a[:2] == ["pr", "list"]: jq(S.get("prs", []))
+    sys.exit(0)
 path = next(x for x in a[1:] if x.startswith("repos/")).replace("repos/{owner}/{repo}", "")
 method = opt("-X") or "GET"
+body = sys.stdin.read() if "--input" in a else ""
+log(method, path, json.loads(body)["name"] if body else "", *[a[i + 1] for i, x in enumerate(a) if x in ("-f", "-F")])
 if method != "GET":
-    body = sys.stdin.read() if "--input" in a else ""
-    log(method, path, json.loads(body)["name"] if body else "")
     if "update-branch" in path: S["behind"] = 0; S["checks"] = []   # 新的 head，還沒有結果
-    out = json.loads(body) if body else {"allow_auto_merge": True}
+    out = json.loads(body) if body else {"allow_auto_merge": True, "delete_branch_on_merge": True}
 elif m := re.match(r"/branches/(.+)", path):
     if m[1] not in S["branches"]: sys.exit(1)
     out = {"name": m[1]}
@@ -31,4 +34,4 @@ elif "/runs?" in path: out = {"workflow_runs": S["runs"]}
 else: sys.exit(f"fake gh 不認得：{path}")
 if method != "GET": save()
 if "--silent" in a: sys.exit(0)
-sys.exit(subprocess.run(["jq", "-r", opt("--jq") or "."], input=json.dumps(out), text=True).returncode)
+jq(out)

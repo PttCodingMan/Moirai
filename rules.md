@@ -5,24 +5,34 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
 **Start**
 
 - Run `scripts/start.sh` with no arguments. If an open PR covers the same feature, pick another task. Sharing a file is fine.
-- Check your own open PRs and the latest `beta` run (`gh run list --branch beta --event push --limit 1`). A red PR of yours comes before new work. If `beta` is red and no open PR fixes it, fixing it is your next task.
-- Work in your own worktree. Run `scripts/start.sh <branch> "<title>" "<scope>"` before writing code: it branches from `beta` and opens a draft PR. If it says the limit is reached, don't start.
+- Your PR is the one for the branch checked out in your worktree (`gh pr view` there). If you already have one open, finish it first; a red PR comes before new work.
+- Check the latest `beta` run (`gh run list --branch beta --event push --limit 1`). If `beta` is red and no open PR fixes it, fixing it is your next task.
+- Run `scripts/start.sh <branch> "<title>" "<scope>"` before writing code. It creates a worktree branched from `beta`, opens a draft PR and prints the worktree path. Work only in that worktree. If it says the limit is reached, don't start.
+- Then run `scripts/start.sh` again. If an older open PR covers the same work, including a fix for a red `beta`, close yours (see **Closing a PR**) and pick another task.
 
 **Work**
 
 - Push often. If the scope changes, edit the `Scope:` line in the PR body.
 - Every feature ships with tests, including one that walks through it as a user would. They are the only thing that tells other agents they broke it.
-- If you stop, close the PR and say why.
+- If you stop, close the PR (see **Closing a PR**).
+
+**Closing a PR**
+
+- Run this outside your worktree, in the directory where you ran `scripts/start.sh`: `git worktree remove <worktree> && gh pr close <PR> --delete-branch --comment "<why>"`.
+- The worktree has to go first: while it exists, `gh` can't delete the branch and leaves the remote branch behind.
+- If `git worktree remove` refuses because of untracked files, deal with them and run it again. The PR stays open until it succeeds.
 
 **Merge**
 
 - When done and tested, run `gh pr ready && gh pr merge --auto --merge`, then `scripts/wait.sh <PR>` in the background. Don't ask for confirmation.
 - Act on its exit code:
   - 0: tell the person who gave you the task what to try and which `beta` version has it. Say it once per task, after its last PR.
-  - 2 (PR is red): fix, push, wait again.
+  - 2 (PR is red): run `git pull --no-rebase` first, because `wait.sh` may have updated the branch on GitHub. Fix, push, wait again. If it says the check was skipped, also tell the person who gave you the task: the CI lets red PRs merge.
   - 3 (`beta` is red): rerun the failed jobs once. If they pass, the test is flaky: fix the test in its own PR. If they fail again, fix or revert through a PR.
-  - 5 (conflict): merge `origin/beta`, resolve, rerun the tests, push, wait again.
+  - 5 (conflict): run `git pull --no-rebase`, merge `origin/beta`, resolve, rerun the tests, push, wait again.
   - 6 (still a draft): run `gh pr ready`, wait again.
+  - 7 (auto-merge is off): run `gh pr merge --auto --merge`, wait again.
+  - 8 (`wait.sh` failed): run it again once. If it fails again, tell the person who gave you the task and include its output.
   - 1 or 4: tell the person who gave you the task.
 - To redo a reverted change, first revert the revert, then add the fix. Merging the old branch again does nothing.
 

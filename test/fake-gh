@@ -40,10 +40,13 @@ elif path == "/rulesets": out = [{"name": n} for n in S.get("rulesets", [])]
 elif path.startswith("/pulls?"): out = S["pulls"]
 elif path.startswith("/pulls/"):
     out = dict(S["pull"])
-    if S.get("then"): S["pull"].update(S["then"].pop(0)); save()      # 下一次查詢時的狀態
+    if S.get("then"):      # 下一次查詢時的狀態；top 裡的是 PR 以外的狀態
+        nxt = S["then"].pop(0); S.update(nxt.pop("top", {})); S["pull"].update(nxt); save()
 elif path.startswith("/compare/beta..."): out = {"behind_by": S.get("behind", 0)}
 elif path.startswith("/compare/"): out = {"status": "ahead" if path.endswith("new") else "behind"}
-elif "/runs?" in path: out = {"workflow_runs": S["runs"]}
+elif "/runs?" in path:
+    out = {"workflow_runs": S["runs"]}
+    if S.get("runs_then"): S["runs"] = S["runs_then"].pop(0); save()
 else: sys.exit(f"fake gh 不認得：{path}")
 if method != "GET": save()
 if "--silent" in a: sys.exit(0)

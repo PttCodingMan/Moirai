@@ -250,6 +250,9 @@ logged "watch：beta 紅超過一小時沒人修就開 issue" "issue create --ti
 logged "watch：issue 寫出 beta 紅了多久" "beta: red for 2h (r000000, run 52), and no open PR is fixing it"
 state "{\"pulls\":[$fixpr],\"runs\":[$red2h],\"issues\":[]}"; "$ROOT/bin/watch.sh" >/dev/null
 notlogged "watch：已經有修復的 PR 就不通知" "issue create"
+notfix='{'"$here"',"number":13,"draft":true,"title":"搜尋 | beta red at 首頁","body":"Scope: search\nStatus: beta red at r000000, waiting","updated_at":"'"$(ago 0.1)"'"}'
+state "{\"pulls\":[$notfix],\"runs\":[$red2h],\"issues\":[]}"; "$ROOT/bin/watch.sh" >/dev/null
+logged "watch：標題或狀態提到 beta red at 的 PR 不算修復" "issue create"
 state "{\"pulls\":[$quiet,$almost],\"runs\":[$green],\"issues\":[]}"; "$ROOT/bin/watch.sh" >/dev/null
 logged "watch：有停滯的 PR 就開 issue" "issue create"
 logged "watch：issue 列出停滯的 PR" "[stalled 3h] #10 停了"

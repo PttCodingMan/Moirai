@@ -22,8 +22,6 @@ python3 -m unittest discover -s playground
 
 這段要照貼，因為 `rules.md` 是寫給裝了 Moirai 的 repo 看的，這裡的腳本放在 `bin/`。
 
-同時開著的 PR 最多 3 個。派第 4 個 agent 的話，它會被 `start.sh` 擋下來，這也可以順便看看。
-
 ### 同時合併：各改不同的檔案
 
 派三個 agent，一人一題：

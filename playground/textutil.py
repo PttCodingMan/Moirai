@@ -6,7 +6,8 @@ def slugify(text):
 
 
 def word_count(text):
-    return len(re.findall(r"[^\s-]+", text))
+    tokens = re.findall(r"[^\s-]+", text)
+    return sum(1 for token in tokens if any(ch.isalnum() for ch in token))
 
 
 def truncate(text, n):

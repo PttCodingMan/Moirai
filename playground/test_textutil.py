@@ -36,6 +36,26 @@ class WordCountTest(unittest.TestCase):
     def test_blank_text_has_no_words(self):
         self.assertEqual(word_count("   "), 0)
 
+    def test_punctuation_only_fragments_are_not_words(self):
+        self.assertEqual(word_count("hello , world !"), 2)
+
+    def test_punctuation_attached_to_a_word_still_counts_one_word(self):
+        self.assertEqual(word_count("Hello, world!"), 2)
+        self.assertEqual(word_count("don't stop"), 2)
+
+    def test_text_of_only_punctuation_has_no_words(self):
+        self.assertEqual(word_count("... -- !? ，。"), 0)
+
+    def test_chinese_words_and_punctuation(self):
+        self.assertEqual(word_count("你好 ， 世界 ！"), 2)
+
+    def test_digits_and_words_with_underscores_count(self):
+        self.assertEqual(word_count("42 _ - a_b"), 2)
+
+    def test_user_counts_words_in_a_sentence_with_stray_marks(self):
+        text = "Wait ... what ?\n  Really !  -  yes"
+        self.assertEqual(word_count(text), 4)
+
     def test_hyphenated_words_count_as_separate_words(self):
         self.assertEqual(word_count("well-known fact"), 3)
 
@@ -51,6 +71,9 @@ class WordCountTest(unittest.TestCase):
     def test_user_counts_words_in_a_sentence_with_hyphens(self):
         text = "A well-known, family-friendly\ttwo-step recipe"
         self.assertEqual(word_count(text), 8)
+
+    def test_punctuation_next_to_hyphens_is_not_a_word(self):
+        self.assertEqual(word_count("well-known , -- ! state-of-the-art ?"), 6)
 
 
 class TruncateTest(unittest.TestCase):

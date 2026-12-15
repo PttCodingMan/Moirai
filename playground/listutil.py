@@ -16,3 +16,8 @@ def flatten(items):
         else:
             result.append(item)
     return result
+
+
+def pairwise(items):
+    items = list(items)
+    return list(zip(items, items[1:]))

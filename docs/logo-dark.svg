@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="96 110 320 292" role="img">
+  <title>Moirai</title>
+  <defs>
+    <clipPath id="left"><rect width="256" height="512"/></clipPath>
+    <clipPath id="right"><rect x="256" width="256" height="512"/></clipPath>
+    <clipPath id="below"><rect y="206" width="512" height="306"/></clipPath>
+  </defs>
+  <g fill="none" stroke-width="44" stroke-linecap="round">
+    <path d="M128 370V206A64 64 0 0 1 256 206" stroke="#E07A52" clip-path="url(#left)"/>
+    <path d="M384 370V206A64 64 0 0 0 256 206" stroke="#9CBF6B" clip-path="url(#right)"/>
+    <path d="M256 184V370" stroke="#E8E4D8" clip-path="url(#below)"/>
+  </g>
+</svg>

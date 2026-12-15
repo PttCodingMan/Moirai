@@ -119,6 +119,25 @@ jobs:
 
 Scheduled workflows run from the default branch, so the scripts must have reached `main` before this starts. The person gets the email by watching the repo (Watch → All Activity, or Custom → Issues), because the workflow opens an issue.
 
+### Merge queue (optional)
+
+GitHub's merge queue can take PRs into `beta` in place of `wait.py`'s updates. It tests each PR merged with `beta` and the PRs ahead of it, several PRs at a time, and merges the commit it tested. PRs no longer wait for each other to be updated and retested. GitHub offers it in public repos owned by an organization, and in private ones on GitHub Enterprise Cloud.
+
+1. Make CI run on merge groups as well, with the same `tests-passed` check:
+
+   ```yaml
+   on:
+     pull_request:
+       branches: [beta, main]
+     merge_group:
+     push:
+       branches: [beta]
+   ```
+
+2. Run `scripts/setup.py --merge-queue`. It adds the queue to `moirai-base`, also on a repo you set up before. The queue merges with merge commits, up to 5 PRs at once.
+
+`wait.py` notices the queue by itself. To stop using it, remove the merge queue rule from `moirai-base` under Settings → Rules → Rulesets.
+
 ## Usage
 
 ### Agents
@@ -140,13 +159,15 @@ While `beta` is red, `start.py` branches from its last green commit, so the brok
 
 `wait.py` marks the PR ready and turns on auto-merge. If GitHub refuses auto-merge because the PR can already merge, it merges the commit it just checked directly. It also updates the PR branch when it falls behind, because auto-merge doesn't. Only one PR is updated at a time: while a PR ahead of yours is being tested on the latest `beta`, yours waits, and when the PR whose turn it is belongs to someone else, `wait.py` updates that one. An update adds a merge commit to the branch on GitHub, so run `git pull --no-rebase` before changing code again.
 
-Once the PR merges, `wait.py` prints how long it took from ready to merged and how many times the branch was updated from `beta`. If those numbers keep growing, merging one PR at a time has become the bottleneck. Its exit code tells you what happened:
+With the merge queue on, `wait.py` updates no branches. It puts the PR in the queue once `tests-passed` is green, and the queue tests and merges it.
+
+Once the PR merges, `wait.py` prints how long it took from ready to merged and how many times the branch was updated from `beta`. If those numbers keep growing, merging one PR at a time has become the bottleneck, and the merge queue above removes it. Its exit code tells you what happened:
 
 | Exit code | Meaning | Next |
 |---|---|---|
 | 0 | In `beta`, ready to try | Tell the person who gave you the task; remove your worktree and local branch |
-| 1 | PR closed | Tell the person who gave you the task |
-| 2 | PR is red and `beta` is green | Yours. Pull, fix, wait again. If `tests-passed` was skipped, fix the CI config too. If the fix needs a person's decision, set the status, ask in a comment, tell the person and stop |
+| 1 | PR closed, or taken out of the merge queue by hand | Tell the person who gave you the task |
+| 2 | PR is red and `beta` is green, or it failed in the merge queue | Yours. Pull, fix, wait again. A failure in the queue may come from the PRs ahead of yours: merge `origin/beta` before fixing. If `tests-passed` was skipped, fix the CI config too. If the fix needs a person's decision, set the status, ask in a comment, tell the person and stop |
 | 3 | `beta` turned red with your PR | Open a fix PR to claim it. Rerun the failed jobs once; if they fail again, revert your PR there unless the fix is obvious, and put the real fix in a new PR. Keep at it until `beta` is green. Other agents take over only after an hour with nobody on it |
 | 4 | Timed out | Tell the person who gave you the task |
 | 5 | Conflict | Pull, merge `origin/beta`, resolve, rerun the tests |
@@ -211,7 +232,7 @@ Set with environment variables:
 
 **Only merge commits from `beta` to `main`.** A squash makes the two branches diverge, and the next promotion conflicts.
 
-**No merge queue service; `wait.py` only decides whose branch is updated next.** GitHub auto-merge plus "must be up to date" already lets one PR in at a time. If every waiting PR updated itself each time `beta` moved, all of them would retest and all but one would fall behind again. So the lowest-numbered waiting PR is updated, and the rest wait until it merges or turns red. A PR counts as waiting when it has auto-merge on, isn't red and has no conflict. Nothing stores the order: each `wait.py` works it out from the open PRs, and any of them can update the PR whose turn it is, so a PR whose agent dropped out doesn't hold up the others. The cost is that a PR further back learns late that it conflicts with one ahead of it.
+**GitHub's merge queue is optional; without it, `wait.py` only decides whose branch is updated next.** The queue tests several PRs at once, but GitHub offers it only to repos owned by an organization, so Moirai works without it. GitHub auto-merge plus "must be up to date" already lets one PR in at a time. If every waiting PR updated itself each time `beta` moved, all of them would retest and all but one would fall behind again. So the lowest-numbered waiting PR is updated, and the rest wait until it merges or turns red. A PR counts as waiting when it has auto-merge on, isn't red and has no conflict. Nothing stores the order: each `wait.py` works it out from the open PRs, and any of them can update the PR whose turn it is, so a PR whose agent dropped out doesn't hold up the others. The cost is that a PR further back learns late that it conflicts with one ahead of it.
 
 ## Limits
 
@@ -221,7 +242,7 @@ Set with environment variables:
 
 ## Status
 
-Early. The scripts are tested with a fake `gh` and a local git repo. CI runs the tests on Ubuntu with Python 3.9, the oldest version supported, and on Windows under Git Bash. The whole flow has also run on this repo: rulesets, PRs, automatic updates and merges, closing PRs, and promotion to `main`.
+Early. The scripts are tested with a fake `gh` and a local git repo. CI runs the tests on Ubuntu with Python 3.9, the oldest version supported, and on Windows under Git Bash. The whole flow has also run on this repo: rulesets, PRs, automatic updates and merges, closing PRs, and promotion to `main`. The merge queue mode has run on a public test repo owned by an organization: queueing, failures and conflicts in the queue, and several PRs merged together.
 
 To try the flow with a few agents, use [`playground/`](playground/).
 

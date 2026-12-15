@@ -15,7 +15,7 @@ DONE = {"merged": True, "state": "closed"}
 def pr(**changes):
     """The PR wait.py waits on, as GitHub returns it: open, auto-merge on, not behind"""
     return {"state": "open", "merged": False, "draft": False, "auto_merge": {"merge_method": "merge"},
-            "mergeable_state": "blocked", "merge_commit_sha": "m", "head": {"sha": "h"},
+            "mergeable": True, "mergeable_state": "blocked", "merge_commit_sha": "m", "head": {"sha": "h"},
             "created_at": "2026-12-15T06:00:00Z", "merged_at": "2026-12-15T06:42:00Z", **changes}
 
 
@@ -401,6 +401,17 @@ class MergeQueueTest(ScriptTest):
         self.queue(pull=pr(auto_merge=None, mergeable=False), update_conflict=True)
         self.assertExit(self.script("wait", "1"), 5, "conflicts with beta")
         self.assertNotLogged("pr merge 1 --auto")
+
+    def test_waits_until_github_knows_whether_the_pr_conflicts(self):
+        self.queue(pull=pr(auto_merge=None, mergeable=None))
+        self.assertExit(self.script("wait", "1", env=WAIT0), 4, "Timed out")
+        self.assertNotLogged("pr merge")
+
+    def test_looks_again_when_an_old_conflict_state_turns_out_wrong(self):
+        self.queue(pull=pr(auto_merge=None, mergeable=False))
+        self.assertExit(self.script("wait", "1", env=WAIT0), 4, "Timed out")
+        self.assertLogged("update-branch")
+        self.assertNotLogged("pr merge")
 
     def test_a_pr_that_failed_in_the_queue_is_red(self):
         self.queue(mq_then=[removal("failed_checks")], runs=[GO], group_runs=[GROUP_RUN])

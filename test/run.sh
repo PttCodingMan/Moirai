@@ -95,7 +95,7 @@ state '{"pull":{"number":1,"body":null}}'
 body_is "pr-line：空的說明只寫一行，換行變空格" "Status: a b"
 check "pr-line：只能改 Scope 和 Status" 1 "Scope or Status" "$ROOT/bin/pr-line.sh" 1 Foo x
 
-pr() { echo "{\"state\":\"open\",\"merged\":false,\"draft\":false,\"auto_merge\":{\"merge_method\":\"merge\"},\"mergeable_state\":\"blocked\",\"merge_commit_sha\":\"m\",\"head\":{\"sha\":\"h\"}${1:-}}"; }
+pr() { echo "{\"state\":\"open\",\"merged\":false,\"draft\":false,\"auto_merge\":{\"merge_method\":\"merge\"},\"mergeable_state\":\"blocked\",\"merge_commit_sha\":\"m\",\"head\":{\"sha\":\"h\"},\"created_at\":\"2026-12-15T06:00:00Z\",\"merged_at\":\"2026-12-15T06:42:00Z\"${1:-}}"; }
 done_='{"merged":true,"state":"closed"}'
 state "{\"pull\":$(pr ',"draft":true'),\"checks\":[]}";           check "wait：draft 照樣等" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
 logged "wait：把 draft 標成 ready" "pr ready 1"
@@ -181,6 +181,35 @@ check "wait：--wait-red 合併後也等 beta 修好" 4 "Timed out" env WAIT_MIN
 state "{\"pull\":$m,\"runs\":[$Rn,$Ro],\"runs_then\":[[$Gn,$Rn,$Ro]]}"
 check "wait：--wait-red 等到 beta 修好" 0 "is ready to try" "$ROOT/bin/wait.sh" 1 --wait-red
 state "{\"pull\":$m,\"runs\":[$Ro]}";       check "wait：只改文件的 PR 合進紅燈的 beta" 9 "already was" "$ROOT/bin/wait.sh" 1
+ready='"events":[{"event":"labeled","created_at":"2026-12-15T06:05:00Z"},{"event":"ready_for_review","created_at":"2026-12-15T06:10:00Z"}]'
+state "{\"pull\":$m,$ready,\"commits\":[{\"parents\":[1]},{\"parents\":[1,2]},{\"parents\":[1,2]}],\"runs\":[$Gn]}"
+check "wait：報出從 ready 到合併花了多久" 0 "PR #1 merged 32m after it was ready" "$ROOT/bin/wait.sh" 1
+check "wait：報出分支被更新了幾次" 0 "updates from beta: 2" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$m,\"runs\":[$Gn]}"
+check "wait：沒當過 draft 就從開 PR 算起" 0 "PR #1 merged 42m after it was ready; updates from beta: 0" "$ROOT/bin/wait.sh" 1
+
+# 排隊：這裡等的是 PR #5，佇列裡是其他開著的 PR
+q() { # 編號 落後幾個 commit 檢查的狀態 head 是幾小時前的 [要蓋掉的欄位]
+  echo "{\"number\":$1,\"isDraft\":false,\"isCrossRepository\":false,\"mergeable\":\"MERGEABLE\",\"autoMergeRequest\":{\"enabledAt\":\"x\"},\"headRef\":{\"compare\":{\"aheadBy\":$2}},\"commits\":{\"nodes\":[{\"commit\":{\"committedDate\":\"$(ago "$4")\",\"statusCheckRollup\":$3}}]}${5:-}}"
+}
+turn() { # 說明 佇列 預期被更新的 PR（空的代表誰都不更新）
+  state "{\"pull\":$(pr),\"behind\":2,\"checks\":[],\"queue\":[$2]}"
+  env WAIT_MIN=0 "$ROOT/bin/wait.sh" 5 >/dev/null 2>&1
+  if [ -n "$3" ]; then logged "$1" "PUT /pulls/$3/update-branch"; else notlogged "$1" "update-branch"; fi
+}
+pending='{"state":"PENDING"}'
+turn "wait：前面有 PR 正在測就不更新" "$(q 7 0 "$pending" 1)" ""
+check "wait：等的時候說明在排隊" 4 "waiting for its turn" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 5
+turn "wait：前面的 PR 剛更新、CI 還沒出現也算正在測" "$(q 7 0 null 0)" ""
+turn "wait：測完卻沒合併的 PR 不佔位置" "$(q 7 0 '{"state":"SUCCESS"}' 1)" 5
+turn "wait：沒開 auto-merge 的 PR 不佔位置" "$(q 7 0 "$pending" 1 ',"autoMergeRequest":null')" 5
+turn "wait：編號較小的 PR 也落後就先更新它" "$(q 3 2 null 1)" 3
+notlogged "wait：輪到別人時不更新自己" "PUT /pulls/5/update-branch"
+turn "wait：編號較大的 PR 落後不影響自己" "$(q 7 2 null 1)" 5
+turn "wait：沒開 auto-merge 的 PR 不排隊" "$(q 3 2 null 1 ',"autoMergeRequest":null')" 5
+turn "wait：紅燈的 PR 不排隊" "$(q 3 2 '{"state":"FAILURE"}' 1)" 5
+turn "wait：有衝突的 PR 不排隊" "$(q 3 2 null 1 ',"mergeable":"CONFLICTING"')" 5
+turn "wait：外部的 PR 不排隊" "$(q 3 2 null 1 ',"isCrossRepository":true')" 5
 
 state '{}'
 check "promote：沒確認就不放行" 1 "Not promoted" bash -c "echo n | '$ROOT/bin/promote.sh' $A"

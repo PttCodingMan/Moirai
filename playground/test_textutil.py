@@ -13,6 +13,12 @@ class SlugifyTest(unittest.TestCase):
     def test_empty_text_gives_empty_slug(self):
         self.assertEqual(slugify(""), "")
 
+    def test_keeps_underscores(self):
+        self.assertEqual(slugify("a_b"), "a_b")
+
+    def test_underscores_stay_inside_words_while_spaces_become_hyphens(self):
+        self.assertEqual(slugify("My_File Name_v2!"), "my_file-name_v2")
+
 
 class WordCountTest(unittest.TestCase):
     def test_counts_words_separated_by_any_whitespace(self):

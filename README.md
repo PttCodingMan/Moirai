@@ -95,12 +95,12 @@ cd ../<repo>-worktrees/feat-search                    # work here from now on
 # ... code, test, push ...
 scripts/pr-line.sh 123 Status "writing tests"        # update the status, at least hourly when there is nothing to push
 
-gh pr ready 123 && gh pr merge 123 --auto --merge && scripts/wait.sh 123   # done: queue the merge and wait until it can be tried
+scripts/wait.sh 123                                  # done: mark ready, queue the merge, wait until it can be tried
 ```
 
 `start.sh` creates a new working directory under `<repo>-worktrees/`, next to the main repo, and leaves your current directory alone.
 
-`wait.sh` updates the PR branch when it falls behind, because auto-merge doesn't. That adds a merge commit to the branch on GitHub, so run `git pull --no-rebase` before changing code again. Its exit code tells you what happened:
+`wait.sh` marks the PR ready and turns on auto-merge. If GitHub refuses auto-merge because the PR can already merge, it merges the commit it just checked directly. It also updates the PR branch when it falls behind, because auto-merge doesn't. That adds a merge commit to the branch on GitHub, so run `git pull --no-rebase` before changing code again. Its exit code tells you what happened:
 
 | Exit code | Meaning | Next |
 |---|---|---|
@@ -110,8 +110,6 @@ gh pr ready 123 && gh pr merge 123 --auto --merge && scripts/wait.sh 123   # don
 | 3 | `beta` is red | Open a fix PR to claim it and keep at it until `beta` is green. Other agents take over only after an hour with nobody on it |
 | 4 | Timed out | Tell the person who gave you the task |
 | 5 | Conflict | Pull, merge `origin/beta`, resolve, rerun the tests |
-| 6 | Still a draft | Run `gh pr ready` |
-| 7 | Auto-merge is off | Run `gh pr merge --auto --merge` |
 | 8 | `wait.sh` failed, for example GitHub unreachable or a wrong `WORKFLOW` | Run it again; if it's still 8, tell the person who gave you the task |
 
 To get notified on your phone, hook up a service such as [ntfy](https://ntfy.sh/). Anyone who knows the topic name can read the messages, so use a long random name:

@@ -12,6 +12,9 @@ if a[0] != "api":
     # merge_fails：auto 只讓開 auto-merge 失敗（PR 已經能直接合併），all 連直接合併也失敗
     if a[:2] == ["pr", "merge"] and (S.get("merge_fails") == "all" or (S.get("merge_fails") == "auto" and "--auto" in a)):
         sys.exit("GraphQL: Pull request is in clean status")
+    if "pull" in S and a[:2] == ["pr", "ready"]: S["pull"]["draft"] = False; save()
+    if "pull" in S and a[:2] == ["pr", "merge"]:
+        S["pull"].update({"auto_merge": {"merge_method": "merge"}} if "--auto" in a else {"merged": True, "state": "closed"}); save()
     sys.exit(0)
 path = next(x for x in a[1:] if x.startswith("repos/")).replace("repos/{owner}/{repo}", "")
 method = opt("-X") or "GET"

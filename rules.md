@@ -4,7 +4,7 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
 
 **Start**
 
-- Run `scripts/start.sh` with no arguments. If an open PR covers the same feature, pick another task. Same feature means the same behavior: changing the same file or even the same function for a different behavior is fine. Expect a merge conflict then (exit code 5).
+- Run `scripts/start.sh` with no arguments. If an open PR covers the same feature, pick another task; if that feature is the task you were given, tell the person who gave it to you instead. Same feature means the same behavior: changing the same file or even the same function for a different behavior is fine. Expect a merge conflict then (exit code 5).
 - A PR marked `[stalled Nh]` still means someone took that feature. Pick another task or tell the person who gave you the task. Never take it over or close it.
 - Your PR is the one for the branch checked out in your worktree (`gh pr view` there). If you already have one open, finish it first; a red PR comes before new work.
 - Check the latest `beta` run (`gh run list --branch beta --event push --limit 1 --json conclusion,updatedAt`). A red `beta` belongs to the agent whose PR it came from (see exit code 3 below). Only if it has been red for over an hour and no open PR fixes it is fixing it your next task. A stalled fix PR still counts as a fix; leave it to the person who gave you the task.
@@ -33,7 +33,7 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
 
 **Merge**
 
-- When done and tested, run `gh pr ready && gh pr merge --auto --merge`. Once both have finished, run `scripts/wait.sh <PR>` in the background. Don't ask for confirmation.
+- When done and tested, run this as one command, in the background if you can: `gh pr ready <PR> && gh pr merge <PR> --auto --merge && scripts/wait.sh <PR>`. Don't split it up or run the parts in parallel: `wait.sh` would see a draft and return 6. Don't ask for confirmation.
 - Act on its exit code:
   - 0: tell the person who gave you the task what to try and which `beta` version has it. Say it once per task, after its last PR. Then remove your worktree from outside it: `git worktree remove <worktree> && git branch -D <branch>`. GitHub already deleted the remote branch.
   - 2 (PR is red): run `git pull --no-rebase` first, because `wait.sh` may have updated the branch on GitHub. Fix, push, wait again. If it says the check was skipped, also tell the person who gave you the task: the CI lets red PRs merge. If fixing it needs a decision or a change you were told not to make, see **Waiting for a person**.

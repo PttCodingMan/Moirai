@@ -36,6 +36,22 @@ class WordCountTest(unittest.TestCase):
     def test_blank_text_has_no_words(self):
         self.assertEqual(word_count("   "), 0)
 
+    def test_hyphenated_words_count_as_separate_words(self):
+        self.assertEqual(word_count("well-known fact"), 3)
+
+    def test_multiple_hyphens_in_one_word(self):
+        self.assertEqual(word_count("state-of-the-art"), 4)
+
+    def test_repeated_or_dangling_hyphens_do_not_add_words(self):
+        self.assertEqual(word_count("a--b -c d- -"), 4)
+
+    def test_hyphens_only_has_no_words(self):
+        self.assertEqual(word_count("--- -"), 0)
+
+    def test_user_counts_words_in_a_sentence_with_hyphens(self):
+        text = "A well-known, family-friendly\ttwo-step recipe"
+        self.assertEqual(word_count(text), 8)
+
 
 class TruncateTest(unittest.TestCase):
     def test_short_text_unchanged(self):

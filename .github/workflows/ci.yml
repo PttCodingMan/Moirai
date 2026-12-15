@@ -10,10 +10,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: test/run.sh
+      # The oldest Python the scripts support, the one macOS's Command Line Tools ship
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.9"
+      - run: python3 -m unittest discover -s test
       - run: python3 -m unittest discover -s playground
 
-  # Windows 使用者多半透過 Git Bash 跑這些腳本，在這裡實際跑一次
+  # Windows users mostly run the scripts from Git Bash; run them there for real
   test-windows:
     runs-on: windows-latest
     defaults:
@@ -21,17 +25,14 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v5
-      - run: test/run.sh
-      # 假的 gh 會把 jq 輸出的 CRLF 換成 LF，這裡確認真的 gh 在 Windows 上本來就只輸出 LF
-      - run: |
-          out=$(gh api "repos/${{ github.repository }}" --jq '.name, .full_name')
-          if printf %s "$out" | grep -q $'\r'; then echo "gh --jq printed CRLF on Windows"; exit 1; fi
-          echo "gh --jq prints LF: $out"
+      - run: python3 -m unittest discover -s test
+      # The tests replace gh; this runs the real gh.exe against this repo once, read-only
+      - run: bin/start.py
         env:
           GH_TOKEN: ${{ github.token }}
 
   tests-passed:
-    # 上游失敗時這個 job 被略過的話，GitHub 會把它當成通過
+    # If this job were skipped after an upstream failure, GitHub would count it as passing
     if: always()
     needs: [test, test-windows]
     runs-on: ubuntu-latest

@@ -1,0 +1,89 @@
+import unittest
+
+from support import ScriptTest
+
+
+class PromoteTest(ScriptTest):
+    def setUp(self):
+        super().setUp()
+        self.verified = self.make_repo()
+        self.branch = f"promote/{self.verified[:7]}"
+
+    def promote(self, answer="y", commit=None):
+        return self.script("promote", commit or self.verified, stdin=f"{answer}\n")
+
+    def test_does_nothing_without_confirmation(self):
+        self.state()
+        self.assertExit(self.promote("n"), 1, "Not promoted")
+        self.assertEqual(self.git("ls-remote", "origin", f"refs/heads/{self.branch}"), "")
+
+    def test_refuses_a_commit_not_on_beta(self):
+        self.git("switch", "-q", "-c", "elsewhere", "main")
+        self.git("commit", "-q", "--allow-empty", "-m", "elsewhere")
+        self.state()
+        self.assertExit(self.promote(commit=self.git("rev-parse", "HEAD")), 1, "is not on beta")
+
+    def test_promotes_an_older_version_with_only_that_commit(self):
+        self.state()
+        self.assertExit(self.promote(), 0, "Will merge into main")
+        self.assertIn(self.verified, self.git("ls-remote", "origin", f"refs/heads/{self.branch}"))
+        self.assertLogged(f"pr create --base main --head {self.branch}")
+        self.assertLogged(f"--auto --merge --match-head-commit {self.verified}")
+
+    def test_running_again_reuses_the_open_pr(self):
+        self.state(prs=[{"number": 5}])
+        self.assertExit(self.promote(), 0, "Will merge into main")
+        self.assertNotLogged("pr create")
+        self.assertLogged(f"--auto --merge --match-head-commit {self.verified}")
+
+    def test_merges_directly_when_the_pr_can_merge_at_once(self):
+        self.state(merge_fails="auto")
+        self.assertExit(self.promote(), 0, "Merged into main")
+        self.assertLogged(f"pr merge {self.branch} --merge --match-head-commit {self.verified}")
+
+    def test_fails_when_it_cant_merge(self):
+        self.state(merge_fails="all")
+        self.assertExit(self.promote(), 1, "clean status")
+
+    def test_a_version_already_in_main(self):
+        self.state()
+        self.assertExit(self.script("promote", "origin/main"), 0, "already in main")
+
+
+class RiskPathsTest(ScriptTest):
+    def setUp(self):
+        super().setUp()
+        self.make_repo()
+        for path, message in (("bin/s", "change a script"), ("docs/d", "change the docs"), ("bin/my file", "add a script")):
+            (self.cwd / path).parent.mkdir(exist_ok=True)
+            (self.cwd / path).write_text("x")
+            self.git("add", path)
+            self.git("commit", "-q", "-m", message)
+        self.git("push", "-q", "origin", "beta")
+        self.state()
+
+    def listed(self, risk_paths=None):
+        env = {} if risk_paths is None else {"RISK_PATHS": risk_paths}
+        return self.script("promote", self.git("rev-parse", "HEAD"), env=env, stdin="n\n").out.splitlines()
+
+    def test_marks_changes_that_touch_risky_paths_and_lists_their_files(self):
+        lines = self.listed("bin/ *.sql")
+        script = next(i for i, line in enumerate(lines) if "change a script" in line)
+        self.assertTrue(lines[script].endswith("change a script  [risk]"))
+        self.assertEqual(lines[script + 1], "      bin/s")
+
+    def test_leaves_other_changes_unmarked(self):
+        docs = next(line for line in self.listed("bin/ *.sql") if "change the docs" in line)
+        self.assertNotIn("[risk]", docs)
+
+    def test_marks_nothing_without_risky_paths(self):
+        out = "\n".join(self.listed())
+        self.assertNotIn("[risk]", out)
+        self.assertNotIn("bin/s", out)
+
+    def test_lists_file_names_with_spaces_whole(self):
+        self.assertIn("      bin/my file", self.listed("bin/"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,26 @@
+import unittest
+
+from textutil import slugify, word_count
+
+
+class SlugifyTest(unittest.TestCase):
+    def test_lowercases_and_joins_words_with_hyphens(self):
+        self.assertEqual(slugify("Hello World"), "hello-world")
+
+    def test_drops_punctuation_and_extra_spaces(self):
+        self.assertEqual(slugify("  Hello,   World!  "), "hello-world")
+
+    def test_empty_text_gives_empty_slug(self):
+        self.assertEqual(slugify(""), "")
+
+
+class WordCountTest(unittest.TestCase):
+    def test_counts_words_separated_by_any_whitespace(self):
+        self.assertEqual(word_count("one two\tthree\nfour"), 4)
+
+    def test_blank_text_has_no_words(self):
+        self.assertEqual(word_count("   "), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

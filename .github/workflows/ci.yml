@@ -11,6 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: test/run.sh
+      - run: python3 -m unittest discover -s playground
 
   tests-passed:
     # 上游失敗時這個 job 被略過的話，GitHub 會把它當成通過

@@ -6,7 +6,7 @@
 - 每個改動都和已經進去的東西一起測過，才會進 `beta`。
 - 進 `main` 的，是人驗收過的那一版。
 
-靠的是 GitHub 本身的功能加上四支小腳本，不用架伺服器。
+靠的是 GitHub 本身的功能加上五支小腳本，不用架伺服器。
 
 ## 模型
 
@@ -74,6 +74,7 @@ scripts/start.sh feat/search "搜尋頁改版" "search"     # 開工，開新的
 cd ../<repo>-worktrees/feat-search                    # 之後都在這裡做
 
 # ……開發、測試、push……
+scripts/pr-line.sh 123 Status "寫測試中"              # 更新狀態，沒東西可推時至少每小時一次
 
 gh pr ready && gh pr merge --auto --merge            # 完成，排隊合併
 scripts/wait.sh 123                                  # 等到能試用為止
@@ -120,13 +121,16 @@ scripts/promote.sh <commit>
 | `BASE` | `beta` | 整合分支 |
 | `PROD` | `main` | 正式分支 |
 | `MAX` | `3` | 最多同時開著幾個 PR |
+| `STALE_H` | `3` | PR 幾小時沒動靜就算停滯，不佔名額 |
 | `CHECK` | `tests-passed` | 必須通過的檢查 |
 | `WORKFLOW` | `ci.yml` | `wait.sh` 看哪個 workflow 判斷 `beta` 的狀態 |
 | `WAIT_MIN` | `90` | `wait.sh` 最多等幾分鐘 |
 
 ## 為什麼這樣設計
 
-**先開 PR 再寫程式。** 開著的 PR 數量就是同時進行的工作數，標題和範圍就是誰在做什麼，不用另外維護名額或看板。
+**先開 PR 再寫程式。** 開著的 PR 數量就是同時進行的工作數，標題、範圍和狀態就是誰在做什麼，不用另外維護名額或看板。
+
+**沒動靜的 PR 讓出名額，但不關掉。** agent 可能中途斷掉，沒走完關 PR 的步驟。PR 超過 3 小時沒有 push、沒有更新狀態，`start.sh` 就標成停滯，不算進名額。只讓名額、不關 PR，是因為大家共用一個帳號，分不出它是主人不在了，還是在等人回覆；要不要關由人決定。狀態寫在 PR 說明的 `Status:` 那一行，用 `pr-line.sh` 改，因為 `gh pr edit --body` 會換掉整段說明。
 
 **`beta` 要求 PR 是最新的，`main` 不要求。** 兩個 PR 各自綠燈，合起來可能是壞的，所以進 `beta` 前要更新再測。`main` 有 `beta` 沒有的 merge commit，要求更新會改掉你驗收過的 commit。
 

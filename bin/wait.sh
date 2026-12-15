@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# wait.sh <PR 編號>：等到這個 PR 進了 $BASE 而且 $BASE 綠燈才結束。落後時會自動更新分支。
-# 結束碼：0 可以試用  1 PR 被關閉  2 PR 紅燈  3 $BASE 紅燈  4 逾時  5 有衝突  6 還是 draft
-#         7 沒開 auto-merge  8 wait.sh 出錯（例如查不到 GitHub），不知道 PR 的狀態
+# wait.sh <PR 編號>：把 PR 標成 ready、開 auto-merge，等到它進了 $BASE 而且 $BASE 綠燈才結束。落後時會自動更新分支。
+# 結束碼：0 可以試用  1 PR 被關閉  2 PR 紅燈  3 $BASE 紅燈  4 逾時  5 有衝突
+#         8 wait.sh 出錯（例如查不到 GitHub），不知道 PR 的狀態
 set -euo pipefail
 # 不攔下來的話，set -e 會用 1 結束，被誤認為「PR 被關閉」
 trap 'echo "wait.sh failed; can'"'"'t tell the state of PR #${PR:-?}" >&2; exit 8' ERR
@@ -20,7 +20,10 @@ while :; do
   IFS=$'\t' read -r state merged draft auto sha head <<<"$pull"
   [ "$merged" = true ] && break
   [ "$state" = open ] || { echo "PR #$PR was closed without merging"; exit 1; }
-  [ "$draft" = false ] || { echo "PR #$PR is still a draft; run gh pr ready first"; exit 6; }
+  if [ "$draft" = true ]; then
+    echo "PR #$PR is a draft; marking it ready"
+    gh pr ready "$PR" >/dev/null
+  fi
   # mergeable_state 不一定會說落後（可能只回 blocked），所以直接比對 commit
   behind=$(gh api "$P/compare/$BASE...$head" --jq .behind_by)
   if [ "$behind" != 0 ]; then
@@ -43,8 +46,16 @@ while :; do
       skipped) echo "PR #$PR: $CHECK was skipped, so nothing was tested. The CI summary job needs if: always() and must fail when any of its needs fails"; exit 2 ;;
       *) echo "PR #$PR is red; fix it first"; exit 2 ;;
     esac
-    # 紅燈要先報：紅燈的 PR 照著提示開 auto-merge，檢查被略過時 GitHub 會直接合併
-    [ "$auto" = true ] || { echo "PR #$PR has auto-merge off; run gh pr merge --auto --merge"; exit 7; }
+    # 紅燈要先報再開 auto-merge：檢查被略過的紅燈 PR，一開 auto-merge 就會被 GitHub 合併
+    if [ "$auto" != true ]; then
+      # 已經能合併的 PR，GitHub 不讓開 auto-merge，這時直接合併，鎖定剛確認過的 commit
+      if gh pr merge "$PR" --auto --merge >/dev/null 2>&1; then
+        echo "PR #$PR: auto-merge on"
+      else
+        gh pr merge "$PR" --merge --match-head-commit "$head" >/dev/null
+        echo "PR #$PR: merged directly"
+      fi
+    fi
   fi
   tick "PR #$PR is not merged yet"
 done

@@ -33,7 +33,7 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
 
 **Merge**
 
-- When done and tested, run this as one command, in the background if you can: `gh pr ready <PR> && gh pr merge <PR> --auto --merge && scripts/wait.sh <PR>`. Don't split it up or run the parts in parallel: `wait.sh` would see a draft and return 6. Don't ask for confirmation.
+- When done and tested, run `scripts/wait.sh <PR>`, in the background if you can. It marks the PR ready, turns on auto-merge, keeps the branch up to date and waits. Don't run `gh pr ready` or `gh pr merge` yourself, and don't ask for confirmation.
 - Act on its exit code:
   - 0: tell the person who gave you the task what to try and which `beta` version has it. Say it once per task, after its last PR. Then remove your worktree from outside it: `git worktree remove <worktree> && git branch -D <branch>`. GitHub already deleted the remote branch.
   - 2 (PR is red): run `git pull --no-rebase` first, because `wait.sh` may have updated the branch on GitHub. Fix, push, wait again. If it says the check was skipped, also tell the person who gave you the task: the CI lets red PRs merge. If fixing it needs a decision or a change you were told not to make, see **Waiting for a person**.
@@ -43,8 +43,6 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
     - Merge the fix PR like any other and wait for 0. Then tell the person who gave you the task once, covering the original task and the fix, and remove both worktrees as in 0.
     - If you can't fix it (the cause is outside your change, or it needs a decision), see **Waiting for a person**, using the fix PR.
   - 5 (conflict): run `git pull --no-rebase`, merge `origin/beta`, resolve, rerun the tests, push, wait again.
-  - 6 (still a draft): run `gh pr ready`, wait again.
-  - 7 (auto-merge is off): run `gh pr merge --auto --merge`, wait again.
   - 8 (`wait.sh` failed): run it again once. If it fails again, tell the person who gave you the task and include its output.
   - 1 or 4: tell the person who gave you the task.
 - To redo a reverted change, first revert the revert, then add the fix. Merging the old branch again does nothing.

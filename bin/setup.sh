@@ -51,4 +51,10 @@ apply moirai-base "$BASE" true '["merge", "squash", "rebase"]'
 # 只准用 merge commit，squash 會讓兩條分支分岔，下次放行就衝突。
 apply moirai-prod "$PROD" false '["merge"]'
 
-[ -n "$DRY" ] || gh api -X PATCH "repos/{owner}/{repo}" -F allow_auto_merge=true --jq '"auto-merge: \(.allow_auto_merge)"'
+# 放在 ruleset 之後：deletion 規則會擋下自動刪除，beta 和 main 才不會被刪
+if [ -n "$DRY" ]; then
+  echo "--- repo 設定"; echo "allow_auto_merge=true delete_branch_on_merge=true"
+else
+  gh api -X PATCH "repos/{owner}/{repo}" -F allow_auto_merge=true -F delete_branch_on_merge=true \
+    --jq '"auto-merge: \(.allow_auto_merge)，合併後刪除分支: \(.delete_branch_on_merge)"'
+fi

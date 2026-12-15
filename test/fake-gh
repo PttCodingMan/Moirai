@@ -13,10 +13,10 @@ if a[0] != "api":
 path = next(x for x in a[1:] if x.startswith("repos/")).replace("repos/{owner}/{repo}", "")
 method = opt("-X") or "GET"
 body = sys.stdin.read() if "--input" in a else ""
-log(method, path, json.loads(body)["name"] if body else "")
+log(method, path, json.loads(body)["name"] if body else "", *[a[i + 1] for i, x in enumerate(a) if x in ("-f", "-F")])
 if method != "GET":
     if "update-branch" in path: S["behind"] = 0; S["checks"] = []   # 新的 head，還沒有結果
-    out = json.loads(body) if body else {"allow_auto_merge": True}
+    out = json.loads(body) if body else {"allow_auto_merge": True, "delete_branch_on_merge": True}
 elif m := re.match(r"/branches/(.+)", path):
     if m[1] not in S["branches"]: sys.exit(1)
     out = {"name": m[1]}

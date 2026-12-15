@@ -5,7 +5,7 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
 **Start**
 
 - Run `scripts/start.sh` with no arguments. If an open PR covers the same feature, pick another task. Same feature means the same behavior: changing the same file or even the same function for a different behavior is fine. Expect a merge conflict then (exit code 5).
-- A PR marked `[停滯 N 小時]` (stalled) still means someone took that feature. Pick another task or tell the person who gave you the task. Never take it over or close it.
+- A PR marked `[stalled Nh]` still means someone took that feature. Pick another task or tell the person who gave you the task. Never take it over or close it.
 - Your PR is the one for the branch checked out in your worktree (`gh pr view` there). If you already have one open, finish it first; a red PR comes before new work.
 - Check the latest `beta` run (`gh run list --branch beta --event push --limit 1 --json conclusion,updatedAt`). A red `beta` belongs to the agent whose PR it came from (see exit code 3 below). Only if it has been red for over an hour and no open PR fixes it is fixing it your next task. A stalled fix PR still counts as a fix; leave it to the person who gave you the task.
 - Run `scripts/start.sh <branch> "<title>" "<scope>"` before writing code. It creates a worktree branched from `beta`, opens a draft PR and prints the worktree path. Work only in that worktree.

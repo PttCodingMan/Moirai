@@ -46,6 +46,7 @@ Two PRs can each be green and still break when combined. Without Moirai both mer
 
 ## Requirements
 
+- macOS, Linux, WSL, or Git Bash on Windows. The scripts are bash; CI runs their tests on Ubuntu and on Windows under Git Bash
 - [GitHub CLI](https://cli.github.com/) (`gh`), logged in
 - An integration branch, `beta` by default. If you don't have one: `git push origin main:beta`
 - CI on GitHub Actions that runs on:
@@ -163,7 +164,7 @@ Set with environment variables:
 
 ## Status
 
-Early. The scripts are tested with a fake `gh` and a local git repo, on bash 5 and on the bash 3.2 that ships with macOS. The whole flow has also run on this repo: rulesets, PRs, automatic updates and merges, closing PRs, and promotion to `main`.
+Early. The scripts are tested with a fake `gh` and a local git repo, on bash 5, on the bash 3.2 that ships with macOS, and on Git Bash on Windows. The whole flow has also run on this repo: rulesets, PRs, automatic updates and merges, closing PRs, and promotion to `main`.
 
 To try the flow with a few agents, use [`playground/`](playground/).
 

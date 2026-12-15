@@ -13,6 +13,15 @@ class SlugifyTest(unittest.TestCase):
     def test_empty_text_gives_empty_slug(self):
         self.assertEqual(slugify(""), "")
 
+    def test_keeps_chinese_characters(self):
+        self.assertEqual(slugify("你好 World"), "你好-world")
+
+    def test_chinese_punctuation_separates_words(self):
+        self.assertEqual(slugify("  你好，世界！ Hello  "), "你好-世界-hello")
+
+    def test_chinese_only_text(self):
+        self.assertEqual(slugify("中文標題"), "中文標題")
+
 
 class WordCountTest(unittest.TestCase):
     def test_counts_words_separated_by_any_whitespace(self):

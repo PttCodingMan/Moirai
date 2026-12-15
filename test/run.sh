@@ -87,4 +87,8 @@ state '{"branches":["main","beta"],"checks":[]}';          check "setup：檢查
 state '{"branches":["main","beta"],"checks":["success"],"rulesets":["moirai-base"]}'
 check "setup：重複執行" 0 "moirai-base 已存在" "$ROOT/bin/setup.sh"
 logged "setup：補上缺的" "POST /rulesets moirai-prod"
+logged "setup：開啟合併後自動刪除分支" "delete_branch_on_merge=true"
+state '{"branches":["main","beta"],"checks":["success"]}'
+check "setup：dry-run 列出要改的 repo 設定" 0 "delete_branch_on_merge=true" "$ROOT/bin/setup.sh" --dry-run
+notlogged "setup：dry-run 不改 repo 設定" "PATCH"
 [ "$fail" = 0 ] && echo "全部通過"; exit "$fail"

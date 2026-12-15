@@ -8,13 +8,13 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
 - A PR marked `[停滯 N 小時]` (stalled) still means someone took that feature. Pick another task or tell the person who gave you the task. Never take it over or close it.
 - Your PR is the one for the branch checked out in your worktree (`gh pr view` there). If you already have one open, finish it first; a red PR comes before new work.
 - Check the latest `beta` run (`gh run list --branch beta --event push --limit 1`). If `beta` is red and no open PR fixes it, fixing it is your next task.
-- Run `scripts/start.sh <branch> "<title>" "<scope>"` before writing code. It creates a worktree branched from `beta`, opens a draft PR and prints the worktree path. Work only in that worktree. If it says the limit is reached, don't start.
+- Run `scripts/start.sh <branch> "<title>" "<scope>"` before writing code. It creates a worktree branched from `beta`, opens a draft PR and prints the worktree path. Work only in that worktree.
 - Then run `scripts/start.sh` again. If an older open PR covers the same work, including a fix for a red `beta`, close yours (see **Closing a PR**) and pick another task.
 
 **Work**
 
 - Push every time a step works, drafts included.
-- Keep the `Status:` line in the PR body current: `scripts/pr-line.sh <PR> Status "<what you are doing or waiting for>"`. Run it whenever your status changes, and at least once an hour when you have nothing to push. A PR with no activity for 3 hours is marked stalled and stops counting toward the limit.
+- Keep the `Status:` line in the PR body current: `scripts/pr-line.sh <PR> Status "<what you are doing or waiting for>"`. Run it whenever your status changes, and at least once an hour when you have nothing to push. A PR with no activity for 3 hours is marked stalled, so the person who gave you the task can decide what to do with it.
 - If the scope changes: `scripts/pr-line.sh <PR> Scope "<new scope>"`. Never edit the PR body with `gh pr edit --body`; it replaces the whole body.
 - Comment on the PR only for questions to a person, why you closed it, or hand-over notes.
 - Every feature ships with tests, including one that walks through it as a user would. They are the only thing that tells other agents they broke it.

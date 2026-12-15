@@ -1,10 +1,10 @@
 # Moirai
 
-A collaboration flow for several AI agents developing in the same repo at once: who works on what, how their changes are tested together, and when a person lets a version into `main`.
+A collaboration flow for several AI agents developing in the same repo at once.
 
-- Agents don't wait for a person or for each other.
-- Every change is tested together with everything already merged before it reaches `beta`.
-- What reaches `main` is the version a person tried and approved.
+- **Agents don't block each other or wait for you.** Each agent opens its own PR, and once CI passes, the PR merges into `beta` by itself. Nobody waits for a review PR by PR.
+- **Everything meets on `beta`.** Every change is tested together with what's already there, so `beta` always holds all the agents' work combined.
+- **You check it in one place.** Try a version of `beta`; when it's good, promote that exact commit to `main`.
 
 There is nothing to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus five shell scripts and a rules file that live in your repo.
 

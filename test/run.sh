@@ -36,12 +36,12 @@ check "start：沒寫範圍和狀態" 0 "#8 登入｜沒寫範圍｜沒寫狀態
 quiet='{'"$here"',"number":10,"draft":true,"title":"停了","body":"","updated_at":"'"$(ago 3.05)"'"}'
 almost='{'"$here"',"number":11,"draft":true,"title":"快停了","body":"","updated_at":"'"$(ago 2.95)"'"}'
 state "{\"pulls\":[$two,$quiet,$almost]}"
-check "start：超過 3 小時沒動靜就不佔名額" 0 "目前 3 件" "$ROOT/bin/start.sh"
+check "start：停滯的 PR 不算進行中" 0 "目前 3 件進行中" "$ROOT/bin/start.sh"
 check "start：標出停滯的 PR" 0 "[停滯 3 小時] #10 停了" "$ROOT/bin/start.sh"
-check "start：不到 3 小時照常佔名額" 0 "[進行中] #11 快停了" "$ROOT/bin/start.sh"
-check "start：可以調整停滯的時間" 0 "目前 4 件" env STALE_H=4 "$ROOT/bin/start.sh"
-check "start：額滿不開工" 1 "已達上限" env MAX=2 "$ROOT/bin/start.sh" feat/x x x
-state "{\"pulls\":[$two,$fork]}"; check "start：外部 PR 不佔名額" 0 "目前 2 件" "$ROOT/bin/start.sh"
+check "start：不到 3 小時不算停滯" 0 "[進行中] #11 快停了" "$ROOT/bin/start.sh"
+check "start：可以調整停滯的時間" 0 "目前 4 件進行中" env STALE_H=4 "$ROOT/bin/start.sh"
+check "start：開著的 PR 再多也能開工" 0 "工作目錄：" "$ROOT/bin/start.sh" feat/x x x
+state "{\"pulls\":[$two,$fork]}"; check "start：外部 PR 不算進行中" 0 "目前 2 件進行中" "$ROOT/bin/start.sh"
 echo x > f; git add f
 check "start：開工" 0 "工作目錄：" "$ROOT/bin/start.sh" feat/y "新功能" "wiki"
 check "start：不動目前的工作目錄" 0 "beta" git branch --show-current

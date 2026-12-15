@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 464" role="img" data-theme="dark" font-family='system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'>
   <title>Moirai flow</title>
-  <desc>Each agent checks who is doing what, opens a draft PR and works in its own worktree, branched from the latest green beta; when done, wait.py brings the waiting PRs up to date with beta one at a time and each merges once CI passes; if beta turns red after a merge, the agent reverts first in a fix PR; a person tries a beta version and promotes it to main.</desc>
+  <desc>Each agent checks who is doing what, opens a draft PR and works in its own worktree, branched from the latest green beta; when done, wait.py brings the waiting PRs up to date with beta one at a time and each merges once CI passes; if beta turns red after a merge, the agent opens a fix PR, reruns the failed jobs once and reverts if they fail again; a person tries a beta version and promotes it to main.</desc>
   <style><![CDATA[
     svg { --bg:#FAF9F5; --surface:#F3F1EA; --border:#D6D3C7; --text:#3D3A33; --muted:#8A867C;
           --pri:#C2552E; --pri-fill:#FBEDE7; --pri-text:#7A2E14;
@@ -71,11 +71,11 @@
   <text class="edge-label" x="567" y="204" text-anchor="middle">red</text>
   <path class="edge" d="M584 240 H554"/>
   <text class="edge-label" x="569" y="252" text-anchor="middle">push</text>
-  <g class="node" transform="translate(584,200)"><rect width="120" height="56" rx="8"/><text class="title c" x="60" y="20">Agent fixes</text><text class="sub c" x="60" y="38">PR stays open</text></g>
+  <g class="node" transform="translate(584,200)"><rect width="120" height="56" rx="8"/><text class="title c" x="60" y="20">Agent fixes</text><text class="sub c" x="60" y="38">red PR or fix PR</text></g>
   <path class="edge" d="M476 256 V318"/>
   <text class="edge-label" x="488" y="272">green, auto-merge</text>
   <path class="edge" d="M644 328 V258"/>
-  <text class="edge-label" x="636" y="288" text-anchor="end">red beta:</text><text class="edge-label" x="636" y="302" text-anchor="end">revert first</text>
+  <text class="edge-label" x="636" y="288" text-anchor="end">red beta: rerun,</text><text class="edge-label" x="636" y="302" text-anchor="end">then revert</text>
   <g class="node data" transform="translate(420,320)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">beta</text><text class="sub c" x="56" y="52">PR merged</text></g>
   <path class="edge" d="M532 356 H582"/>
   <text class="edge-label" x="557" y="342" text-anchor="middle">retest</text>

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" width="120" alt="Moirai logo: a lowercase m drawn as two threads that join into one">
+  </picture>
+</p>
+
 # Moirai
 
 A collaboration flow for several AI agents developing in the same repo at once.

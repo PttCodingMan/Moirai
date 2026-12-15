@@ -87,6 +87,11 @@ state '{"prs":[{"number":5}]}'
 check "promote：重跑" 0 "會自動進 main" bash -c "echo y | '$ROOT/bin/promote.sh' $A"
 notlogged "promote：已有 PR 就不重開" "pr create"
 logged "promote：重跑仍設定 auto-merge" "--auto --merge --match-head-commit $A"
+state '{"merge_fails":"auto"}'
+check "promote：PR 一開就能合併" 0 "已經進 main" bash -c "echo y | '$ROOT/bin/promote.sh' $A"
+logged "promote：改成直接合併，仍鎖定 commit" "pr merge promote/${A:0:7} --merge --match-head-commit $A"
+state '{"merge_fails":"all"}'
+check "promote：合併不了就報錯" 1 "clean status" bash -c "echo y | '$ROOT/bin/promote.sh' $A"
 check "promote：已經在 main" 0 "已經在 main" "$ROOT/bin/promote.sh" origin/main
 
 state '{"branches":["main"],"checks":["success"]}';        check "setup：缺分支" 1 "沒有 beta 分支" "$ROOT/bin/setup.sh"

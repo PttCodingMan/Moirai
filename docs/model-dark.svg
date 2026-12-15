@@ -1,20 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 1232" role="img" data-theme="dark" font-family='system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'>
-  <title>Moirai 流程</title>
-  <desc>每個 agent 先看誰在做什麼，再開 draft PR 並開發；完成後更新到最新 beta，通過 CI 才合併；最後由人驗收並放行到 main。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 464" role="img" data-theme="dark" font-family='system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'>
+  <title>Moirai flow</title>
+  <desc>Each agent checks who is doing what, opens a draft PR and works in its own worktree; when done, the PR is brought up to date with beta and merges once CI passes; a person tries a beta version and promotes it to main.</desc>
   <style><![CDATA[
     svg { --bg:#FAF9F5; --surface:#F3F1EA; --border:#D6D3C7; --text:#3D3A33; --muted:#8A867C;
           --pri:#C2552E; --pri-fill:#FBEDE7; --pri-text:#7A2E14;
-          --sec:#5B7A2E; --sec-fill:#EEF3E6; --sec-text:#364B17; }
+          --sec:#5B7A2E; --sec-fill:#EEF3E6; --sec-text:#364B17;
+          --bad:#B3261E; --bad-fill:#FCEBEA; --bad-text:#7A1A14; }
     @media (prefers-color-scheme: dark) {
       svg:not([data-theme="light"]) {
         --bg:#1F1E1B; --surface:#2A2925; --border:#45423B; --text:#E8E4D8; --muted:#8F8A7E;
         --pri:#E07A52; --pri-fill:#3A2219; --pri-text:#F6C9B5;
-        --sec:#9CBF6B; --sec-fill:#263020; --sec-text:#D3E6B8; }
+        --sec:#9CBF6B; --sec-fill:#263020; --sec-text:#D3E6B8;
+        --bad:#F2928A; --bad-fill:#3B1E1C; --bad-text:#F9C9C4; }
     }
     svg[data-theme="dark"] {
       --bg:#1F1E1B; --surface:#2A2925; --border:#45423B; --text:#E8E4D8; --muted:#8F8A7E;
       --pri:#E07A52; --pri-fill:#3A2219; --pri-text:#F6C9B5;
-      --sec:#9CBF6B; --sec-fill:#263020; --sec-text:#D3E6B8; }
+      --sec:#9CBF6B; --sec-fill:#263020; --sec-text:#D3E6B8;
+      --bad:#F2928A; --bad-fill:#3B1E1C; --bad-text:#F9C9C4; }
 
     .canvas { fill: var(--bg); }
     .boundary { fill: none; stroke: var(--border); stroke-width: 1.25; stroke-dasharray: 6 4; }
@@ -29,6 +32,9 @@
     .node.data rect, .node.data path, .node.data ellipse { fill: var(--sec-fill); stroke: var(--sec); }
     .node.data .title { fill: var(--sec-text); }
     .node.data .sub { fill: var(--sec); }
+    .node.bad rect { fill: var(--bad-fill); stroke: var(--bad); stroke-width: 1.5; stroke-dasharray: 5 3; }
+    .node.bad .title { fill: var(--bad-text); }
+    .node.bad .sub { fill: var(--bad); }
     .node.external rect { fill: none; stroke: var(--muted); stroke-dasharray: 4 3; }
 
     text { dominant-baseline: central; }
@@ -44,46 +50,43 @@
       <path d="M1.5 1.5 L8.5 5 L1.5 8.5" fill="none" style="stroke:var(--muted)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
   </defs>
-  <rect class="canvas" width="512" height="1232" rx="12"/>
-  <rect class="boundary" x="24" y="24" width="464" height="392" rx="12"/><text class="boundary-label" x="472" y="46" text-anchor="end">Clotho 紡線：各做各的</text>
-  <rect class="boundary" x="24" y="448" width="464" height="408" rx="12"/><text class="boundary-label" x="472" y="470" text-anchor="end">Lachesis 量線：一次進一個</text>
-  <rect class="boundary" x="24" y="888" width="464" height="280" rx="12"/><text class="boundary-label" x="472" y="910" text-anchor="end">Atropos 剪線：由人放行</text>
-  <g class="node" transform="translate(56,72)"><rect width="176" height="56" rx="8"/><text class="title c" x="88" y="20">看誰在做什麼</text><text class="sub c" x="88" y="38">start.sh</text></g>
-  <g class="node" transform="translate(312,72)"><rect width="144" height="56" rx="8"/><text class="title c" x="72" y="20">換題目</text><text class="sub c" x="72" y="38">先修紅燈的 PR</text></g>
-  <g class="node data" transform="translate(56,200)"><rect width="176" height="56" rx="28"/><text class="title c" x="88" y="20">開 draft PR</text><text class="sub c" x="88" y="38">寫明範圍和狀態</text></g>
-  <g class="node" transform="translate(56,328)"><rect width="176" height="56" rx="8"/><text class="title c" x="88" y="20">寫程式和測試</text><text class="sub c" x="88" y="38">各自的 worktree</text></g>
-  <g class="node" transform="translate(56,496)"><rect width="176" height="56" rx="8"/><text class="title c" x="88" y="20">更新到最新 beta</text><text class="sub c" x="88" y="38">wait.sh 自動更新</text></g>
-  <g class="node" transform="translate(56,624)"><rect width="176" height="56" rx="8"/><text class="title c" x="88" y="20">CI 測試</text><text class="sub c" x="88" y="38">beta + 這個 PR</text></g>
-  <g class="node" transform="translate(312,624)"><rect width="144" height="56" rx="8"/><text class="title c" x="72" y="20">原 agent 修正</text><text class="sub c" x="72" y="38">PR 還開著</text></g>
-  <g class="node data" transform="translate(88,752)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">beta</text><text class="sub c" x="56" y="52">PR 已合併</text></g>
-  <g class="node data" transform="translate(312,760)"><rect width="144" height="56" rx="8"/><text class="title c" x="72" y="20">beta 版</text><text class="sub c" x="72" y="38">給人試用</text></g>
-  <g class="node primary" transform="translate(56,936)"><rect width="176" height="56" rx="8"/><text class="title c" x="88" y="20">人工驗收</text><text class="sub c" x="88" y="38">試用選定的那一版</text></g>
-  <g class="node" transform="translate(312,936)"><rect width="144" height="56" rx="8"/><text class="title c" x="72" y="20">請 agent 修</text><text class="sub c" x="72" y="38">從最上面重來</text></g>
-  <g class="node data" transform="translate(88,1064)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">main</text><text class="sub c" x="56" y="52">正式版本</text></g>
-  <g class="node data" transform="translate(312,1072)"><rect width="144" height="56" rx="8"/><text class="title c" x="72" y="20">正式發布</text><text class="sub c" x="72" y="38">使用者看到的</text></g>
-  <path class="edge" d="M232 100 H310"/>
-  <text class="edge-label c" x="271" y="88">撞題</text>
-  <path class="edge" d="M144 128 V198"/>
-  <text class="edge-label" x="156" y="164">可以開工</text>
-  <path class="edge" d="M144 256 V326"/>
-  <path class="edge" d="M144 384 V494"/>
-  <text class="edge-label" x="156" y="432">完成，轉正式 PR</text>
-  <path class="edge" d="M144 552 V622"/>
-  <path class="edge" d="M232 636 H310"/>
-  <text class="edge-label c" x="271" y="624">紅燈</text>
-  <path class="edge" d="M312 668 H234"/>
-  <text class="edge-label c" x="273" y="656">push</text>
-  <path class="edge" d="M144 680 V750"/>
-  <text class="edge-label" x="156" y="716">綠燈，自動合併</text>
-  <path class="edge" d="M200 788 H310"/>
-  <text class="edge-label c" x="255" y="776">再測、發布</text>
-  <path class="edge" d="M144 824 V934"/>
-  <text class="edge-label" x="156" y="872">選一版</text>
-  <path class="edge" d="M232 964 H310"/>
-  <text class="edge-label c" x="271" y="952">不通過</text>
-  <path class="edge" d="M144 992 V1062"/>
-  <text class="edge-label" x="156" y="1028">通過，promote.sh</text>
-  <path class="edge" d="M200 1100 H310"/>
-  <text class="edge-label c" x="255" y="1088">發布</text>
-  <g class="legend" transform="translate(24,1200)"><g class="node"><rect x="0" y="-7" width="24" height="14" rx="3"/></g><text x="32" y="0">步驟</text><g class="node primary"><rect x="120" y="-7" width="24" height="14" rx="3"/></g><text x="152" y="0">由人決定</text><g class="node data"><rect x="240" y="-7" width="24" height="14" rx="3"/></g><text x="272" y="0">PR、分支、版本</text></g>
+  <rect class="canvas" width="1100" height="464" rx="12"/>
+  <rect class="boundary" x="24" y="24" width="340" height="384" rx="12"/><text class="boundary-label" x="348" y="46" text-anchor="end">Clotho spins: each works alone</text>
+  <g class="node" transform="translate(44,72)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Who's doing what</text><text class="sub c" x="76" y="38">start.sh</text></g>
+  <path class="edge" d="M196 100 H226"/>
+  <text class="edge-label" x="211" y="62" text-anchor="middle">taken</text>
+  <g class="node" transform="translate(228,72)"><rect width="120" height="56" rx="8"/><text class="title c" x="60" y="20">Another task</text><text class="sub c" x="60" y="38">red PR first</text></g>
+  <path class="edge" d="M120 128 V198"/>
+  <text class="edge-label" x="132" y="164">free to start</text>
+  <g class="node data" transform="translate(44,200)"><rect width="152" height="56" rx="28"/><text class="title c" x="76" y="20">Open a draft PR</text><text class="sub c" x="76" y="38">scope and status</text></g>
+  <path class="edge" d="M120 256 V326"/>
+  <g class="node" transform="translate(44,328)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Code and tests</text><text class="sub c" x="76" y="38">own worktree</text></g>
+  <path class="edge" d="M196 356 H372 V100 H398"/>
+  <text class="edge-label" x="206" y="344">done, mark ready</text>
+  <rect class="boundary" x="380" y="24" width="340" height="384" rx="12"/><text class="boundary-label" x="704" y="46" text-anchor="end">Lachesis measures: one merge at a time</text>
+  <g class="node" transform="translate(400,72)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Catch up with beta</text><text class="sub c" x="76" y="38">wait.sh updates it</text></g>
+  <path class="edge" d="M476 128 V198"/>
+  <g class="node" transform="translate(400,200)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">CI</text><text class="sub c" x="76" y="38">beta + this PR</text></g>
+  <path class="edge" d="M552 216 H582"/>
+  <text class="edge-label" x="567" y="204" text-anchor="middle">red</text>
+  <path class="edge" d="M584 240 H554"/>
+  <text class="edge-label" x="569" y="252" text-anchor="middle">push</text>
+  <g class="node" transform="translate(584,200)"><rect width="120" height="56" rx="8"/><text class="title c" x="60" y="20">Agent fixes</text><text class="sub c" x="60" y="38">PR stays open</text></g>
+  <path class="edge" d="M476 256 V318"/>
+  <text class="edge-label" x="488" y="288">green, auto-merge</text>
+  <g class="node data" transform="translate(420,320)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">beta</text><text class="sub c" x="56" y="52">PR merged</text></g>
+  <path class="edge" d="M532 356 H582"/>
+  <text class="edge-label" x="557" y="342" text-anchor="middle">retest</text>
+  <g class="node data" transform="translate(584,328)"><rect width="120" height="56" rx="8"/><text class="title c" x="60" y="20">beta build</text><text class="sub c" x="60" y="38">ready to try</text></g>
+  <path class="edge" d="M704 356 H728 V100 H754"/>
+  <text class="edge-label" x="740" y="160">pick one</text>
+  <rect class="boundary" x="736" y="24" width="340" height="384" rx="12"/><text class="boundary-label" x="1060" y="46" text-anchor="end">Atropos cuts: a person promotes</text>
+  <g class="node primary" transform="translate(756,72)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Human review</text><text class="sub c" x="76" y="38">try a chosen version</text></g>
+  <path class="edge" d="M908 100 H938"/>
+  <text class="edge-label" x="923" y="62" text-anchor="middle">fails</text>
+  <g class="node" transform="translate(940,72)"><rect width="120" height="56" rx="8"/><text class="title c" x="60" y="20">Agent fixes it</text><text class="sub c" x="60" y="38">back to the start</text></g>
+  <path class="edge" d="M832 128 V190"/>
+  <text class="edge-label" x="844" y="160">passes, promote.sh</text>
+  <g class="node data" transform="translate(776,192)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">main</text><text class="sub c" x="56" y="52">approved</text></g>
+  <g class="legend" transform="translate(24,440)"><g class="node"><rect x="0" y="-7" width="24" height="14" rx="3"/></g><text x="32" y="0">Step</text><g class="node primary"><rect x="120" y="-7" width="24" height="14" rx="3"/></g><text x="152" y="0">By a person</text><g class="node data"><rect x="270" y="-7" width="24" height="14" rx="3"/></g><text x="302" y="0">PR, branch, version</text></g>
 </svg>

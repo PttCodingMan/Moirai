@@ -1,6 +1,6 @@
 import unittest
 
-from textutil import slugify, word_count
+from textutil import slugify, truncate, word_count
 
 
 class SlugifyTest(unittest.TestCase):
@@ -13,6 +13,21 @@ class SlugifyTest(unittest.TestCase):
     def test_empty_text_gives_empty_slug(self):
         self.assertEqual(slugify(""), "")
 
+    def test_keeps_underscores(self):
+        self.assertEqual(slugify("a_b"), "a_b")
+
+    def test_underscores_stay_inside_words_while_spaces_become_hyphens(self):
+        self.assertEqual(slugify("My_File Name_v2!"), "my_file-name_v2")
+
+    def test_keeps_chinese_characters(self):
+        self.assertEqual(slugify("你好 World"), "你好-world")
+
+    def test_chinese_punctuation_separates_words(self):
+        self.assertEqual(slugify("  你好，世界！ Hello  "), "你好-世界-hello")
+
+    def test_chinese_only_text(self):
+        self.assertEqual(slugify("中文標題"), "中文標題")
+
 
 class WordCountTest(unittest.TestCase):
     def test_counts_words_separated_by_any_whitespace(self):
@@ -20,6 +35,20 @@ class WordCountTest(unittest.TestCase):
 
     def test_blank_text_has_no_words(self):
         self.assertEqual(word_count("   "), 0)
+
+
+class TruncateTest(unittest.TestCase):
+    def test_short_text_unchanged(self):
+        self.assertEqual(truncate("hello", 5), "hello")
+
+    def test_long_text_cut_with_ellipsis_within_n(self):
+        result = truncate("hello world", 8)
+        self.assertEqual(result, "hello w…")
+        self.assertEqual(len(result), 8)
+
+    def test_tiny_n(self):
+        self.assertEqual(truncate("hello", 1), "…")
+        self.assertEqual(truncate("hello", 0), "")
 
 
 if __name__ == "__main__":

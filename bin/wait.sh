@@ -21,7 +21,6 @@ while :; do
   [ "$merged" = true ] && break
   [ "$state" = open ] || { echo "PR #$PR 被關閉，沒有合併"; exit 1; }
   [ "$draft" = false ] || { echo "PR #$PR 還是 draft，先執行 gh pr ready"; exit 6; }
-  [ "$auto" = true ] || { echo "PR #$PR 沒開 auto-merge，先執行 gh pr merge --auto --merge"; exit 7; }
   [ "$mstate" != dirty ] || { echo "PR #$PR 和 $BASE 衝突，要先解決"; exit 5; }
   # mergeable_state 不一定會說落後（可能只回 blocked），所以直接比對 commit
   behind=$(gh api "$P/compare/$BASE...$head" --jq .behind_by)
@@ -37,6 +36,8 @@ while :; do
       skipped) echo "PR #$PR 的 $CHECK 被略過，等於沒測。CI 的彙總 job 要加 if: always()，並在 needs 有失敗時失敗"; exit 2 ;;
       *) echo "PR #$PR 紅燈，要先修"; exit 2 ;;
     esac
+    # 紅燈要先報：紅燈的 PR 照著提示開 auto-merge，檢查被略過時 GitHub 會直接合併
+    [ "$auto" = true ] || { echo "PR #$PR 沒開 auto-merge，先執行 gh pr merge --auto --merge"; exit 7; }
   fi
   tick "PR #$PR 還沒合併"
 done

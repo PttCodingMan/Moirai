@@ -48,6 +48,13 @@ state "{\"pull\":$(pr ',"mergeable_state":"dirty"'),\"checks\":[]}"; check "wait
 state "{\"pull\":$(pr),\"checks\":[\"failure\"]}";               check "wait：PR 紅燈" 2 "紅燈" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr),\"checks\":[\"skipped\"]}";               check "wait：彙總檢查被略過算紅燈" 2 "if: always()" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr ',"auto_merge":null'),\"checks\":[]}";      check "wait：沒開 auto-merge" 7 "gh pr merge --auto" "$ROOT/bin/wait.sh" 1
+noauto=$(pr ',"auto_merge":null')
+state "{\"pull\":$noauto,\"checks\":[\"failure\"]}";              check "wait：沒開 auto-merge 也先報紅燈" 2 "紅燈" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$noauto,\"checks\":[\"skipped\"]}";              check "wait：沒開 auto-merge 也先報檢查被略過" 2 "if: always()" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$(pr ',"auto_merge":null,"mergeable_state":"dirty"'),\"checks\":[]}"
+check "wait：沒開 auto-merge 也先報衝突" 5 "衝突" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$noauto,\"behind\":2,\"checks\":[\"failure\"]}"
+check "wait：落後時不看舊的紅燈" 7 "gh pr merge --auto" "$ROOT/bin/wait.sh" 1
 state '{}';                                                      check "wait：查不到 PR 就報出錯" 8 "wait.sh 出錯" "$ROOT/bin/wait.sh" 1
 check "wait：沒給 PR 編號" 8 "wait.sh <PR 編號>" "$ROOT/bin/wait.sh"
 state "{\"pull\":$(pr ',"state":"closed"'),\"checks\":[]}";       check "wait：PR 被關閉" 1 "被關閉" "$ROOT/bin/wait.sh" 1

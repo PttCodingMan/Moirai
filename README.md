@@ -60,9 +60,9 @@
    scripts/setup.sh
    ```
 
-`setup.sh` 會保護 `beta` 和 `main`，並開啟 auto-merge。套用後**所有人**都不能直接 push 這兩條分支，包括你自己。
+`setup.sh` 會保護 `beta` 和 `main`，開啟 auto-merge，並讓 PR 合併後自動刪掉來源分支。套用後**所有人**都不能直接 push 這兩條分支，包括你自己。自動刪除是整個 repo 的設定，沒有被保護的長期分支，只要當成 PR 的來源合併，也會被刪掉。
 
-要復原，到 repo 的 Settings → Rules → Rulesets 刪掉 `moirai-base` 和 `moirai-prod`。
+要復原，到 repo 的 Settings → Rules → Rulesets 刪掉 `moirai-base` 和 `moirai-prod`，再到 Settings → General 關掉 Automatically delete head branches。
 
 ## 使用
 

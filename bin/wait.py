@@ -265,9 +265,15 @@ class Waiter:
         # Queued only once green: the queue takes a PR whose check was skipped as passing and would merge it
         if not any(c["conclusion"] == "success" for c in checks):
             return f"PR #{pr}: waiting for {self.check} before queueing it"
-        # mergeable stays false for a while after a push; only update-branch tells a conflict for sure
-        if pull.get("mergeable") is False and self.conflicts(head):
-            self.finish(Exit(5, f"PR #{pr} conflicts with {self.base}; resolve it first"))
+        # A PR queued while GitHub still works out whether it conflicts keeps auto-merge on after it turns out to
+        if pull["mergeable"] is None:
+            return f"PR #{pr}: waiting for GitHub to tell whether it conflicts with {self.base}"
+        # mergeable stays false for a while after a push; only update-branch tells a conflict for sure.
+        # Without one, update-branch may have moved the head: look again.
+        if pull["mergeable"] is False:
+            if self.conflicts(head):
+                self.finish(Exit(5, f"PR #{pr} conflicts with {self.base}; resolve it first"))
+            return f"PR #{pr}: GitHub said it conflicts with {self.base}, but it doesn't; looking again"
         moirai.run("gh", "pr", "merge", str(pr), "--auto", "--match-head-commit", head)
         print(f"PR #{pr}: in the merge queue")
         return None

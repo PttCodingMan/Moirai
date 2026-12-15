@@ -5,19 +5,4 @@ def chunk(items, size):
 
 
 def dedupe(items):
-    return sorted(set(items))
-
-
-def flatten(items):
-    result = []
-    for item in items:
-        if isinstance(item, list):
-            result.extend(item)
-        else:
-            result.append(item)
-    return result
-
-
-def pairwise(items):
-    items = list(items)
-    return list(zip(items, items[1:]))
+    return list(dict.fromkeys(items))

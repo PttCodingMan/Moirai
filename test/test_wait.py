@@ -242,7 +242,8 @@ class BeforeMergeTest(ScriptTest):
         self.assertEqual(lines, [b"PR #1 is a draft; marking it ready\n"])
 
     def test_runs_from_its_shebang(self):
-        r = subprocess.run([shutil.which("bash"), "-c", '"$0"', (BIN / "wait.py").as_posix()],
+        # env execs the file the way a shell does; on Windows only Git Bash's env reads the shebang
+        r = subprocess.run([shutil.which("env"), (BIN / "wait.py").as_posix()],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.assertEqual(r.returncode, 8, r.stdout)
 

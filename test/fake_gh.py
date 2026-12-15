@@ -75,7 +75,7 @@ def fake_gh(a, stdin):
     elif path.startswith("/commits/docs-only/"):
         out = {"total_count": 0}
     elif "/check-runs" in path:
-        out = {"total_count": len(S["checks"]), "check_runs": [{"conclusion": c} for c in S["checks"]]}
+        out = {"total_count": len(S.get("checks", [])), "check_runs": [{"conclusion": c} for c in S.get("checks", [])]}
     elif path == "/rulesets":
         out = [{"name": n} for n in S.get("rulesets", [])]
     elif path.startswith("/pulls?"):

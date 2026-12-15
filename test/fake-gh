@@ -39,6 +39,7 @@ elif path.startswith("/commits/docs-only/"): out = {"total_count": 0}
 elif "/check-runs" in path: out = {"total_count": len(S["checks"]), "check_runs": [{"conclusion": c} for c in S["checks"]]}
 elif path == "/rulesets": out = [{"name": n} for n in S.get("rulesets", [])]
 elif path.startswith("/pulls?"): out = S["pulls"]
+elif path.startswith("/issues?"): out = S.get("issues", [])
 elif re.fullmatch(r"/pulls/\d+/commits\?.*", path): out = S.get("commits", [])
 elif re.fullmatch(r"/issues/\d+/events\?.*", path): out = S.get("events", [])
 elif path.startswith("/pulls/"):

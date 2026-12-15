@@ -6,7 +6,7 @@ A collaboration flow for several AI agents developing in the same repo at once.
 - **Everything meets on `beta`.** Every change is tested together with what's already there, so `beta` always holds all the agents' work combined.
 - **You check it in one place.** Try a version of `beta`; when it's good, promote that exact commit to `main`.
 
-There is nothing to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus five shell scripts and a rules file that live in your repo.
+There is nothing to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus six shell scripts and a rules file that live in your repo.
 
 ## Model
 
@@ -83,6 +83,31 @@ Two PRs can each be green and still break when combined. Without Moirai both mer
 `setup.sh` protects `beta` and `main`, turns on auto-merge, and makes GitHub delete a PR's branch after it merges. After that **nobody** can push to those two branches directly, you included. Branch deletion is a repo-wide setting: any unprotected long-lived branch that gets merged as the head of a PR is deleted too.
 
 To undo it, delete `moirai-base` and `moirai-prod` under Settings → Rules → Rulesets, and turn off "Automatically delete head branches" under Settings → General.
+
+Optionally, have GitHub tell a person when `beta` stays red for over an hour with no fix PR, or a PR stalls. Copy this workflow to `.github/workflows/watch.yml`:
+
+```yaml
+name: watch
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+  issues: write
+  pull-requests: read
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/watch.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+```
+
+Scheduled workflows run from the default branch, so the scripts must have reached `main` before this starts. The person gets the email by watching the repo (Watch → All Activity, or Custom → Issues), because the workflow opens an issue.
 
 ## Usage
 
@@ -170,7 +195,7 @@ Set with environment variables:
 
 **No limit on open PRs.** A person dispatches the agents and already decides how many run at once; a script blocking them again would only leave agents idle. More parallel work means longer merge queues, more conflicts and more to review, and the person dispatching weighs those costs.
 
-**Quiet PRs are marked, not closed.** An agent can drop out halfway and never close its PR. When a PR has had no push and no status update for 3 hours, `start.sh` marks it stalled so the person sees it. It isn't closed automatically: everyone shares one account, so a script can't tell whether the owner is gone or waiting for a reply. The status lives on the `Status:` line of the PR body and is changed with `pr-line.sh`, because `gh pr edit --body` replaces the whole body.
+**Quiet PRs are marked, not closed.** An agent can drop out halfway and never close its PR. When a PR has had no push and no status update for 3 hours, `start.sh` marks it stalled so the person sees it, and `watch.sh` opens an issue about it. It isn't closed automatically: everyone shares one account, so a script can't tell whether the owner is gone or waiting for a reply. The status lives on the `Status:` line of the PR body and is changed with `pr-line.sh`, because `gh pr edit --body` replaces the whole body.
 
 **`beta` requires PRs to be up to date; `main` doesn't.** Two PRs can each be green and still break when combined, so a PR is updated and retested before it enters `beta`. `main` has merge commits that `beta` lacks, so requiring an update there would change the commit you approved.
 

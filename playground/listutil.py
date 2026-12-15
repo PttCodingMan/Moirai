@@ -6,3 +6,13 @@ def chunk(items, size):
 
 def dedupe(items):
     return list(dict.fromkeys(items))
+
+
+def flatten(items):
+    result = []
+    for item in items:
+        if isinstance(item, list):
+            result.extend(item)
+        else:
+            result.append(item)
+    return result

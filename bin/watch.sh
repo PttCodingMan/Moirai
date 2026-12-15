@@ -14,8 +14,11 @@ found=""
 nl=$'\n'; tab=$'\t'
 red_re="^$BASE: red for ([0-9]+)h"
 if [[ $first =~ $red_re ]] && [ "${BASH_REMATCH[1]}" -ge 1 ]; then
-  # 修紅燈的 PR 範圍以「$BASE red at 」開頭（rules.md 的規定），停滯的也算，因為它仍然是有人認領了
-  if ! grep -qF -- " | $BASE red at " <<<"$out"; then
+  # 修紅燈的 PR 範圍以「$BASE red at 」開頭（rules.md 的規定），停滯的也算，因為它仍然是有人認領了。
+  # start.sh 印的那一行用「 | 」隔開欄位，標題和狀態裡也可能有同樣的字，所以直接讀 PR 內文的 Scope 行
+  fixing=$(gh api "repos/{owner}/{repo}/pulls?state=open&base=$BASE&per_page=100" --jq '
+    [.[] | (.body // "") | split("\n")[] | select(startswith("Scope: '"$BASE"' red at "))] | length')
+  if [ "$fixing" = 0 ]; then
     found="red${tab}${first}, and no open PR is fixing it"
   fi
 fi

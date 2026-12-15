@@ -43,7 +43,10 @@ def fake_gh(a, stdin):
             S["pull"]["draft"] = False
             save()
         if "pull" in S and a[:2] == ["pr", "merge"]:
-            S["pull"].update({"auto_merge": {"merge_method": "merge"}} if "--auto" in a else {"merged": True, "state": "closed"})
+            if "--disable-auto" in a:
+                S["pull"]["auto_merge"] = None
+            else:
+                S["pull"].update({"auto_merge": {"merge_method": "merge"}} if "--auto" in a else {"merged": True, "state": "closed"})
             save()
         return None
     if a[1] == "graphql":

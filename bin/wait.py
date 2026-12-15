@@ -180,8 +180,17 @@ class Waiter:
                 checks = moirai.api(f"commits/{head}/check-runs?check_name={self.check}")["check_runs"]
                 red = first_red_check(checks)
                 if red == "skipped":
-                    self.finish(Exit(2, f"PR #{pr}: {self.check} was skipped, so nothing was tested. The CI summary"
-                                        " job needs if: always() and must fail when any of its needs fails"))
+                    fix_ci = (f"{self.check} was skipped, so nothing was tested. The CI summary job needs if: always()"
+                              " and must fail when any of its needs fails")
+                    # Auto-merge turned on while CI ran merges the PR the moment the check is skipped: stop it, and
+                    # if it is too late, go on as for any merged PR so its red $BASE gets an owner
+                    if pull["auto_merge"] is not None:
+                        moirai.execute("gh", "pr", "merge", str(pr), "--disable-auto", quiet=True)
+                        pull = moirai.api(f"pulls/{pr}")
+                        if pull["merged"]:
+                            print(f"PR #{pr} merged although {fix_ci}")
+                            return pull
+                    self.finish(Exit(2, f"PR #{pr}: {fix_ci}"))
                 if red:
                     # Not behind, the PR contains $BASE's latest commit and its CI tests the same base as $BASE's CI;
                     # when $BASE is red too, the red may not be this PR's

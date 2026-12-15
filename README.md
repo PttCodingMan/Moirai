@@ -62,7 +62,7 @@ Two PRs can each be green and still break when combined. Without Moirai both mer
   - pushes to `beta`
 - One check that sums up the result, `tests-passed` by default. It passes only when every test passes, and every PR must report it, including PRs that only change docs.
 
-  The job needs `if: always()`. Without it, the job is skipped when a test job fails, GitHub counts a skipped required check as passing, and a red PR can merge:
+  The job needs `if: always()`. Without it, the job is skipped when a test job fails, GitHub counts a skipped required check as passing, and a red PR can merge. `wait.py` turns auto-merge off when it sees the skip, but GitHub may merge the PR first; `wait.py` then says so and goes on as for any merged PR:
 
   ```yaml
   tests-passed:

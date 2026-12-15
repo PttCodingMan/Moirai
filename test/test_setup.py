@@ -37,6 +37,33 @@ class SetupTest(ScriptTest):
         self.assertEqual(prod_rules["pull_request"]["allowed_merge_methods"], ["merge"])
         self.assertEqual(base_rules["required_status_checks"]["required_status_checks"][0]["context"], "tests-passed")
 
+    def test_merge_queue_adds_a_queue_to_beta_only(self):
+        self.state(branches=["main", "beta"], checks=["success"])
+        r = self.script("setup", "--dry-run", "--merge-queue")
+        self.assertExit(r, 0)
+        base = json.loads(r.out.split("--- moirai-base\n")[1].split("--- moirai-prod\n")[0])
+        prod = json.loads(r.out.split("--- moirai-prod\n")[1].split("--- repo settings\n")[0])
+        queue = next(rule["parameters"] for rule in base["rules"] if rule["type"] == "merge_queue")
+        self.assertEqual(queue["merge_method"], "MERGE")
+        self.assertNotIn("merge_queue", [rule["type"] for rule in prod["rules"]])
+
+    def test_merge_queue_adds_the_queue_to_an_existing_base_ruleset(self):
+        self.state(branches=["main", "beta"], checks=["success"], rulesets=["moirai-base", "moirai-prod"])
+        self.assertExit(self.script("setup", "--merge-queue"), 0, "updated moirai-base: merge queue on")
+        self.assertLogged("PUT /rulesets/1 moirai-base")
+        self.assertIn("merge_queue", self.saved_state()["ruleset_rules"]["moirai-base"])
+        self.assertNotLogged("/rulesets/2")
+
+    def test_merge_queue_needs_a_repo_owned_by_an_organization(self):
+        self.state(branches=["main", "beta"], checks=["success"], owner_type="User")
+        self.assertExit(self.script("setup", "--merge-queue"), 1, "owned by an organization")
+        self.assertNotLogged("POST")
+
+    def test_rejects_an_unknown_option(self):
+        self.state(branches=["main", "beta"], checks=["success"])
+        self.assertExit(self.script("setup", "--merge-queu"), 1, "usage")
+        self.assertNotLogged("POST")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,7 +5,7 @@ BASE=${BASE:-beta}; PROD=${PROD:-main}; CHECK=${CHECK:-tests-passed}
 DRY=; [ "${1:-}" != --dry-run ] || DRY=1
 
 for b in "$BASE" "$PROD"; do
-  gh api "repos/{owner}/{repo}/branches/$b" --jq .name >/dev/null 2>&1 || { echo "沒有 $b 分支，請先建立"; exit 1; }
+  gh api "repos/{owner}/{repo}/branches/$b" --jq .name >/dev/null 2>&1 || { echo "No $b branch; create it first"; exit 1; }
 done
 # 要求一個不存在的檢查，會讓所有 PR 永遠無法合併，所以先確認它真的跑過
 # 只改文件的 commit 可能沒有跑 CI，所以往回看幾個
@@ -14,7 +14,7 @@ for sha in $(gh api "repos/{owner}/{repo}/commits?sha=$BASE&per_page=10" --jq '.
   seen=$(gh api "repos/{owner}/{repo}/commits/$sha/check-runs?check_name=$CHECK" --jq .total_count)
   [ "$seen" = 0 ] || break
 done
-[ "$seen" != 0 ] || { echo "$BASE 最近的 commit 沒有 ${CHECK} 這個檢查，請先讓 CI 跑出來，或用 CHECK= 指定名稱"; exit 1; }
+[ "$seen" != 0 ] || { echo "No recent $BASE commit has the ${CHECK} check. Let CI run first, or set the name with CHECK="; exit 1; }
 
 ruleset() { # 名稱 分支 合併前必須更新到最新 允許的合併方式
   cat <<JSON
@@ -39,9 +39,9 @@ JSON
 apply() {
   if [ -n "$DRY" ]; then echo "--- $1"; ruleset "$@"; return; fi
   if gh api "repos/{owner}/{repo}/rulesets" --jq '.[].name' | grep -qx "$1"; then
-    echo "$1 已存在，略過"
+    echo "$1 already exists, skipped"
   else
-    ruleset "$@" | gh api -X POST "repos/{owner}/{repo}/rulesets" --input - --jq '"建立 \(.name)"'
+    ruleset "$@" | gh api -X POST "repos/{owner}/{repo}/rulesets" --input - --jq '"created \(.name)"'
   fi
 }
 
@@ -53,8 +53,8 @@ apply moirai-prod "$PROD" false '["merge"]'
 
 # 放在 ruleset 之後：deletion 規則會擋下自動刪除，beta 和 main 才不會被刪
 if [ -n "$DRY" ]; then
-  echo "--- repo 設定"; echo "allow_auto_merge=true delete_branch_on_merge=true"
+  echo "--- repo settings"; echo "allow_auto_merge=true delete_branch_on_merge=true"
 else
   gh api -X PATCH "repos/{owner}/{repo}" -F allow_auto_merge=true -F delete_branch_on_merge=true \
-    --jq '"auto-merge: \(.allow_auto_merge)，合併後刪除分支: \(.delete_branch_on_merge)"'
+    --jq '"auto-merge: \(.allow_auto_merge), delete branch on merge: \(.delete_branch_on_merge)"'
 fi

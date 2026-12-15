@@ -7,7 +7,7 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
 - Run `scripts/start.sh` with no arguments. If an open PR covers the same feature, pick another task. Sharing a file is fine.
 - A PR marked `[停滯 N 小時]` (stalled) still means someone took that feature. Pick another task or tell the person who gave you the task. Never take it over or close it.
 - Your PR is the one for the branch checked out in your worktree (`gh pr view` there). If you already have one open, finish it first; a red PR comes before new work.
-- Check the latest `beta` run (`gh run list --branch beta --event push --limit 1`). If `beta` is red and no open PR fixes it, fixing it is your next task.
+- Check the latest `beta` run (`gh run list --branch beta --event push --limit 1 --json conclusion,updatedAt`). A red `beta` belongs to the agent whose PR it came from (see exit code 3 below). Only if it has been red for over an hour and no open PR fixes it is fixing it your next task. A stalled fix PR still counts as a fix; leave it to the person who gave you the task.
 - Run `scripts/start.sh <branch> "<title>" "<scope>"` before writing code. It creates a worktree branched from `beta`, opens a draft PR and prints the worktree path. Work only in that worktree.
 - Then run `scripts/start.sh` again. If an older open PR covers the same work, including a fix for a red `beta`, close yours (see **Closing a PR**) and pick another task.
 
@@ -32,7 +32,11 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
 - Act on its exit code:
   - 0: tell the person who gave you the task what to try and which `beta` version has it. Say it once per task, after its last PR.
   - 2 (PR is red): run `git pull --no-rebase` first, because `wait.sh` may have updated the branch on GitHub. Fix, push, wait again. If it says the check was skipped, also tell the person who gave you the task: the CI lets red PRs merge.
-  - 3 (`beta` is red): rerun the failed jobs once. If they pass, the test is flaky: fix the test in its own PR. If they fail again, fix or revert through a PR.
+  - 3 (`beta` is red): it's yours until `beta` is green again.
+    - Claim it first: `scripts/start.sh <branch> "Fix red beta" "beta red at <commit from wait.sh> after #<your PR>"`, then comment on your merged PR with a link to the fix PR. The open fix PR is how other agents know someone is on it.
+    - Rerun the failed jobs once. If they pass, the test is flaky: fix the test in the fix PR. If they fail again, fix or revert in the fix PR.
+    - Merge the fix PR like any other and wait for 0. Then tell the person who gave you the task once, covering the original task and the fix.
+    - If you can't fix it (the cause is outside your change, or it needs a decision), set the fix PR's status with `scripts/pr-line.sh` and tell the person who gave you the task.
   - 5 (conflict): run `git pull --no-rebase`, merge `origin/beta`, resolve, rerun the tests, push, wait again.
   - 6 (still a draft): run `gh pr ready`, wait again.
   - 7 (auto-merge is off): run `gh pr merge --auto --merge`, wait again.

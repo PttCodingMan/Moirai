@@ -6,7 +6,7 @@ def slugify(text):
 
 
 def word_count(text):
-    return len(text.split())
+    return sum(1 for token in text.split() if any(ch.isalnum() for ch in token))
 
 
 def truncate(text, n):

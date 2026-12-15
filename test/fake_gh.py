@@ -45,10 +45,20 @@ def fake_gh(a, stdin):
         if "pull" in S and a[:2] == ["pr", "merge"]:
             if "--disable-auto" in a:
                 S["pull"]["auto_merge"] = None
+            elif "merge_queue" in S.get("rules", []):
+                # Auto-merge on a green PR into a branch with a merge queue puts it straight in the queue
+                S.setdefault("mq", {}).update({"isInMergeQueue": True, "mergeQueueEntry": {"position": 1}})
             else:
                 S["pull"].update({"auto_merge": {"merge_method": "merge"}} if "--auto" in a else {"merged": True, "state": "closed"})
             save()
         return None
+    if a[1] == "graphql" and "isInMergeQueue" in opt("-f").split("=", 1)[1]:
+        log("graphql merge queue state")
+        out = {"isInMergeQueue": False, "mergeQueueEntry": None, "timelineItems": {"nodes": []}, **S.get("mq", {})}
+        if S.get("mq_then"):  # the queue state at the next query
+            S.setdefault("mq", {}).update(S["mq_then"].pop(0))
+            save()
+        return {"data": {"repository": {"pullRequest": out}}}
     if a[1] == "graphql":
         return {"data": {"repository": {"pullRequests": {"nodes": S.get("queue", [])}}}}
 
@@ -63,9 +73,13 @@ def fake_gh(a, stdin):
             S["behind"] = 0
             S["checks"] = []  # a new head with no results yet
         out = json.loads(body) if body else {"allow_auto_merge": True, "delete_branch_on_merge": True}
+        if body:
+            S.setdefault("ruleset_rules", {})[out["name"]] = [rule["type"] for rule in out["rules"]]
         if re.fullmatch(r"/pulls/\d+", path):
             S["pull"]["body"] = opt("-f").split("=", 1)[1]
             out = S["pull"]
+    elif path.startswith("/rules/branches/"):
+        out = [{"type": t} for t in S.get("rules", [])]
     elif m := re.match(r"/branches/(.+)", path):
         if m[1] not in S["branches"]:
             raise Fail("gh: Branch not found (HTTP 404)")
@@ -77,7 +91,9 @@ def fake_gh(a, stdin):
     elif "/check-runs" in path:
         out = {"total_count": len(S.get("checks", [])), "check_runs": [{"conclusion": c} for c in S.get("checks", [])]}
     elif path == "/rulesets":
-        out = [{"name": n} for n in S.get("rulesets", [])]
+        out = [{"id": i, "name": n} for i, n in enumerate(S.get("rulesets", []), 1)]
+    elif path == "":
+        out = {"owner": {"type": S.get("owner_type", "Organization")}}
     elif path.startswith("/pulls?"):
         out = S["pulls"]
     elif path.startswith("/issues?"):
@@ -97,6 +113,8 @@ def fake_gh(a, stdin):
         out = {"behind_by": S.get("behind", 0)}
     elif path.startswith("/compare/"):
         out = {"status": "ahead" if path.endswith("new") else "behind"}
+    elif "/runs?" in path and "event=merge_group" in path:
+        out = {"workflow_runs": S.get("group_runs", [])}
     elif "/runs?" in path:
         out = {"workflow_runs": S["runs"]}
         if S.get("runs_then"):

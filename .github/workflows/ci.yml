@@ -22,6 +22,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: test/run.sh
+      # 假的 gh 會把 jq 輸出的 CRLF 換成 LF，這裡確認真的 gh 在 Windows 上本來就只輸出 LF
+      - run: |
+          out=$(gh api "repos/${{ github.repository }}" --jq '.name, .full_name')
+          if printf %s "$out" | grep -q $'\r'; then echo "gh --jq printed CRLF on Windows"; exit 1; fi
+          echo "gh --jq prints LF: $out"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   tests-passed:
     # 上游失敗時這個 job 被略過的話，GitHub 會把它當成通過

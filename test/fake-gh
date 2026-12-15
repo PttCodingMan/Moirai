@@ -20,6 +20,7 @@ if a[0] != "api":
     if "pull" in S and a[:2] == ["pr", "merge"]:
         S["pull"].update({"auto_merge": {"merge_method": "merge"}} if "--auto" in a else {"merged": True, "state": "closed"}); save()
     sys.exit(0)
+if a[1] == "graphql": jq({"data": {"repository": {"pullRequests": {"nodes": S.get("queue", [])}}}})
 path = next(x for x in a[1:] if x.startswith("repos/")).replace("repos/{owner}/{repo}", "")
 method = opt("-X") or "GET"
 body = sys.stdin.read() if "--input" in a else ""
@@ -38,6 +39,8 @@ elif path.startswith("/commits/docs-only/"): out = {"total_count": 0}
 elif "/check-runs" in path: out = {"total_count": len(S["checks"]), "check_runs": [{"conclusion": c} for c in S["checks"]]}
 elif path == "/rulesets": out = [{"name": n} for n in S.get("rulesets", [])]
 elif path.startswith("/pulls?"): out = S["pulls"]
+elif re.fullmatch(r"/pulls/\d+/commits\?.*", path): out = S.get("commits", [])
+elif re.fullmatch(r"/issues/\d+/events\?.*", path): out = S.get("events", [])
 elif path.startswith("/pulls/"):
     out = dict(S["pull"])
     if S.get("then"):      # 下一次查詢時的狀態；top 裡的是 PR 以外的狀態

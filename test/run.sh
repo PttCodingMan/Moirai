@@ -75,20 +75,29 @@ check "pr-line：只能改 Scope 和 Status" 1 "Scope or Status" "$ROOT/bin/pr-l
 
 pr() { echo "{\"state\":\"open\",\"merged\":false,\"draft\":false,\"auto_merge\":{\"merge_method\":\"merge\"},\"mergeable_state\":\"blocked\",\"merge_commit_sha\":\"m\",\"head\":{\"sha\":\"h\"}${1:-}}"; }
 done_='{"merged":true,"state":"closed"}'
-state "{\"pull\":$(pr ',"draft":true'),\"checks\":[]}";           check "wait：還是 draft" 6 "gh pr ready" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$(pr ',"draft":true'),\"checks\":[]}";           check "wait：draft 照樣等" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+logged "wait：把 draft 標成 ready" "pr ready 1"
 state "{\"pull\":$(pr),\"behind\":2,\"update_conflict\":true,\"checks\":[]}"; check "wait：有衝突" 5 "conflicts with beta" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr ',"mergeable_state":"dirty"'),\"checks\":[]}"
 check "wait：沒落後就不信舊的衝突狀態" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr),\"checks\":[\"failure\"]}";               check "wait：PR 紅燈" 2 "is red" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$(pr),\"checks\":[\"skipped\"]}";               check "wait：彙總檢查被略過算紅燈" 2 "if: always()" "$ROOT/bin/wait.sh" 1
-state "{\"pull\":$(pr ',"auto_merge":null'),\"checks\":[]}";      check "wait：沒開 auto-merge" 7 "gh pr merge --auto" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$(pr ',"auto_merge":null'),\"checks\":[]}";      check "wait：沒開 auto-merge 照樣等" 4 "Timed out" env WAIT_MIN=0 "$ROOT/bin/wait.sh" 1
+logged "wait：幫忙開 auto-merge" "pr merge 1 --auto --merge"
 noauto=$(pr ',"auto_merge":null')
 state "{\"pull\":$noauto,\"checks\":[\"failure\"]}";              check "wait：沒開 auto-merge 也先報紅燈" 2 "is red" "$ROOT/bin/wait.sh" 1
+notlogged "wait：紅燈不開 auto-merge" "pr merge"
 state "{\"pull\":$noauto,\"checks\":[\"skipped\"]}";              check "wait：沒開 auto-merge 也先報檢查被略過" 2 "if: always()" "$ROOT/bin/wait.sh" 1
 state "{\"pull\":$noauto,\"behind\":2,\"update_conflict\":true,\"checks\":[]}"
 check "wait：沒開 auto-merge 也先報衝突" 5 "conflicts with beta" "$ROOT/bin/wait.sh" 1
-state "{\"pull\":$noauto,\"behind\":2,\"checks\":[\"failure\"]}"
-check "wait：落後時不看舊的紅燈" 7 "gh pr merge --auto" "$ROOT/bin/wait.sh" 1
+state "{\"pull\":$noauto,\"behind\":2,\"checks\":[\"failure\"],\"then\":[{},$done_],\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
+check "wait：落後時不看舊的紅燈" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
+logged "wait：更新後才開 auto-merge" "pr merge 1 --auto --merge"
+state "{\"pull\":$noauto,\"checks\":[],\"merge_fails\":\"auto\",\"runs\":[{\"conclusion\":\"success\",\"head_sha\":\"new\"}]}"
+check "wait：開 auto-merge 被拒就直接合併" 0 "is ready to try" "$ROOT/bin/wait.sh" 1
+logged "wait：直接合併時鎖定測過的 commit" "pr merge 1 --merge --match-head-commit h"
+state "{\"pull\":$noauto,\"checks\":[],\"merge_fails\":\"all\"}"
+check "wait：連直接合併都失敗就報出錯" 8 "wait.sh failed" "$ROOT/bin/wait.sh" 1
 state '{}';                                                      check "wait：查不到 PR 就報出錯" 8 "wait.sh failed" "$ROOT/bin/wait.sh" 1
 check "wait：沒給 PR 編號" 8 "wait.sh <PR number>" "$ROOT/bin/wait.sh"
 state "{\"pull\":$(pr ',"state":"closed"'),\"checks\":[]}";       check "wait：PR 被關閉" 1 "was closed" "$ROOT/bin/wait.sh" 1

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 464" role="img" data-theme="light" font-family='system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'>
   <title>Moirai flow</title>
-  <desc>Each agent checks who is doing what, opens a draft PR and works in its own worktree; when done, the PR is brought up to date with beta and merges once CI passes; a person tries a beta version and promotes it to main.</desc>
+  <desc>Each agent checks who is doing what, opens a draft PR and works in its own worktree, branched from the latest green beta; when done, the PR is brought up to date with beta and merges once CI passes; a person tries a beta version and promotes it to main.</desc>
   <style><![CDATA[
     svg { --bg:#FAF9F5; --surface:#F3F1EA; --border:#D6D3C7; --text:#3D3A33; --muted:#8A867C;
           --pri:#C2552E; --pri-fill:#FBEDE7; --pri-text:#7A2E14;
@@ -57,7 +57,7 @@
   <text class="edge-label" x="211" y="62" text-anchor="middle">taken</text>
   <g class="node" transform="translate(228,72)"><rect width="120" height="56" rx="8"/><text class="title c" x="60" y="20">Another task</text><text class="sub c" x="60" y="38">red PR first</text></g>
   <path class="edge" d="M120 128 V198"/>
-  <text class="edge-label" x="132" y="164">free to start</text>
+  <text class="edge-label" x="132" y="156">free: branch off</text><text class="edge-label" x="132" y="172">latest green beta</text>
   <g class="node data" transform="translate(44,200)"><rect width="152" height="56" rx="28"/><text class="title c" x="76" y="20">Open a draft PR</text><text class="sub c" x="76" y="38">scope and status</text></g>
   <path class="edge" d="M120 256 V326"/>
   <g class="node" transform="translate(44,328)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Code and tests</text><text class="sub c" x="76" y="38">own worktree</text></g>

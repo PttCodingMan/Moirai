@@ -31,19 +31,28 @@ A=$(git rev-parse beta~1)
 here='"head":{"repo":{"full_name":"o/r"}},"base":{"repo":{"full_name":"o/r"}}'
 fork='{"number":9,"draft":false,"title":"外部的","body":"","updated_at":"2026-12-15T06:00:00Z","head":{"repo":null},"base":{"repo":{"full_name":"o/r"}}}'
 two='{'"$here"',"number":7,"draft":true,"title":"搜尋","body":"Scope: search\r\nStatus: 寫測試中\r\nx","updated_at":"'"$(ago 1)"'"},{'"$here"',"number":8,"draft":false,"title":"登入","body":null,"updated_at":"'"$(ago 2)"'"}'
-state '{"pulls":[]}';        check "start：沒有人在做" 0 "0 in progress" "$ROOT/bin/start.sh"
-state "{\"pulls\":[$two]}";  check "start：列出範圍" 0 "[in progress] #7 搜尋 | search |" "$ROOT/bin/start.sh"
+run() { echo "{\"conclusion\":$1,\"status\":\"${4:-completed}\",\"head_sha\":\"$2\",\"id\":${3:-1},\"created_at\":\"$(ago "${5:-0}")\"}"; }
+green=$(run '"success"' g0000001 10 '' 3)
+state "{\"pulls\":[],\"runs\":[$green]}";  check "start：beta 綠燈" 0 "beta: green (g000000)" "$ROOT/bin/start.sh"
+state "{\"pulls\":[],\"runs\":[$(run '"failure"' r0000002 52 '' 0.5),$(run '"cancelled"' c0000001 51 '' 1),$(run '"timed_out"' r0000001 50 '' 2.5),$green]}"
+check "start：beta 紅燈與紅了多久" 0 "beta: red for 2h (r000000, run 52)" "$ROOT/bin/start.sh"
+state "{\"pulls\":[],\"runs\":[$(run null i0000001 11 in_progress),$green]}"
+check "start：beta 還在跑就看前一次結果" 0 "beta: green (g000000), newer run in progress" "$ROOT/bin/start.sh"
+state '{"pulls":[],"runs":[]}'; check "start：beta 還沒有 CI 結果" 0 "beta: no CI result yet" "$ROOT/bin/start.sh"
+state '{"pulls":[]}';        check "start：查不到 beta 的 CI 就停下" 1 "" "$ROOT/bin/start.sh"
+state '{"pulls":[],"runs":[]}'; check "start：沒有人在做" 0 "0 in progress" "$ROOT/bin/start.sh"
+state "{\"pulls\":[$two],\"runs\":[]}";  check "start：列出範圍" 0 "[in progress] #7 搜尋 | search |" "$ROOT/bin/start.sh"
 check "start：列出狀態" 0 "#7 搜尋 | search | 寫測試中 |" "$ROOT/bin/start.sh"
 check "start：沒寫範圍和狀態" 0 "#8 登入 | no scope | no status |" "$ROOT/bin/start.sh"
 quiet='{'"$here"',"number":10,"draft":true,"title":"停了","body":"","updated_at":"'"$(ago 3.05)"'"}'
 almost='{'"$here"',"number":11,"draft":true,"title":"快停了","body":"","updated_at":"'"$(ago 2.95)"'"}'
-state "{\"pulls\":[$two,$quiet,$almost]}"
+state "{\"pulls\":[$two,$quiet,$almost],\"runs\":[]}"
 check "start：停滯的 PR 不算進行中" 0 "3 in progress" "$ROOT/bin/start.sh"
 check "start：標出停滯的 PR" 0 "[stalled 3h] #10 停了" "$ROOT/bin/start.sh"
 check "start：不到 3 小時不算停滯" 0 "[in progress] #11 快停了" "$ROOT/bin/start.sh"
 check "start：可以調整停滯的時間" 0 "4 in progress" env STALE_H=4 "$ROOT/bin/start.sh"
 check "start：開著的 PR 再多也能開工" 0 "Worktree: " "$ROOT/bin/start.sh" feat/x x x
-state "{\"pulls\":[$two,$fork]}"; check "start：外部 PR 不算進行中" 0 "2 in progress" "$ROOT/bin/start.sh"
+state "{\"pulls\":[$two,$fork],\"runs\":[]}"; check "start：外部 PR 不算進行中" 0 "2 in progress" "$ROOT/bin/start.sh"
 check "start：標出外部 PR" 0 "[external] #9" "$ROOT/bin/start.sh"
 echo x > f; git add f
 check "start：開工" 0 "Worktree: " "$ROOT/bin/start.sh" feat/y "新功能" "wiki"
@@ -54,6 +63,17 @@ check "start：在新的 worktree 開分支" 0 "feat/y" git -C "$T/w-worktrees/f
 logged "start：開的是 draft PR" "pr create --draft --base beta --head feat/y"
 logged "start：PR 說明帶初始狀態" "Status: started"
 check "start：分支已推上去" 0 "feat/y" git ls-remote --heads origin feat/y
+tip=$(git rev-parse origin/beta)
+check "start：beta 綠燈時從最新的 commit 開" 0 "$tip" git -C "$T/w-worktrees/feat-y" rev-parse HEAD~1
+redrun=$(run '"failure"' r0000002 52 '' 0.5)
+state "{\"pulls\":[],\"runs\":[$redrun,$(run '"success"' "$A" 10 '' 3)]}"
+check "start：beta 紅燈時從最後一次綠燈開" 0 "branching from last green ${A:0:7}" "$ROOT/bin/start.sh" feat/g g g
+check "start：起點是最後一次綠燈的 commit" 0 "$A" git -C "$T/w-worktrees/feat-g" rev-parse HEAD~1
+check "start：FROM_TIP 從最新的 commit 開" 0 "Worktree: " env FROM_TIP=1 "$ROOT/bin/start.sh" feat/t t t
+check "start：FROM_TIP 的起點" 0 "$tip" git -C "$T/w-worktrees/feat-t" rev-parse HEAD~1
+state "{\"pulls\":[],\"runs\":[$redrun]}"
+check "start：找不到綠燈就從最新的 commit 開" 0 "no green run found; branching from tip" "$ROOT/bin/start.sh" feat/n n n
+check "start：找不到綠燈時的起點" 0 "$tip" git -C "$T/w-worktrees/feat-n" rev-parse HEAD~1
 
 body() { gh api "repos/{owner}/{repo}/pulls/1" --jq .body; }
 body_is() { # 說明 預期的整段 PR 說明

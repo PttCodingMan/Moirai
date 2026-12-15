@@ -13,7 +13,7 @@ There is nothing to install or deploy. Moirai uses GitHub's own branch rules and
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/model-dark.svg">
-    <img src="docs/model-light.svg" width="1000" alt="Moirai flow: an agent opens a draft PR before writing code; when done, the PR is brought up to date with beta and merged automatically once CI passes; a person tries it and promotes it to main">
+    <img src="docs/model-light.svg" width="1000" alt="Moirai flow: an agent opens a draft PR before writing code, on a branch from the latest green beta; when done, the PR is brought up to date with beta and merged automatically once CI passes; a person tries it and promotes it to main">
   </picture>
 </p>
 
@@ -89,7 +89,7 @@ To undo it, delete `moirai-base` and `moirai-prod` under Settings → Rules → 
 ### Agents
 
 ```bash
-scripts/start.sh                                     # see who is working on what
+scripts/start.sh                                     # see beta's CI and who is working on what
 scripts/start.sh feat/search "Redo search" "search"  # start: new worktree and draft PR
 cd ../<repo>-worktrees/feat-search                    # work here from now on
 
@@ -100,6 +100,8 @@ scripts/wait.sh 123                                  # done: mark ready, queue t
 ```
 
 `start.sh` creates a new working directory under `<repo>-worktrees/`, next to the main repo, and leaves your current directory alone.
+
+While `beta` is red, `start.sh` branches from its last green commit, so the broken code stays out of your worktree; `wait.sh` brings the branch up to date before it merges. A fix for the red `beta` needs the broken code, so start it with `FROM_TIP=1`.
 
 `wait.sh` marks the PR ready and turns on auto-merge. If GitHub refuses auto-merge because the PR can already merge, it merges the commit it just checked directly. It also updates the PR branch when it falls behind, because auto-merge doesn't. That adds a merge commit to the branch on GitHub, so run `git pull --no-rebase` before changing code again. Its exit code tells you what happened:
 
@@ -139,7 +141,8 @@ Set with environment variables:
 | `PROD` | `main` | Production branch |
 | `STALE_H` | `3` | Hours without activity before a PR is marked stalled |
 | `CHECK` | `tests-passed` | The required check |
-| `WORKFLOW` | `ci.yml` | Workflow `wait.sh` reads to judge `beta` |
+| `WORKFLOW` | `ci.yml` | Workflow `start.sh` and `wait.sh` read to judge `beta` |
+| `FROM_TIP` | unset | `1` makes `start.sh` branch from the tip of `beta` even when it is red, for a fix PR |
 | `WAIT_MIN` | `90` | Minutes `wait.sh` waits at most |
 
 ## Design choices

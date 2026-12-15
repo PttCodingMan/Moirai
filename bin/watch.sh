@@ -30,10 +30,15 @@ while IFS= read -r line; do
 done <<<"$out"
 
 # 只找 issue，不找 PR（兩者在這個 API 裡混在一起）；內文裡只取記號那一行
-existing=$(gh api --paginate "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '
+issues=$(gh api --paginate "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '
   .[] | select(has("pull_request") | not) | select(.title == "'"$title"'") |
-  "\(.number)\t\((.body // "") | split("\n") | map(rtrimstr("\r") | select(startswith("<!-- moirai-watch: "))) | .[0] // "")"' | sed -n 1p)
+  "\(.number)\t\((.body // "") | split("\n") | map(rtrimstr("\r") | select(startswith("<!-- moirai-watch: "))) | .[0] // "")"' | sort -n)
+existing=$(sed -n 1p <<<"$issues")
 num=${existing%%"$tab"*}
+# 剛開的 issue 要過一下才會出現在列表裡，這段時間再跑一次就會多開一個；留最早的，其餘關掉
+for dup in $(sed 1d <<<"$issues" | cut -f1); do
+  gh issue close "$dup" --comment "Duplicate of #$num."
+done
 old=""
 if [ -n "$existing" ]; then
   old=${existing#*"$tab"}; old=${old#"<!-- moirai-watch: "}; old=${old%" -->"}

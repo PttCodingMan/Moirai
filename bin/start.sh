@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # start.sh                                  看誰正在做什麼
-# start.sh <分支名> "<標題>" "<範圍>"       開工：建分支並開 draft PR
+# start.sh <分支名> "<標題>" "<範圍>"       開工：開新的 worktree 和分支，並開 draft PR
 set -euo pipefail
 BASE=${BASE:-beta}; MAX=${MAX:-3}
 
@@ -15,9 +15,12 @@ echo "目前 ${n} 件（上限 ${MAX}）"; [ -z "$busy" ] || echo "$busy"
 
 branch=${1:?}; title=${2:?請寫標題}; scope=${3:?請寫範圍}
 [ "$n" -lt "$MAX" ] || { echo "已達上限，先處理開著的 PR"; exit 1; }
-[ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "這個工作目錄有還沒 commit 的改動，請換一個 worktree"; exit 1; }
+# 從主 repo 算位置，在別的 worktree 裡執行也會放在同一個地方
+main=$(cd "$(git rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
+wt="$main-worktrees/${branch//\//-}"
 git fetch -q origin "$BASE"
-git switch -q -c "$branch" --no-track "origin/$BASE"
-git commit -q --allow-empty -m "Start: $title"
-git push -q -u origin "$branch"
+git worktree add -q --no-track -b "$branch" "$wt" "origin/$BASE"
+git -C "$wt" commit -q --allow-empty -m "Start: $title"
+git -C "$wt" push -q -u origin "$branch"
 gh pr create --draft --base "$BASE" --head "$branch" --title "$title" --body "Scope: $scope"
+echo "工作目錄：$wt"

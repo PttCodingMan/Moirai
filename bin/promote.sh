@@ -8,7 +8,20 @@ git merge-base --is-ancestor "$SHA" "origin/$BASE" || { echo "$SHA is not on $BA
 if git merge-base --is-ancestor "$SHA" "origin/$PROD"; then echo "This version is already in $PROD"; exit 0; fi
 
 echo "Changes going into $PROD:"
-git log --first-parent --format='  %h %s' "origin/$PROD..$SHA"
+# 有設 RISK_PATHS 才逐筆查檔案；關閉 glob 展開，讓 git 自己比對 pathspec。
+# 標題用 %s 傳進 printf，避免被當成格式字串。
+for c in $(git log --first-parent --format=%H "origin/$PROD..$SHA"); do
+  printf '  %s' "$(git log -1 --format='%h %s' "$c")"
+  hit=
+  if [ -n "${RISK_PATHS:-}" ]; then
+    hit=$(set -f; git diff --name-only "$c^" "$c" -- $RISK_PATHS || true)
+  fi
+  if [ -n "$hit" ]; then
+    printf '  [risk]\n'; printf '      %s\n' $hit
+  else
+    printf '\n'
+  fi
+done
 read -rp "Promote? (y/N) " ok || true
 [ "${ok:-}" = y ] || { echo "Not promoted"; exit 1; }
 

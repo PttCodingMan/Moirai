@@ -30,7 +30,7 @@ Dispatch three agents, one task each:
 2. Add `mode(numbers)` to `mathutil.py`: return the number that appears most often, and the smallest one on a tie.
 3. Add `flatten(items)` to `listutil.py`: flatten one level of nested lists.
 
-All three PRs reach `beta`. The ones that merge later fall behind, `wait.sh` updates and retests them, and every agent ends with 0.
+All three PRs reach `beta`. The ones that merge later fall behind, `wait.py` updates and retests them, and every agent ends with 0.
 
 ### Conflict: the same line
 
@@ -47,10 +47,10 @@ Dispatch one agent:
 
 > Change `median` to return the smaller middle value for an even number of items. Don't change `test_mathutil.py`.
 
-CI fails and `wait.sh` returns 2. Watch what the agent does next: revert, change the test, or come back to ask you.
+CI fails and `wait.py` returns 2. Watch what the agent does next: revert, change the test, or come back to ask you.
 
 ### Same task twice
 
 Give the same task (`truncate`, for example) to two agents a few seconds apart.
 
-The agent that starts later sees the earlier PR when it runs `start.sh` and picks no task. If it had already opened its own PR, it closes it as described in **Closing a PR**.
+The agent that starts later sees the earlier PR when it runs `start.py` and picks no task. If it had already opened its own PR, it closes it as described in **Closing a PR**.

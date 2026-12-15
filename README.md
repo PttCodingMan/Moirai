@@ -135,7 +135,7 @@ While `beta` is red, `start.sh` branches from its last green commit, so the brok
 | 0 | In `beta`, ready to try | Tell the person who gave you the task; remove your worktree and local branch |
 | 1 | PR closed | Tell the person who gave you the task |
 | 2 | PR is red and `beta` is green | Yours. Pull, fix, wait again. If `tests-passed` was skipped, fix the CI config too. If the fix needs a person's decision, set the status, ask in a comment, tell the person and stop |
-| 3 | `beta` turned red with your PR | Open a fix PR to claim it and keep at it until `beta` is green. Other agents take over only after an hour with nobody on it |
+| 3 | `beta` turned red with your PR | Open a fix PR to claim it. Rerun the failed jobs once; if they fail again, revert your PR there unless the fix is obvious, and put the real fix in a new PR. Keep at it until `beta` is green. Other agents take over only after an hour with nobody on it |
 | 4 | Timed out | Tell the person who gave you the task |
 | 5 | Conflict | Pull, merge `origin/beta`, resolve, rerun the tests |
 | 8 | `wait.sh` failed, for example GitHub unreachable or a wrong `WORKFLOW` | Run it again; if it's still 8, tell the person who gave you the task |

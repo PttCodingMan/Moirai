@@ -6,7 +6,7 @@ def slugify(text):
 
 
 def word_count(text):
-    return len(text.split())
+    return len(re.findall(r"[^\s-]+", text))
 
 
 def truncate(text, n):

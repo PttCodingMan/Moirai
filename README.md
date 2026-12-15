@@ -136,6 +136,19 @@ scripts/promote.sh <commit>
 
 Changes that reach `beta` while you are trying it stay out. `beta` is promoted as a whole and you can't pick items out of it, so if one item fails, wait until it is fixed or reverted and try the newer version.
 
+To see which changes touch paths you consider risky, set `RISK_PATHS`. `promote.sh` marks those changes and lists the matching files under them:
+
+```bash
+RISK_PATHS='bin/ *.sql' scripts/promote.sh <commit>
+```
+
+```
+Changes going into main:
+  a1b2c3d change a script  [risk]
+      bin/s
+  d4e5f6a change the docs
+```
+
 ## Settings
 
 Set with environment variables:
@@ -148,6 +161,7 @@ Set with environment variables:
 | `CHECK` | `tests-passed` | The required check |
 | `WORKFLOW` | `ci.yml` | Workflow `start.sh` and `wait.sh` read to judge `beta` |
 | `FROM_TIP` | unset | `1` makes `start.sh` branch from the tip of `beta` even when it is red, for a fix PR |
+| `RISK_PATHS` | unset | Git pathspecs separated by spaces, such as `'bin/ *.sql'`. `promote.sh` marks changes that touch them |
 | `WAIT_MIN` | `90` | Minutes `wait.sh` waits at most |
 
 ## Design choices

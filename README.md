@@ -13,7 +13,7 @@ There is nothing to install or deploy. Moirai uses GitHub's own branch rules and
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/model-dark.svg">
-    <img src="docs/model-light.svg" width="1000" alt="Moirai flow: an agent opens a draft PR before writing code, on a branch from the latest green beta; when done, the PR is brought up to date with beta and merged automatically once CI passes; a person tries it and promotes it to main">
+    <img src="docs/model-light.svg" width="1000" alt="Moirai flow: an agent opens a draft PR before writing code, on a branch from the latest green beta; when done, the waiting PRs are brought up to date with beta one at a time and each merges automatically once CI passes; if beta turns red after a merge, the agent reverts first in a fix PR; a person tries it and promotes it to main">
   </picture>
 </p>
 

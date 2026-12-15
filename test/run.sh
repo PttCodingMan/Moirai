@@ -199,6 +199,34 @@ state '{"merge_fails":"all"}'
 check "promote：合併不了就報錯" 1 "clean status" bash -c "echo y | '$ROOT/bin/promote.sh' $A"
 check "promote：已經在 main" 0 "already in main" "$ROOT/bin/promote.sh" origin/main
 
+# watch 讀 start.sh 的輸出；issue 的標題和內文裡的記號是它認同一個 issue 和通知過什麼的依據
+red2h="$(run '"failure"' r0000002 52 '' 0.5),$(run '"timed_out"' r0000001 50 '' 2.5),$green"
+fixpr='{'"$here"',"number":12,"draft":true,"title":"Fix red beta","body":"Scope: beta red at r000000 after #8\nStatus: started","updated_at":"'"$(ago 0.1)"'"}'
+issue() { echo "{\"number\":20,\"title\":\"Moirai: beta needs a person\",\"body\":\"x\\n\\n<!-- moirai-watch: $1 -->\"}"; }
+state "{\"pulls\":[],\"runs\":[$redrun,$green],\"issues\":[]}"
+check "watch：beta 紅不到一小時不通知" 0 "Nothing to report" "$ROOT/bin/watch.sh"
+notlogged "watch：沒事就不開 issue" "issue create"
+state "{\"pulls\":[],\"runs\":[$red2h],\"issues\":[]}";       "$ROOT/bin/watch.sh" >/dev/null
+logged "watch：beta 紅超過一小時沒人修就開 issue" "issue create --title Moirai: beta needs a person"
+logged "watch：issue 寫出 beta 紅了多久" "beta: red for 2h (r000000, run 52), and no open PR is fixing it"
+state "{\"pulls\":[$fixpr],\"runs\":[$red2h],\"issues\":[]}"; "$ROOT/bin/watch.sh" >/dev/null
+notlogged "watch：已經有修復的 PR 就不通知" "issue create"
+state "{\"pulls\":[$quiet,$almost],\"runs\":[$green],\"issues\":[]}"; "$ROOT/bin/watch.sh" >/dev/null
+logged "watch：有停滯的 PR 就開 issue" "issue create"
+logged "watch：issue 列出停滯的 PR" "[stalled 3h] #10 停了"
+notlogged "watch：沒停滯的 PR 不列" "#11"
+state "{\"pulls\":[$quiet],\"runs\":[$green],\"issues\":[{\"number\":19,\"title\":\"別的 issue\",\"body\":null},$(issue '#10')]}"; "$ROOT/bin/watch.sh" >/dev/null
+notlogged "watch：通知過的狀況不再開 issue" "issue create"
+notlogged "watch：通知過的狀況不再留言" "issue comment"
+state "{\"pulls\":[$quiet],\"runs\":[$red2h],\"issues\":[$(issue '#10')]}"; "$ROOT/bin/watch.sh" >/dev/null
+logged "watch：新出現的狀況留言在同一個 issue" "issue comment 20 --body beta: red for 2h"
+notlogged "watch：留言只寫新出現的狀況" "issue comment 20 --body [stalled"
+notlogged "watch：已經有 issue 就不另開" "issue create"
+state "{\"pulls\":[$quiet],\"runs\":[$green],\"issues\":[$(issue 'red')]}"; "$ROOT/bin/watch.sh" >/dev/null
+logged "watch：解除後再發生的狀況會再通知" "issue comment 20 --body [stalled 3h] #10"
+state "{\"pulls\":[],\"runs\":[$green],\"issues\":[$(issue 'red #10')]}"; "$ROOT/bin/watch.sh" >/dev/null
+logged "watch：狀況都解除就關掉 issue" "issue close 20"
+
 state '{"branches":["main"],"checks":["success"]}';        check "setup：缺分支" 1 "No beta branch" "$ROOT/bin/setup.sh"
 state '{"branches":["main","beta"],"checks":[]}';          check "setup：檢查不存在" 1 "has the tests-passed check" "$ROOT/bin/setup.sh"
 state '{"branches":["main","beta"],"checks":["success"],"rulesets":["moirai-base"]}'

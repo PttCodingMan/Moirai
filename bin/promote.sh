@@ -17,7 +17,7 @@ for c in $(git log --first-parent --format=%H "origin/$PROD..$SHA"); do
     hit=$(set -f; git diff --name-only "$c^" "$c" -- $RISK_PATHS || true)
   fi
   if [ -n "$hit" ]; then
-    printf '  [risk]\n'; printf '      %s\n' $hit
+    printf '  [risk]\n'; sed 's/^/      /' <<<"$hit"
   else
     printf '\n'
   fi

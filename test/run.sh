@@ -235,6 +235,8 @@ check "promote：標出碰到高風險路徑的改動" 0 "change a script  [risk
 check "promote：列出碰到的檔案" 1 "      bin/s" bash -c "$(declare -f listed); listed 'bin/ *.sql'"
 check "promote：沒碰到的改動不標" 1 "" bash -c "$(declare -f listed); listed 'bin/ *.sql' | grep docs | grep -F '[risk]'"
 check "promote：沒設定高風險路徑就都不標" 1 "" bash -c "$(declare -f listed); listed | grep -e '\[risk\]' -e bin/s"
+echo z > "bin/my file"; git add bin; git commit -q -m "add a script"; git push -q origin beta; R=$(git rev-parse HEAD)
+check "promote：檔名有空白也整行列出" 1 "      bin/my file" bash -c "$(declare -f listed); listed bin/"
 
 # watch 讀 start.sh 的輸出；issue 的標題和內文裡的記號是它認同一個 issue 和通知過什麼的依據
 red2h="$(run '"failure"' r0000002 52 '' 0.5),$(run '"timed_out"' r0000001 50 '' 2.5),$green"

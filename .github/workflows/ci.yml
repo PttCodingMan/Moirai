@@ -13,10 +13,20 @@ jobs:
       - run: test/run.sh
       - run: python3 -m unittest discover -s playground
 
+  # Windows 使用者多半透過 Git Bash 跑這些腳本，在這裡實際跑一次
+  test-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - run: test/run.sh
+
   tests-passed:
     # 上游失敗時這個 job 被略過的話，GitHub 會把它當成通過
     if: always()
-    needs: [test]
+    needs: [test, test-windows]
     runs-on: ubuntu-latest
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')

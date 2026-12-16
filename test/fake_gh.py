@@ -61,7 +61,8 @@ def fake_gh(a, stdin, timeout=None):
             save()
         return {"data": {"repository": {"pullRequest": out}}}
     if a[1] == "graphql":
-        return {"data": {"repository": {"pullRequests": {"nodes": S.get("queue", [])}}}}
+        return {"data": {"repository": {"ref": {"target": {"committedDate": S.get("beta_moved", "2026-12-15T06:00:00Z")}},
+                                        "pullRequests": {"nodes": S.get("queue", [])}}}}
 
     if "repos/moirai-flow/Moirai/releases/latest" in a:
         log("GET moirai release")

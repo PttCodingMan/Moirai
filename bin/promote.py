@@ -13,9 +13,31 @@ def is_ancestor(commit, of):
     return moirai.execute("git", "merge-base", "--is-ancestor", commit, of, quiet=True).ok
 
 
-def risky_files(commit, risk_paths):
-    # Each word is a pathspec git matches itself; the root commit has no parent to compare with
-    return moirai.execute("git", "diff", "--name-only", f"{commit}^", commit, "--", *risk_paths, quiet=True).out.splitlines()
+# An agent's PR runs the CI files and tests the PR itself brings, so it can turn itself green by changing them.
+# Nobody reviewed that PR, so the person promoting has to see it.
+RISK_PATHS = ".github/ scripts/"
+# Where the common languages and test runners keep tests
+TEST_FILES = [f":(glob)**/{name}" for name in (
+    "test/**", "tests/**", "__tests__/**", "test_*", "*_test.*", "*.test.*", "*.spec.*", "*Test.*", "*Tests.*")]
+
+
+def changed_files(commit, paths):
+    """The files the commit changed under these pathspecs, each with the number of lines it removed"""
+    # Without rename detection a moved test shows as removed, which is right: CI may not run it in its new place.
+    # The root commit has no parent to compare with.
+    out = moirai.execute("git", "diff", "--numstat", "--no-renames", f"{commit}^", commit, "--", *paths, quiet=True).out
+    files = [line.split("\t", 2) for line in out.splitlines()]
+    return {path: 0 if removed == "-" else int(removed) for _, removed, path in files}
+
+
+def risks(commit, risk_paths):
+    """What to read first in this commit: files under the risky paths, and tests that lost lines"""
+    found = {path: path for path in changed_files(commit, risk_paths)}
+    # Every feature adds tests, so only removed lines stand out
+    for path, removed in changed_files(commit, TEST_FILES).items():
+        if removed:
+            found[path] = f"{path} (test lines removed: {removed})"
+    return [found[path] for path in sorted(found)]
 
 
 def main(args):
@@ -38,13 +60,13 @@ def main(args):
             print(f"  {summary}")
 
     print(f"Changes going into {prod}:")
-    risk_paths = moirai.setting("RISK_PATHS", "").split()
+    risk_paths = moirai.setting("RISK_PATHS", RISK_PATHS).split()
     for line in moirai.run("git", "log", "--first-parent", "--format=%H %h %s", f"origin/{prod}..{sha}").splitlines():
         commit, summary = line.split(" ", 1)
-        hits = risky_files(commit, risk_paths) if risk_paths else []
+        hits = risks(commit, risk_paths)
         print(f"  {summary}  [risk]" if hits else f"  {summary}")
-        for path in hits:
-            print(f"      {path}")
+        for hit in hits:
+            print(f"      {hit}")
     sys.stderr.write("Promote? (y/N) ")
     sys.stderr.flush()
     if sys.stdin.readline().strip() != "y":

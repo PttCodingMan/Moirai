@@ -89,6 +89,8 @@ def fake_gh(a, stdin, timeout=None):
                 raise Fail("gh: merge conflict between base and head (HTTP 422)")
             if S.get("update_error"):
                 raise Fail(S["update_error"])
+            if opt("-f") and opt("-f") != f"expected_head_sha={S['pull']['head']['sha']}":
+                raise Fail("gh: expected head sha didn’t match current head ref. (HTTP 422)")
             S["behind"] = 0
             S["checks"] = []  # a new head with no results yet
         out = json.loads(body) if body else {"allow_auto_merge": True, "delete_branch_on_merge": True}

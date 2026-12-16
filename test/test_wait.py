@@ -183,6 +183,14 @@ class BeforeMergeTest(ScriptTest):
         self.state(pull=pr(), behind=2, checks=[], update_error="gh: Validation Failed (HTTP 422)")
         self.assertExit(self.script("wait", "1", env=WAIT0), 8, "Validation Failed (HTTP 422)")
 
+    def test_looks_again_when_the_head_moved_before_the_update(self):
+        # The first read returns the head from before the latest push, as GitHub can for a few seconds
+        self.state(pull=pr(head={"sha": "stale"}), behind=2, checks=[], then=[{"head": {"sha": "h"}}, {}, {}, DONE],
+                   runs=[GN])
+        r = self.script("wait", "1")
+        self.assertExit(r, 0, "is ready to try")
+        self.assertLogged("expected_head_sha=h")
+
     def test_an_old_conflict_state_isnt_trusted_when_not_behind(self):
         self.state(pull=pr(mergeable_state="dirty"), checks=[])
         self.assertExit(self.script("wait", "1", env=WAIT0), 4, "Timed out")

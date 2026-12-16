@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
 import gitlab
-import moirai
+import plyline
 
 GITHUB_ACTIONS_APP = 15368  # the check must come from GitHub Actions, not from anyone setting a status
 OPTIONS = ("--dry-run", "--merge-queue", "--base-only")
@@ -47,23 +47,42 @@ def ruleset(name, branch, check, up_to_date, merge_methods, merge_queue=False):
 def check_has_run(base, check):
     # Requiring a check that never runs would keep every PR from merging, so make sure it has run.
     # A docs-only commit may have no CI run, so look back a few commits.
-    for commit in moirai.api(f"commits?sha={base}&per_page=10"):
-        if moirai.api(f"commits/{commit['sha']}/check-runs?check_name={check}")["total_count"]:
+    for commit in plyline.api(f"commits?sha={base}&per_page=10"):
+        if plyline.api(f"commits/{commit['sha']}/check-runs?check_name={check}")["total_count"]:
             return True
     return False
 
 
-def existing_ruleset(rulesets, role, branch):
-    """The ruleset that already protects the branch in this role, or None"""
+# Moirai, this project's former name, made rulesets named like ours with this prefix
+FORMER_PREFIX = "moirai"
+
+
+def former_ruleset(rulesets, role, branch):
+    """The ruleset Moirai made to protect the branch in this role, or None"""
+    former = role.replace("plyline", FORMER_PREFIX)
     for found in rulesets:
-        if found["name"] == f"{role}: {branch}":
+        if found["name"] == f"{former}: {branch}":
             return found
-        # Older versions named it after the role alone, whatever the branch, so look at the branch it covers
-        if found["name"] == role:
-            covered = moirai.api(f"rulesets/{found['id']}")["conditions"]["ref_name"]["include"]
+        # Moirai's older versions named it after the role alone, whatever the branch, so look at the branch it covers
+        if found["name"] == former:
+            covered = plyline.api(f"rulesets/{found['id']}")["conditions"]["ref_name"]["include"]
             if f"refs/heads/{branch}" in covered:
                 return found
     return None
+
+
+def existing_ruleset(rulesets, role, branch):
+    """The ruleset that already protects the branch in this role, or None; one Moirai made is renamed first"""
+    name = f"{role}: {branch}"
+    found = next((found for found in rulesets if found["name"] == name), None)
+    if found:
+        return found
+    found = former_ruleset(rulesets, role, branch)
+    if found:
+        plyline.api(f"rulesets/{found['id']}", "-X", "PUT", "--input", "-", stdin=json.dumps({"name": name}))
+        print(f"renamed {found['name']} to {name}")
+        found = {**found, "name": name}
+    return found
 
 # Nobody pushes, Developers and Maintainers merge, nobody rewrites the branch
 GITLAB_PROTECTION = {"push_access_level": 0, "merge_access_level": 30, "allow_force_push": False}
@@ -71,7 +90,7 @@ GITLAB_PROTECTION = {"push_access_level": 0, "merge_access_level": 30, "allow_fo
 # passed, as GitHub's up-to-date rule. GitLab sets these for the whole project, so $PROD gets them too.
 GITLAB_PROJECT = {"merge_method": "rebase_merge", "only_allow_merge_if_pipeline_succeeds": True,
                   "allow_merge_on_skipped_pipeline": False, "remove_source_branch_after_merge": True}
-GITLAB_MERGE_QUEUE = "Merge trains need GitLab Premium, and Moirai supports GitLab Free"
+GITLAB_MERGE_QUEUE = "Merge trains need GitLab Premium, and Plyline supports GitLab Free"
 
 
 def gitlab_pipeline_has_run(base):
@@ -120,7 +139,7 @@ def setup_gitlab(protected, dry_run, merge_queue):
         print(GITLAB_MERGE_QUEUE)
         return 1
     for branch in protected:
-        if not moirai.execute("glab", "api", f"{gitlab.PROJECT}/repository/branches/{quote(branch, safe='')}",
+        if not plyline.execute("glab", "api", f"{gitlab.PROJECT}/repository/branches/{quote(branch, safe='')}",
                               quiet=True).ok:
             print(f"No {branch} branch; create it first")
             return 1
@@ -148,37 +167,37 @@ def setup_gitlab(protected, dry_run, merge_queue):
 
 
 def main(args):
-    base, prod = moirai.setting("BASE", "beta"), moirai.setting("PROD", "main")
-    check = moirai.setting("CHECK", "tests-passed")
+    base, prod = plyline.setting("BASE", "beta"), plyline.setting("PROD", "main")
+    check = plyline.setting("CHECK", "tests-passed")
     if any(arg not in OPTIONS for arg in args):
         print(USAGE, file=sys.stderr)
         return 1
     dry_run, merge_queue, base_only = "--dry-run" in args, "--merge-queue" in args, "--base-only" in args
     protected = (base,) if base_only else (base, prod)
-    if moirai.forge() == "gitlab":
+    if plyline.forge() == "gitlab":
         return setup_gitlab(protected, dry_run, merge_queue)
 
     for branch in protected:
-        if not moirai.execute("gh", "api", f"{moirai.REPO}branches/{branch}", quiet=True).ok:
+        if not plyline.execute("gh", "api", f"{plyline.REPO}branches/{branch}", quiet=True).ok:
             print(f"No {branch} branch; create it first")
             return 1
     if not check_has_run(base, check):
         print(f"No recent {base} commit has the {check} check. Let CI run first, or set the name with CHECK=")
         return 1
     # GitHub offers merge queues only there; without this the ruleset is refused with a less clear error
-    if merge_queue and json.loads(moirai.run("gh", "api", "repos/{owner}/{repo}"))["owner"]["type"] != "Organization":
+    if merge_queue and json.loads(plyline.run("gh", "api", "repos/{owner}/{repo}"))["owner"]["type"] != "Organization":
         print("A merge queue needs a repo owned by an organization")
         return 1
 
-    existing = [] if dry_run else moirai.api("rulesets?per_page=100")
+    existing = [] if dry_run else plyline.api("rulesets?per_page=100")
     # Named after the branch too, so several pairs, such as one per feature branch, can share a repo
     rulesets = [
         # $BASE: every PR gets in only after it was tested with the latest $BASE
-        ("moirai-base", base,
-         ruleset(f"moirai-base: {base}", base, check, True, ["merge", "squash", "rebase"], merge_queue)),
+        ("plyline-base", base,
+         ruleset(f"plyline-base: {base}", base, check, True, ["merge", "squash", "rebase"], merge_queue)),
         # $PROD: no update required. It has merge commits $BASE lacks, and an update would change the commit you verified.
         # Merge commits only: a squash makes the two branches diverge, and the next promotion conflicts.
-        ("moirai-prod", prod, ruleset(f"moirai-prod: {prod}", prod, check, False, ["merge"])),
+        ("plyline-prod", prod, ruleset(f"plyline-prod: {prod}", prod, check, False, ["merge"])),
     ]
     if base_only:
         # Used when $PROD keeps its own process, such as a main that the feature branch reaches through a reviewed PR
@@ -189,14 +208,14 @@ def main(args):
             print(json.dumps(rules, indent=2))
             continue
         found = existing_ruleset(existing, role, branch)
-        if found and merge_queue and role == "moirai-base":
+        if found and merge_queue and role == "plyline-base":
             rules["name"] = found["name"]
-            moirai.api(f"rulesets/{found['id']}", "-X", "PUT", "--input", "-", stdin=json.dumps(rules))
+            plyline.api(f"rulesets/{found['id']}", "-X", "PUT", "--input", "-", stdin=json.dumps(rules))
             print(f"updated {found['name']}: merge queue on")
         elif found:
             print(f"{found['name']} already exists, skipped")
         else:
-            created = moirai.api("rulesets", "-X", "POST", "--input", "-", stdin=json.dumps(rules))
+            created = plyline.api("rulesets", "-X", "POST", "--input", "-", stdin=json.dumps(rules))
             print(f"created {created['name']}")
 
     # After the rulesets: their deletion rule keeps the automatic branch deletion away from $BASE and $PROD
@@ -204,7 +223,7 @@ def main(args):
         print("--- repo settings")
         print("allow_auto_merge=true delete_branch_on_merge=true")
     else:
-        repo = json.loads(moirai.run("gh", "api", "-X", "PATCH", "repos/{owner}/{repo}", "-F", "allow_auto_merge=true",
+        repo = json.loads(plyline.run("gh", "api", "-X", "PATCH", "repos/{owner}/{repo}", "-F", "allow_auto_merge=true",
                                      "-F", "delete_branch_on_merge=true"))
         print(f"auto-merge: {json.dumps(repo['allow_auto_merge'])},"
               f" delete branch on merge: {json.dumps(repo['delete_branch_on_merge'])}")
@@ -212,4 +231,4 @@ def main(args):
 
 
 if __name__ == "__main__":
-    moirai.launch(main)
+    plyline.launch(main)

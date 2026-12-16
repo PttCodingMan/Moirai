@@ -45,7 +45,7 @@ def fake_gh(a, stdin, timeout=None):
         if a[:2] == ["pr", "merge"] and (S.get("merge_fails") == "all" or (S.get("merge_fails") == "auto" and "--auto" in a)):
             raise Fail("GraphQL: Pull request is in clean status")
         if "pull" in S and a[:2] == ["pr", "ready"]:
-            S["pull"]["draft"] = False
+            S["pull"]["draft"] = "--undo" in a
             save()
         if "pull" in S and a[:2] == ["pr", "merge"]:
             if "--disable-auto" in a:
@@ -131,6 +131,12 @@ def fake_gh(a, stdin, timeout=None):
         out = {"title": S["titles"][path.split("/")[-1]]}
     elif re.fullmatch(r"/pulls/\d+/commits\?.*", path):
         out = S.get("commits", [])
+    elif m := re.fullmatch(r"/issues/\d+/comments\?.*page=(\d+)", path):
+        # comments: the PR's comments, all on the first page
+        out = S.get("comments", []) if m[1] == "1" else []
+    elif m := re.fullmatch(r"/collaborators/([^/]+)/permission", path):
+        # permissions: each account's permission on the repo, read without one
+        out = {"permission": S.get("permissions", {}).get(m[1], "read")}
     elif re.fullmatch(r"/issues/\d+/events\?.*", path):
         out = S.get("events", [])
     elif path.startswith("/pulls/"):

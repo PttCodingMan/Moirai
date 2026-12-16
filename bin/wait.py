@@ -11,6 +11,8 @@ Exit codes: 0 ready to try  1 PR closed  2 PR red while $BASE is green  3 this P
             7 CI waits for a person to approve its run or start a manual job
             8 wait.py failed (GitHub or GitLab unreachable, for example), so the PR's state is unknown
             9 red, but $BASE was red before this PR
+            10 the PR changes CI files, scripts or tests in a way a person has to approve first
+Every exit before the PR merged leaves its auto-merge off, so a later push can't merge unchecked.
 """
 import json
 import sys
@@ -21,6 +23,7 @@ from typing import NamedTuple, Optional
 sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
 import gitlab
 import plyline
+import risk
 
 USAGE = "usage: wait.py <PR number> [--wait-red]"
 # A branch just updated takes a moment before its CI shows up; for this many seconds it counts as being tested
@@ -205,6 +208,7 @@ class Waiter:
         self.pr = pr
         self.wait_red = wait_red
         self.base = plyline.setting("BASE", "beta")
+        self.prod = plyline.setting("PROD", "main")
         self.check = plyline.setting("CHECK", "tests-passed")
         self.workflow = plyline.setting("WORKFLOW", "ci.yml")
         self.every = int(plyline.setting("EVERY", "30"))
@@ -214,6 +218,7 @@ class Waiter:
         self.handled_removal = None  # the queue's latest removal this wait has dealt with
         self.red_removal = None  # a removal while $BASE was red, queued again with --wait-red once it is fixed
         self.can_push = None  # read once, when first needed
+        self.gated = None  # the latest head the gate let through
 
     def tick(self, why):
         if time.time() >= self.end:
@@ -239,6 +244,28 @@ class Waiter:
 
     def mark_ready(self):
         plyline.run("gh", "pr", "ready", str(self.pr))
+
+    def mark_draft(self):
+        plyline.run("gh", "pr", "ready", str(self.pr), "--undo")
+
+    def head_ref(self):
+        return f"refs/pull/{self.pr}/head"
+
+    def approved(self, digest):
+        """Whether someone who can write to the repo commented on the PR with the approval of this digest"""
+        page, comments = 1, []
+        while batch := plyline.api(f"issues/{self.pr}/comments?per_page=100&page={page}"):
+            comments += batch
+            if len(batch) < 100:
+                break
+            page += 1
+        approvers = {c["user"]["login"] for c in comments if c["body"].strip() == f"{risk.APPROVED} {digest}"}
+        # Anyone can comment on a public repo, the author of a PR from a fork too
+        return any(plyline.api(f"collaborators/{login}/permission")["permission"] in ("admin", "write")
+                   for login in approvers)
+
+    def approve_command(self, digest):
+        return f'gh pr comment {self.pr} --body "{risk.APPROVED} {digest}"'
 
     def is_behind(self, head):
         # mergeable_state doesn't always say behind (it may say only blocked), so compare the commits
@@ -271,14 +298,52 @@ class Waiter:
                 return pull
             if pull["state"] != "open":
                 self.finish(Exit(1, f"PR #{pr} was closed without merging"))
-            if pull["draft"]:
-                print(f"PR #{pr} is a draft; marking it ready")
-                self.mark_ready()
             if not self.may_merge(pull):
+                self.ready(pull)
                 self.finish(Exit(6, f"PR #{pr} is ready; you can't write to this repo, so a maintainer merges it"))
+            # Before anything that can merge it: marking it ready puts it in the update queue on GitLab
+            merged = self.gate(pull)
+            if merged:
+                return merged
+            self.ready(pull)
             why = step(pull)
             if why:
                 self.tick(why)
+
+    def ready(self, pull):
+        if pull["draft"]:
+            print(f"PR #{self.pr} is a draft; marking it ready")
+            self.mark_ready()
+
+    def gate(self, pull):
+        """Ends the wait with 10 when the PR's head changes risky files and no person approved them; returns the PR
+        instead when it merged before auto-merge was off"""
+        pr, head = self.pr, pull["head"]["sha"]
+        if head == self.gated:
+            return None
+        found = risk.pr_hits(head, self.head_ref(), self.base, self.prod)
+        if found:
+            digest = risk.digest(head, found)
+            if not self.approved(digest):
+                return self.stop_risky(found, digest)
+            print(f"PR #{pr}: a person approved its risky changes ({digest})")
+        self.gated = head
+        return None
+
+    def stop_risky(self, found, digest):
+        pr = self.pr
+        files = "".join(f"\n  {line}" for line in risk.described(found))
+        self.disable_auto_merge()
+        pull = self.load_pull()
+        if pull["merged"]:
+            print(f"PR #{pr} merged before auto-merge was off, with risky changes no person approved:{files}")
+            return pull
+        # A draft leaves the update queue on both forges, so it doesn't hold up the PRs behind it
+        self.mark_draft()
+        self.finish(Exit(10, f"PR #{pr} changes files a person has to approve before it merges:{files}\n"
+                             f"It is a draft again and auto-merge is off. To approve these changes, a person runs:\n"
+                             f"  {self.approve_command(digest)}\n"
+                             f"Then run wait.py {pr} again"))
 
     def update_step(self, pull):
         """One look at the PR without a merge queue; returns why the wait goes on, or None to look again now"""
@@ -499,9 +564,29 @@ class Waiter:
                 self.finish(verdict)
             self.tick(f"PR #{self.pr} is merged; waiting for {self.base} CI")
 
+    def merged_meanwhile(self):
+        """Turns auto-merge off as the wait ends before the merge; returns the PR if it merged meanwhile"""
+        # Left on, auto-merge would merge whatever the branch holds once CI passes, a push the gate never saw too
+        try:
+            pull = self.load_pull()
+            if not pull["merged"] and pull["auto_merge"] is not None:
+                self.disable_auto_merge()
+                pull = self.load_pull()
+        except Exception:
+            return None  # the wait failed, maybe for the same reason; its own error says so
+        if not pull["merged"]:
+            return None
+        print(f"PR #{self.pr} merged meanwhile; going on as for a merged PR")
+        return pull
+
     def wait(self):
         """Ends the process with the exit code that tells the agent what to do next"""
-        pull = self.until_merged()
+        try:
+            pull = self.until_merged()
+        except BaseException:
+            pull = self.merged_meanwhile()
+            if pull is None:
+                raise
         self.report_merge(pull)
         self.until_base_judged(pull["merge_commit_sha"])
 
@@ -524,6 +609,19 @@ class GitLabWaiter(Waiter):
 
     def mark_ready(self):
         plyline.run("glab", "mr", "update", str(self.pr), "--ready")
+
+    def mark_draft(self):
+        plyline.run("glab", "mr", "update", str(self.pr), "--draft")
+
+    def head_ref(self):
+        return f"refs/merge-requests/{self.pr}/head"
+
+    def approved(self, digest):
+        return any(gitlab.access_level(note["author"]["id"]) >= gitlab.DEVELOPER for note in gitlab.notes(self.pr)
+                   if not note["system"] and note["body"].strip() == f"{risk.APPROVED} {digest}")
+
+    def approve_command(self, digest):
+        return f'glab mr note {self.pr} -m "{risk.APPROVED} {digest}"'
 
     def is_behind(self, head):
         return not gitlab.contains(head, gitlab.tip(self.base)[0])

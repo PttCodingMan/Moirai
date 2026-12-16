@@ -45,6 +45,11 @@ def commit(time, parents):
 
 
 class GitLabWaitTest(ScriptTest):
+    def setUp(self):
+        super().setUp()
+        # The fake merge request's heads h and u are branches at beta's tip: wait.py compares them with beta in git
+        self.make_pr_repo("h", "u")
+
     def wait(self, *args, pr="1", env=None):
         return self.script("wait", pr, *args, env={**GITLAB, **(env or {})})
 
@@ -82,8 +87,10 @@ class BeforeMergeTest(GitLabWaitTest):
         r = self.wait(env=WAIT0)
         self.assertExit(r, 4, "Timed out")
         self.assertIn("PR #1: auto-merge on", r.out)
-        self.assertLogged("glab PUT projects/:id/merge_requests/1/merge")
-        self.assertTrue(self.saved_state()["mr"]["merge_when_pipeline_succeeds"])
+        # On until the wait ends: then it goes off, so a later push can't merge unchecked
+        log = self.log()
+        self.assertLess(log.index("glab PUT projects/:id/merge_requests/1/merge"),
+                        log.index("glab POST projects/:id/merge_requests/1/cancel_merge_when_pipeline_succeeds"))
 
     def test_merges_at_once_when_the_pipeline_already_passed(self):
         self.state(mr=GREEN, pipelines=[GN])
@@ -176,7 +183,6 @@ class UpdateTest(GitLabWaitTest):
 
     def setUp(self):
         super().setUp()
-        self.make_repo()
         self.tip = self.git("rev-parse", "beta")
 
     def test_merges_beta_into_its_branch_without_touching_the_worktree(self):

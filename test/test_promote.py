@@ -213,6 +213,10 @@ class RiskPathsTest(ScriptTest):
                 self.commit(path, "x")
                 self.assertIn(f"      {path}", self.listed())
 
+    def test_marks_gitlab_ci_changes_by_default(self):
+        self.commit(".gitlab-ci.yml", "x")
+        self.assertIn("      .gitlab-ci.yml", self.listed())
+
     def test_marks_tests_that_lost_lines_but_not_new_ones(self):
         for path in ("test/a.py", "pkg/tests/b.py", "test_c.py", "src/d.test.ts", "src/e_test.go"):
             with self.subTest(path):

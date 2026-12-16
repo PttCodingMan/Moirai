@@ -24,6 +24,9 @@ class HotfixTest(ScriptTest):
     def hotfix(self, answer="y", env=None):
         return self.script("hotfix", "5", stdin=f"{answer}\n", env=env)
 
+    def open_pr(self, head):
+        self.state(pull=self.pull(head={"ref": "hotfix/crash", "sha": head}))
+
     MERGED = [{"merged": True, "state": "closed"}]
 
     def test_does_nothing_without_a_yes(self):
@@ -34,6 +37,18 @@ class HotfixTest(ScriptTest):
         self.assertIn("app.py", result.out)
         self.assertNotLogged("pr merge")
         self.assertNotLogged("pr ready")
+
+    def test_marks_risky_changes_in_the_list(self):
+        self.git("switch", "-q", "hotfix/crash")
+        (self.cwd / ".github").mkdir()
+        (self.cwd / ".github/ci.yml").write_text("x")
+        self.git("add", ".github/ci.yml")
+        self.git("commit", "-q", "-m", "change CI")
+        self.git("push", "-q", "origin", "hotfix/crash")
+        self.open_pr(self.git("rev-parse", "HEAD"))
+        result = self.hotfix("n")
+        self.assertIn("\n  .github/ci.yml  [risk]\n", result.out)
+        self.assertIn("\n  app.py\n", result.out)
 
     def test_refuses_a_pr_into_another_branch(self):
         self.state(pull=self.pull(base={"ref": "beta"}))
@@ -116,6 +131,9 @@ class GitLabHotfixTest(HotfixTest):
 
     def gitlab(self, mr, then=(), mrs=()):
         self.state(mr=mr, then=list(then), mrs=list(mrs))
+
+    def open_pr(self, head):
+        self.gitlab(self.mr(sha=head))
 
     def hotfix(self, answer="y", env=None):
         return self.script("hotfix", "5", stdin=f"{answer}\n", env={**GITLAB, **(env or {})})

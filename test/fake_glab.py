@@ -9,6 +9,7 @@ tip: the integration branch's latest commit, moved: when it was made, behind: th
 the integration branch whose sha starts with "new" contain the merge commit. commits_by_sha: a commit as GitLab
 returns it, by sha. notes: each merge request's notes by iid. merge_commits: the merge request's commits.
 merge_refusals: GitLab's errors at the next merge calls. access: the caller's access level.
+members: the access level of each project member, by user id.
 """
 import json
 import re
@@ -38,6 +39,10 @@ def fake_glab(a, stdin, S, save, log):
         if a[:2] == ["mr", "update"] and "--ready" in a:
             mr = merge_request(S, a[2])
             mr.update(draft=False, title=re.sub(r"^Draft: ", "", mr["title"]))
+            save()
+        if a[:2] == ["mr", "update"] and "--draft" in a:
+            mr = merge_request(S, a[2])
+            mr.update(draft=True, title=f"Draft: {mr['title']}")
             save()
         return None
     path = next(x for x in a[1:] if x.startswith("projects/"))
@@ -87,6 +92,10 @@ def fake_glab(a, stdin, S, save, log):
     if m := re.fullmatch(r"projects/:id/merge_requests/(\d+)/notes\?.*", path):
         notes = S.get("notes", {}).get(m[1], [])
         return sorted(notes, key=lambda n: n["created_at"], reverse="sort=desc" in path)
+    if m := re.fullmatch(r"projects/:id/members/all/(\d+)", path):
+        if m[1] not in S.get("members", {}):
+            raise Fail("glab: 404 Not found (HTTP 404)")
+        return {"id": int(m[1]), "access_level": S["members"][m[1]]}
     if re.fullmatch(r"projects/:id/merge_requests/\d+/commits\?.*", path):
         return S.get("merge_commits", [])
     if m := re.fullmatch(r"projects/:id/repository/branches/([^/?]+)", path):

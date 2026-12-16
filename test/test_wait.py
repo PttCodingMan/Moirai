@@ -162,7 +162,15 @@ class QueueTurnTest(unittest.TestCase):
                 self.assertEqual(self.turn(behind_pr), 5)
 
 
-class BeforeMergeTest(ScriptTest):
+class WaitTest(ScriptTest):
+    """The fake PR's head, h or stale, is a branch at beta's tip: wait.py compares it with beta in git"""
+
+    def setUp(self):
+        super().setUp()
+        self.make_pr_repo("h", "stale")
+
+
+class BeforeMergeTest(WaitTest):
     def test_marks_a_draft_ready_and_waits(self):
         self.state(pull=pr(draft=True), checks=[])
         self.assertExit(self.script("wait", "1", env=WAIT0), 4, "Timed out")
@@ -322,7 +330,7 @@ class BeforeMergeTest(ScriptTest):
         self.assertEqual(r.returncode, 8, r.stdout)
 
 
-class RedPrTest(ScriptTest):
+class RedPrTest(WaitTest):
     """A red PR that is up to date with beta: whose red it is depends on beta"""
 
     def red(self, *runs, pull=None):
@@ -369,7 +377,7 @@ class RedPrTest(ScriptTest):
         self.assertLogged("PUT /pulls/1/update-branch")
 
 
-class QueueTest(ScriptTest):
+class QueueTest(WaitTest):
     """PR #5 is behind; the queue holds the other open PRs"""
 
     def test_says_it_waits_for_its_turn(self):
@@ -446,7 +454,7 @@ def removal(reason, removal_id="r1"):
 GROUP_RUN = {"conclusion": "failure", "head_sha": "g", "id": 55, "head_branch": "gh-readonly-queue/beta/pr-1-abc"}
 
 
-class MergeQueueTest(ScriptTest):
+class MergeQueueTest(WaitTest):
     """beta behind GitHub's merge queue: the queue tests and merges, wait.py queues the PR and reads why it left"""
 
     def queue(self, **state):

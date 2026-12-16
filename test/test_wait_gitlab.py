@@ -62,8 +62,9 @@ class GitLabWaitTest(ScriptTest):
         return sha
 
     def remote_parents(self, branch):
-        self.git("fetch", "-q", "origin")
-        return self.git("log", "-1", "--format=%P", f"origin/{branch}").split()
+        """The parents of the branch's latest commit on origin"""
+        self.git("fetch", "-q", "origin", f"refs/heads/{branch}")
+        return self.git("log", "-1", "--format=%P", "FETCH_HEAD").split()
 
     def assertOnlyGlab(self):
         self.assertEqual([line for line in self.log().splitlines() if not line.startswith("glab ")], [])
@@ -182,6 +183,15 @@ class UpdateTest(GitLabWaitTest):
         self.assertEqual(self.git("rev-parse", "HEAD"), before)
         self.assertEqual(self.git("status", "--porcelain"), "")
 
+    def test_leaves_the_refs_alone_that_worktrees_share(self):
+        # Another wait.py in a worktree of the same repo may be fetching at that moment, and would fail on a locked ref
+        head = self.branch("b1")
+        self.git("update-ref", "-d", "refs/remotes/origin/beta")
+        self.state(mr=mr(sha=head, merge_when_pipeline_succeeds=False), behind=[head], tip=self.tip, mrs=[])
+        self.wait(env=WAIT0)
+        self.assertEqual(self.remote_parents("b1"), [head, self.tip])
+        self.assertEqual(self.git("for-each-ref", "refs/remotes/origin/beta"), "")
+
     def test_conflict(self):
         head = self.branch("b1", content="mine")
         self.branch("beta-change", start="beta", content="theirs")
@@ -278,8 +288,8 @@ class UpdateTest(GitLabWaitTest):
 
 class AfterMergeTest(GitLabWaitTest):
     def test_reports_the_time_from_ready_to_merged_and_the_updates(self):
-        notes = [note("06:05", "added 1 commit"), note("06:10", "marked this merge request as **ready**"),
-                 note("06:12", "marked this merge request as **ready**", system=False)]
+        notes = [note("06:05", "added 1 commit"), note("06:08", "marked this merge request as **ready**", system=False),
+                 note("06:10", "marked this merge request as **ready**")]
         self.state(mr=MERGED, notes={"1": notes}, commits=[commit("05:00", 2), commit("06:20", 2), commit("06:30", 2)],
                    pipelines=[GN])
         self.assertExit(self.wait(), 0, "PR #1 merged 32m after it was ready; updates from beta: 2")

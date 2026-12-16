@@ -117,11 +117,15 @@ def update_branch(branch, head, base):
 
     GitLab's API only rebases, which rewrites the branch under the agents' git pull --no-rebase.
     """
-    fetched = moirai.execute("git", "fetch", "-q", "origin", f"+refs/heads/{base}:refs/remotes/origin/{base}",
-                             f"refs/heads/{branch}", quiet=True)
+    listed = moirai.execute("git", "ls-remote", "origin", f"refs/heads/{base}", quiet=True)
+    if not listed.ok or not listed.out.strip():
+        return listed.err.strip() or f"origin has no {base}"
+    base_sha = listed.out.split()[0]
+    # Only the objects: worktrees share their refs, and another wait.py may be fetching at the same moment
+    fetched = moirai.execute("git", "fetch", "-q", "--no-write-fetch-head", "--refmap=", "origin",
+                             f"refs/heads/{base}", f"refs/heads/{branch}", quiet=True)
     if not fetched.ok:
         return fetched.err.strip()
-    base_sha = moirai.run("git", "rev-parse", f"refs/remotes/origin/{base}").strip()
     tree = moirai.execute("git", "merge-tree", "--write-tree", head, base_sha, quiet=True)
     if tree.code == 1:
         return CONFLICT

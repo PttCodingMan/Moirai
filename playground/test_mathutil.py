@@ -1,6 +1,6 @@
 import unittest
 
-from mathutil import clamp, mean, median, mode
+from mathutil import clamp, mean, median, mode, sign
 
 
 class MeanTest(unittest.TestCase):
@@ -42,6 +42,11 @@ class ClampTest(unittest.TestCase):
 
     def test_cuts_values_outside_the_range(self):
         self.assertEqual((clamp(-3, 1, 10), clamp(30, 1, 10)), (1, 10))
+
+
+class SignTest(unittest.TestCase):
+    def test_gives_the_sign_of_a_number(self):
+        self.assertEqual([sign(-4), sign(0), sign(2.5)], [-1, 0, 1])
 
 
 if __name__ == "__main__":

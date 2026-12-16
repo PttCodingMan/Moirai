@@ -211,6 +211,21 @@ class BeforeMergeTest(ScriptTest):
         self.assertExit(self.script("wait", "1"), 0, "is ready to try")
         self.assertLogged("pr merge 1 --merge --match-head-commit h")
 
+    def test_without_write_access_marks_ready_and_leaves_the_merge_to_a_maintainer(self):
+        self.state(pull=pr(draft=True, auto_merge=None), checks=[], can_push=False)
+        self.assertExit(self.script("wait", "1", env=WAIT0), 6, "a maintainer merges it")
+        self.assertLogged("pr ready 1")
+        self.assertNotLogged("pr merge")
+
+    def test_without_write_access_a_merged_pr_is_judged_on_beta(self):
+        self.state(pull=MERGED, runs=[GN], can_push=False)
+        self.assertExit(self.script("wait", "1"), 0, "is ready to try")
+
+    def test_reports_ci_waiting_for_approval_before_turning_auto_merge_on(self):
+        self.state(pull=NOAUTO, checks=[], approval_runs=[{"id": 42, "html_url": "https://github.com/o/r/actions/runs/42"}])
+        self.assertExit(self.script("wait", "1", env=WAIT0), 7, "run 42 (https://github.com/o/r/actions/runs/42)")
+        self.assertNotLogged("pr merge")
+
     def test_fails_when_merging_directly_fails_too(self):
         self.state(pull=NOAUTO, checks=[], merge_fails="all")
         self.assertExit(self.script("wait", "1"), 8, "wait.py failed")
@@ -380,6 +395,11 @@ class MergeQueueTest(ScriptTest):
     def test_waits_for_a_green_check_before_queueing(self):
         self.queue(checks=[])
         self.assertExit(self.script("wait", "1", env=WAIT0), 4, "Timed out")
+        self.assertNotLogged("pr merge")
+
+    def test_reports_ci_waiting_for_approval_before_queueing(self):
+        self.queue(checks=[], approval_runs=[{"id": 42, "html_url": "https://github.com/o/r/actions/runs/42"}])
+        self.assertExit(self.script("wait", "1", env=WAIT0), 7, "run 42")
         self.assertNotLogged("pr merge")
 
     def test_a_pr_in_the_queue_waits_for_its_turn(self):

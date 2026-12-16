@@ -140,6 +140,23 @@ class OpenTest(ScriptTest):
         self.assertExit(self.script("start", "feat/n", "n", "n"), 0, "no green run found; branching from tip")
         self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("feat-n")), self.tip)
 
+    def test_from_a_fork_branches_from_the_upstream_beta_and_opens_the_pr_there(self):
+        upstream, fork = self.dir / "o" / "r.git", self.dir / "f" / "r.git"
+        self.git("clone", "-q", "--bare", str(self.dir / "o.git"), str(fork), cwd=self.dir)
+        self.git("init", "-q", "--bare", "-b", "main", str(upstream), cwd=self.dir)
+        # Forward slashes even on Windows, as in the GitHub URLs the remotes have for real
+        self.git("remote", "set-url", "origin", fork.as_posix())
+        self.git("remote", "add", "upstream", upstream.as_posix())
+        # The fork's beta stays where it was forked; upstream's has moved on
+        self.git("commit", "-q", "--allow-empty", "-m", "C")
+        self.git("push", "-q", "upstream", "beta")
+        upstream_tip = self.git("rev-parse", "HEAD")
+        self.state(full_name="o/r", pulls=[], runs=[GREEN])
+        self.assertExit(self.script("start", "feat/x", "x", "x"), 0, "Worktree: ")
+        self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("feat-x")), upstream_tip)
+        self.assertIn("feat/x", self.git("ls-remote", "--heads", "origin", "feat/x"))
+        self.assertLogged("pr create --draft --base beta --head f:feat/x")
+
     def test_needs_a_title_and_scope(self):
         self.state(pulls=[], runs=[GREEN])
         self.assertExit(self.script("start", "feat/m"), 1, "title required")

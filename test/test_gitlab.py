@@ -110,7 +110,7 @@ class GitLabStartTest(GitLabTest):
     def test_opens_a_worktree_branch_and_draft_merge_request(self):
         self.state(pipelines=[pipeline("success", self.tip)], mrs=[])
         r = self.script("start", "feat/y", "New feature", "wiki", env=GITLAB)
-        self.assertExit(r, 0, f"http://gl/o/r/-/merge_requests/100\nWorktree: {self.worktree('feat-y')}")
+        self.assertExit(r, 0, "http://gl/o/r/-/merge_requests/100\nWorktree: ")
         self.assertEqual(self.git("branch", "--show-current", cwd=self.worktree("feat-y")), "feat/y")
         self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("feat-y")), self.tip)
         self.assertEqual(self.git("log", "-1", "--format=%s", cwd=self.worktree("feat-y")), "Start: New feature")

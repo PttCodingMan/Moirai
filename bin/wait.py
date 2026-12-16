@@ -213,8 +213,7 @@ class Waiter:
         self.turn_min = int(moirai.setting("TURN_MIN", "30"))
         self.handled_removal = None  # the queue's latest removal this wait has dealt with
         self.red_removal = None  # a removal while $BASE was red, queued again with --wait-red once it is fixed
-        # A contributor from a fork can't turn on auto-merge, update other PRs or merge
-        self.can_push = self.may_push()
+        self.can_push = None  # read once, when first needed
 
     def tick(self, why):
         if time.time() >= self.end:
@@ -226,8 +225,11 @@ class Waiter:
         print(verdict.message)
         raise SystemExit(verdict.code)
 
-    def may_push(self):
-        return moirai.repo()["permissions"]["push"]
+    def may_merge(self, pull):
+        # A contributor from a fork can't turn on auto-merge, update other PRs or merge
+        if self.can_push is None:
+            self.can_push = moirai.repo()["permissions"]["push"]
+        return self.can_push
 
     def has_merge_queue(self):
         return has_merge_queue(self.base)
@@ -272,7 +274,7 @@ class Waiter:
             if pull["draft"]:
                 print(f"PR #{pr} is a draft; marking it ready")
                 self.mark_ready()
-            if not self.can_push:
+            if not self.may_merge(pull):
                 self.finish(Exit(6, f"PR #{pr} is ready; you can't write to this repo, so a maintainer merges it"))
             why = step(pull)
             if why:
@@ -507,8 +509,8 @@ class GitLabWaiter(Waiter):
     so a merge request waits in the update queue while it is ready, not red and not conflicting.
     """
 
-    def may_push(self):
-        return gitlab.repo()["permissions"]["push"]
+    def may_merge(self, pull):
+        return pull["can_merge"]
 
     def has_merge_queue(self):
         return False

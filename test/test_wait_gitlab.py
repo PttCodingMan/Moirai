@@ -20,7 +20,7 @@ def mr(iid=1, **changes):
             "source_branch": f"b{iid}", "merge_when_pipeline_succeeds": True, "head_pipeline": pipeline("running", sha),
             "has_conflicts": False, "merge_commit_sha": "m", "created_at": "2026-12-15T06:00:00.000Z",
             "merged_at": "2026-12-15T06:42:00.000Z", "updated_at": "2026-12-15T06:00:00.000Z",
-            "source_project_id": 1, "target_project_id": 1, **changes}
+            "source_project_id": 1, "target_project_id": 1, "user": {"can_merge": True}, **changes}
 
 
 NOAUTO = mr(merge_when_pipeline_succeeds=False)
@@ -150,11 +150,17 @@ class BeforeMergeTest(GitLabWaitTest):
         self.state(mr=mr(state="locked"))
         self.assertExit(self.wait(env=WAIT0), 4, "Timed out")
 
-    def test_below_developer_leaves_the_merge_to_a_maintainer(self):
-        self.state(mr=mr(draft=True, title="Draft: Search", merge_when_pipeline_succeeds=False), access=20)
+    def test_without_the_right_to_merge_leaves_the_merge_to_a_maintainer(self):
+        self.state(mr=mr(draft=True, title="Draft: Search", merge_when_pipeline_succeeds=False,
+                         user={"can_merge": False}))
         self.assertExit(self.wait(env=WAIT0), 6, "a maintainer merges it")
         self.assertLogged("glab mr update 1 --ready")
         self.assertNotLogged("merge_requests/1/merge")
+
+    def test_an_admin_outside_the_project_may_merge(self):
+        # GitLab lets an admin merge without any access level in the project
+        self.state(mr=NOAUTO, access=0)
+        self.assertExit(self.wait(env=WAIT0), 4, "PR #1: auto-merge on")
 
     def test_fails_when_gitlab_cant_be_read(self):
         self.state()

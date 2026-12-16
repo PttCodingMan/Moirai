@@ -93,6 +93,8 @@ The name comes from the three Fates of Greek myth, one for each stage:
 
 To undo it, delete the rulesets `moirai-base: beta` and `moirai-prod: main` (older versions named them `moirai-base` and `moirai-prod`) under Settings → Rules → Rulesets, and turn off "Automatically delete head branches" under Settings → General.
 
+To update, copy the files in `bin/` to `scripts/` again and paste the new `rules.md` over the old one. Rulesets made by an older `setup.py` keep working, so there is no need to run it again. `start.py` run with no arguments checks the latest [release](https://github.com/moirai-flow/Moirai/releases) and prints a line such as `Moirai: 0.1.0 -> 0.2.0 available` when your copy is older. The check gives up after 5 seconds and says nothing when GitHub can't be reached. The version is `VERSION` in `bin/moirai.py`; when a commit that raises it reaches `main`, a workflow publishes it as a release.
+
 If your repo has the older bash scripts (`scripts/*.sh`), delete them, copy the new files from `bin/`, and paste `rules.md` again, because the commands now end in `.py`. If you use the watch workflow below, change `scripts/watch.sh` to `scripts/watch.py` in it.
 
 Optionally, have GitHub tell a person when `beta` stays red for over an hour with no fix PR, or a PR stalls. Copy this workflow to `.github/workflows/watch.yml`:

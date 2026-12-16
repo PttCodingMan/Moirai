@@ -70,6 +70,8 @@ def fake_gh(a, stdin):
         if "update-branch" in path:
             if S.get("update_conflict"):
                 raise Fail("gh: merge conflict between base and head (HTTP 422)")
+            if S.get("update_error"):
+                raise Fail(S["update_error"])
             S["behind"] = 0
             S["checks"] = []  # a new head with no results yet
         out = json.loads(body) if body else {"allow_auto_merge": True, "delete_branch_on_merge": True}

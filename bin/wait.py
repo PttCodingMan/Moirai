@@ -317,10 +317,19 @@ class Waiter:
                             " fix it first"))
 
     def conflicts(self, head):
+        """Updates the branch; True when it conflicts. Any other failure ends the wait, because retrying won't help"""
         update = moirai.execute("gh", "api", "-X", "PUT", f"{moirai.REPO}pulls/{self.pr}/update-branch",
                                 "-f", f"expected_head_sha={head}", "--silent", quiet=True)
-        # GitHub gives the same error when the PR merges at that moment
-        return "merge conflict" in update.err and not moirai.api(f"pulls/{self.pr}")["merged"]
+        # GitHub gives an error when the PR merges at that moment too
+        if update.ok or moirai.api(f"pulls/{self.pr}")["merged"]:
+            return False
+        if "merge conflict" in update.err:
+            return True
+        hint = ""
+        if "permission to update head repository" in update.err:
+            hint = (f". The PR comes from a fork that doesn't allow edits by maintainers: ask its author to turn on"
+                    f" Allow edits by maintainers, or to merge {self.base} into the branch and push")
+        self.finish(Exit(8, f"PR #{self.pr}: updating its branch failed: {update.err.strip()}{hint}"))
 
     def stop_skipped(self, pull):
         """Ends the wait for a PR whose check was skipped; None when it merged anyway, to go on as for a merged PR"""

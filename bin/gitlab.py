@@ -47,3 +47,20 @@ def as_pull(mr):
 def open_pulls(base):
     """The open merge requests into the integration branch, as pull requests"""
     return [as_pull(mr) for mr in api(f"merge_requests?state=opened&target_branch={base}&per_page=100")]
+
+
+def pull(number):
+    """One merge request as a pull request"""
+    return as_pull(api(f"merge_requests/{number}"))
+
+
+def set_body(number, body):
+    api(f"merge_requests/{number}", "-X", "PUT", "-f", f"description={body}")
+
+
+def create_draft(source, target, title, body):
+    """Opens a draft merge request and returns its URL"""
+    # GitLab ignores the draft parameter: only the title's prefix makes a merge request a draft
+    mr = api("merge_requests", "-X", "POST", "-f", f"source_branch={source}", "-f", f"target_branch={target}",
+             "-f", f"title=Draft: {title}", "-f", f"description={body}")
+    return mr["web_url"]

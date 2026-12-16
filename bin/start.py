@@ -4,7 +4,8 @@ start.py <branch> "<title>" "<scope>"        start: a new worktree and branch, a
                                              while $BASE is red it branches from the last green run;
                                              a fix for a red $BASE starts from the tip with FROM_TIP=1
 HOTFIX=1 start.py hotfix/<name> "<title>" "<scope>"
-                                             a fix for $PROD: branched from $PROD, with its draft PR into $PROD
+                                             a fix for $PROD: branched from $PROD, with its draft PR into $PROD;
+                                             GitHub only for now
 """
 import json
 import math
@@ -119,6 +120,16 @@ def upstream_remote(repo):
     return next((name for name in moirai.run("git", "remote").split() if remote_repo(name) == repo.lower()), "origin")
 
 
+def stop_on_a_fork():
+    """Stops when another remote points at another project, as it does in a fork's clone"""
+    # glab picks the project from the remotes by rules of its own, so it could open the merge request in either one
+    origin = remote_repo("origin")
+    for name in moirai.run("git", "remote").split():
+        if remote_repo(name) != origin:
+            sys.exit(f"merge requests from a fork aren't supported on GitLab yet: remote {name} points at another "
+                     f"project than origin")
+
+
 def survey(base, workflow, stale_hours):
     """The integration branch's CI and the open PRs into it"""
     if moirai.forge() == "gitlab":
@@ -143,13 +154,14 @@ def main(args):
         if moirai.forge() == "github" and (notice := newer_release()):
             print(notice)
         return 0
-    moirai.github_only("start.py")
 
     for i, what in enumerate(("branch", "title", "scope")):
         if len(args) <= i or not args[i]:
             sys.exit(f"{what} required")
     branch, title, scope = args[:3]
     hotfix = bool(moirai.setting("HOTFIX", ""))
+    if hotfix:
+        moirai.github_only("HOTFIX=1 start.py")
     # CI lets a PR into $PROD skip $BASE only from a branch with this prefix
     if hotfix and not branch.startswith("hotfix/"):
         sys.exit("a hotfix branch must start with hotfix/")
@@ -157,8 +169,12 @@ def main(args):
     # Placed next to the main repo, so running this from another worktree puts it in the same place
     main_repo = Path(moirai.run("git", "rev-parse", "--path-format=absolute", "--git-common-dir").strip()).parent
     worktree = main_repo.with_name(f"{main_repo.name}-worktrees") / branch.replace("/", "-")
-    # gh works on the upstream repo of a fork; branching from the fork's own $BASE would start from an old copy
-    upstream = upstream_remote(moirai.repo()["full_name"])
+    if moirai.forge() == "gitlab":
+        stop_on_a_fork()
+        upstream = "origin"
+    else:
+        # gh works on the upstream repo of a fork; branching from the fork's own $BASE would start from an old copy
+        upstream = upstream_remote(moirai.repo()["full_name"])
     start_point = f"{upstream}/{target}"
     # The red commit stays on $BASE, and wait.py brings the branch up to date before merging, so avoid it while working
     if not hotfix and found.base.kind == "red" and not moirai.setting("FROM_TIP", ""):
@@ -173,8 +189,12 @@ def main(args):
     moirai.run("git", "-C", str(worktree), "push", "-q", "-u", "origin", branch)
     # A PR from a fork names its head with the fork's owner, or GitHub looks for the branch upstream
     head = branch if upstream == "origin" else f"{remote_repo('origin').split('/')[0]}:{branch}"
-    print(moirai.run("gh", "pr", "create", "--draft", "--base", target, "--head", head, "--title", title,
-                     "--body", f"Scope: {scope}\nStatus: started"), end="")
+    body = f"Scope: {scope}\nStatus: started"
+    if moirai.forge() == "gitlab":
+        print(gitlab.create_draft(branch, target, title, body))
+    else:
+        print(moirai.run("gh", "pr", "create", "--draft", "--base", target, "--head", head, "--title", title,
+                         "--body", body), end="")
     print(f"Worktree: {worktree}")
     return 0
 

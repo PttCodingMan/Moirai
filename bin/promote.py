@@ -80,6 +80,7 @@ def risks(commit, risk_paths):
 
 
 def main(args):
+    moirai.github_only("promote.py")
     if not args or not args[0]:
         sys.exit("verified commit required")
     base, prod = moirai.setting("BASE", "beta"), moirai.setting("PROD", "main")

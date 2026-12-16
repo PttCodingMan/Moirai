@@ -64,6 +64,7 @@ def existing_ruleset(rulesets, role, branch):
 
 
 def main(args):
+    moirai.github_only("setup.py")
     base, prod = moirai.setting("BASE", "beta"), moirai.setting("PROD", "main")
     check = moirai.setting("CHECK", "tests-passed")
     if any(arg not in OPTIONS for arg in args):

@@ -1,4 +1,4 @@
-"""Runs a script from bin/ with gh replaced by a fake: fake_gh.py <script> [args...]
+"""Runs a script from bin/ with gh and glab replaced by fakes: fake_gh.py <script> [args...]
 
 The fake keeps its state in $FAKE/state.json and writes one line per gh call to $FAKE/log.
 It replaces the function that spawns commands instead of sitting on PATH, because on Windows
@@ -11,6 +11,8 @@ import runpy
 import subprocess
 import sys
 from pathlib import Path
+
+import fake_glab
 
 FAKE = Path(os.environ["FAKE"])
 
@@ -154,6 +156,20 @@ def fake_gh(a, stdin, timeout=None):
     return None if "--silent" in a else out
 
 
+def fake_glab_from_state(a, stdin):
+    state_file = FAKE / "state.json"
+    S = json.loads(state_file.read_text("utf-8"))
+
+    def save():
+        state_file.write_text(json.dumps(S, ensure_ascii=False), "utf-8")
+
+    def log(*words):
+        with open(FAKE / "log", "a", encoding="utf-8") as f:
+            f.write(" ".join(words) + "\n")
+
+    return fake_glab.fake_glab(a, stdin, S, save, log)
+
+
 def main():
     script = Path(sys.argv[1]).resolve()
     sys.argv = [str(script), *sys.argv[2:]]
@@ -163,11 +179,14 @@ def main():
     spawn = moirai._spawn
 
     def spawn_with_fake_gh(args, stdin, capture_stderr, timeout=None):
-        if args[0] != "gh":
+        if args[0] not in ("gh", "glab"):
             return spawn(args, stdin, capture_stderr, timeout)
         try:
-            out = fake_gh(args[1:], stdin.decode("utf-8") if stdin else "", timeout)
-        except (Fail, KeyError) as e:
+            if args[0] == "gh":
+                out = fake_gh(args[1:], stdin.decode("utf-8") if stdin else "", timeout)
+            else:
+                out = fake_glab_from_state(args[1:], stdin.decode("utf-8") if stdin else "")
+        except (Fail, fake_glab.Fail, KeyError) as e:
             if not capture_stderr:
                 sys.stderr.write(f"{e}\n")
                 return 1, b"", b""

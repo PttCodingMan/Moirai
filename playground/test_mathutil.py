@@ -1,6 +1,6 @@
 import unittest
 
-from mathutil import mean, median
+from mathutil import mean, median, mode
 
 
 class MeanTest(unittest.TestCase):
@@ -22,6 +22,18 @@ class MedianTest(unittest.TestCase):
     def test_empty_list_is_an_error(self):
         with self.assertRaises(ValueError):
             median([])
+
+
+class ModeTest(unittest.TestCase):
+    def test_returns_the_most_common_number(self):
+        self.assertEqual(mode([1, 2, 2, 3]), 2)
+
+    def test_tie_takes_the_smallest(self):
+        self.assertEqual(mode([3, 1, 3, 1]), 1)
+
+    def test_empty_list_is_an_error(self):
+        with self.assertRaises(ValueError):
+            mode([])
 
 
 if __name__ == "__main__":

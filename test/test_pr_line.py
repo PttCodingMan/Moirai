@@ -1,6 +1,6 @@
 import unittest
 
-from support import ScriptTest, load
+from support import MERGES_INTO_BETA, ScriptTest, load
 
 pr_line = load("pr-line")
 
@@ -16,6 +16,15 @@ class ReplaceLineTest(unittest.TestCase):
 
     def test_adds_a_missing_line_at_the_end(self):
         self.assertEqual(pr_line.replace_line("Scope: search", "Status", "waiting"), "Scope: search\nStatus: waiting")
+
+    def test_keeps_the_plyline_line_last_when_the_status_changes(self):
+        body = "Scope: search\nStatus: started\n\n" + MERGES_INTO_BETA
+        self.assertEqual(pr_line.replace_line(body, "Status", "writing tests"),
+                         "Scope: search\nStatus: writing tests\n\n" + MERGES_INTO_BETA)
+
+    def test_adds_a_missing_line_above_the_plyline_line(self):
+        self.assertEqual(pr_line.replace_line("Scope: search\n\n" + MERGES_INTO_BETA, "Status", "waiting"),
+                         "Scope: search\nStatus: waiting\n\n" + MERGES_INTO_BETA)
 
     def test_an_empty_body_gets_one_line_with_newlines_turned_into_spaces(self):
         self.assertEqual(pr_line.replace_line(None, "Status", "a\nb"), "Status: a b")

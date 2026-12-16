@@ -1,7 +1,7 @@
 import time
 import unittest
 
-from support import ScriptTest, load, pull, run
+from support import MERGES_INTO_BETA, OPENED_WITH, ScriptTest, load, pull, run
 
 start = load("start")
 VERSION = load("plyline").VERSION
@@ -163,7 +163,7 @@ class OpenTest(ScriptTest):
         self.assertEqual(self.git("branch", "--show-current", cwd=self.worktree("feat-y")), "feat/y")
         self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("feat-y")), self.tip)
         self.assertIn("feat/y", self.git("ls-remote", "--heads", "origin", "feat/y"))
-        self.assertLogged("pr create --draft --base beta --head feat/y --title New feature --body Scope: wiki\nStatus: started")
+        self.assertLogged("pr create --draft --base beta --head feat/y --title New feature --body Scope: wiki\nStatus: started\n\n" + MERGES_INTO_BETA)
 
     def test_starts_with_a_non_ascii_title(self):
         self.state(pulls=[], runs=[GREEN])
@@ -208,6 +208,8 @@ class OpenTest(ScriptTest):
         self.assertExit(self.script("start", "hotfix/crash", "Fix the crash", "crash", env={"HOTFIX": "1"}), 0, "Worktree: ")
         self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("hotfix-crash")), self.git("rev-parse", "origin/main"))
         self.assertLogged("pr create --draft --base main --head hotfix/crash --title Fix the crash")
+        self.assertLogged("Status: started\n\n" + OPENED_WITH + "a hotfix for main. It merges once a person approves it, "
+                          "and main is then brought back into beta.")
 
     def test_a_hotfix_needs_a_branch_under_hotfix(self):
         self.state(pulls=[], runs=[GREEN])

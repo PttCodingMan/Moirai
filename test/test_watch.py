@@ -1,6 +1,6 @@
 import unittest
 
-from support import ScriptTest, pull, run
+from support import OPENED_WITH, ScriptTest, pull, run
 
 GREEN = run("success", "g0000001", 10, hours=3)
 RED_RECENTLY = [run("failure", "r0000002", 52, hours=0.5), GREEN]
@@ -28,7 +28,8 @@ class WatchTest(ScriptTest):
     def test_beta_red_over_an_hour_with_nobody_fixing_it_opens_an_issue(self):
         self.watch(runs=RED_2H)
         self.assertLogged(f"issue create --title {TITLE}")
-        self.assertLogged("beta: red for 2h (r000000, run 52), and no open PR is fixing it")
+        self.assertLogged("beta: red for 2h (r000000, run 52), and no open PR is fixing it\n\n" + OPENED_WITH +
+                          "it checks beta and its open PRs on a schedule and closes this issue once nothing needs a person.")
 
     def test_an_open_fix_pr_means_nobody_is_called(self):
         self.watch(pulls=[FIX], runs=RED_2H)

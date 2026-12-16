@@ -162,7 +162,8 @@ def main(args):
     # CI lets a PR into $PROD skip $BASE only from a branch with this prefix
     if hotfix and not branch.startswith("hotfix/"):
         sys.exit("a hotfix branch must start with hotfix/")
-    target = plyline.setting("PROD", "main") if hotfix else base
+    prod = plyline.setting("PROD", "main")
+    target = prod if hotfix else base
     # Placed next to the main repo, so running this from another worktree puts it in the same place
     main_repo = Path(plyline.run("git", "rev-parse", "--path-format=absolute", "--git-common-dir").strip()).parent
     worktree = main_repo.with_name(f"{main_repo.name}-worktrees") / branch.replace("/", "-")
@@ -186,7 +187,9 @@ def main(args):
     plyline.run("git", "-C", str(worktree), "push", "-q", "-u", "origin", branch)
     # A PR from a fork names its head with the fork's owner, or GitHub looks for the branch upstream
     head = branch if upstream == "origin" else f"{remote_repo('origin').split('/')[0]}:{branch}"
-    body = f"Scope: {scope}\nStatus: started"
+    note = (f"a hotfix for {prod}. It merges once a person approves it, and {prod} is then brought back into {base}."
+            if hotfix else plyline.merges_by_itself(base, prod))
+    body = plyline.with_note(f"Scope: {scope}\nStatus: started", note)
     if plyline.forge() == "gitlab":
         print(gitlab.create_draft(branch, target, title, body))
     else:

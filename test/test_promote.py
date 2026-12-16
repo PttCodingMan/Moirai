@@ -1,6 +1,6 @@
 import unittest
 
-from support import ScriptTest
+from support import OPENED_WITH, ScriptTest
 
 
 class PromoteTest(ScriptTest):
@@ -55,6 +55,7 @@ class PromoteTest(ScriptTest):
         self.assertExit(self.promote(), 0, "Will merge into main")
         self.assertIn(self.verified, self.git("ls-remote", "origin", f"refs/heads/{self.branch}"))
         self.assertLogged(f"pr create --base main --head {self.branch}")
+        self.assertLogged(f"--body Verified on beta at {self.verified}.\n\n" + OPENED_WITH + "a person tried this commit on beta, where CI passed, and is promoting it to main.")
         self.assertLogged(f"--auto --merge --match-head-commit {self.verified}")
 
     def test_running_again_reuses_the_open_pr(self):
@@ -109,6 +110,7 @@ class GitLabPromoteTest(ScriptTest):
         created = self.saved_state()["mrs"][0]
         self.assertEqual((created["source_branch"], created["target_branch"], created["draft"]), (self.branch, "main", False))
         self.assertEqual(created["title"], f"Promote beta {self.verified[:7]} to main")
+        self.assertEqual(created["description"], f"Verified on beta at {self.verified}.\n\n" + OPENED_WITH + "a person tried this commit on beta, where CI passed, and is promoting it to main.")
         self.assertTrue(created["merge_when_pipeline_succeeds"])
         self.assertTrue(created["force_remove_source_branch"])
 

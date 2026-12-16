@@ -16,6 +16,11 @@ BIN = ROOT / "bin"
 HARNESS = Path(__file__).resolve().parent / "fake_gh.py"
 
 # Same-repo head and base, as GitHub reports them for a PR that isn't from a fork
+# The last line of every PR and issue body the scripts open, before what it says about that PR or issue
+OPENED_WITH = "Opened with [Plyline](https://github.com/plyline-flow/Plyline): "
+MERGES_INTO_BETA = (OPENED_WITH + "this PR merges into beta by itself once its CI passes on top of the latest beta. "
+                    "A person tries beta as a whole before it goes into main.")
+
 HERE = {"head": {"repo": {"full_name": "o/r"}}, "base": {"repo": {"full_name": "o/r"}}}
 
 

@@ -1,8 +1,14 @@
 """The fake glab behind fake_gh.py: answers from the same $FAKE/state.json and logs each call as "glab <method> <path>".
 
-State keys: pipelines (the integration branch's push pipelines, newest first) and mrs (the open merge requests).
+State keys: pipelines (the integration branch's push pipelines, newest first), mrs (the open merge requests),
+branches (names), commits (the integration branch's latest commit ids, newest first), protected (the protected
+branches as GitLab lists them) and project (its merge settings).
 """
+import json
 import re
+from urllib.parse import unquote
+
+LEVEL_NAMES = {0: "No one", 30: "Developers + Maintainers", 40: "Maintainers"}
 
 
 class Fail(Exception):
@@ -20,4 +26,35 @@ def fake_glab(a, stdin, S, save, log):
         return S["pipelines"]
     if re.fullmatch(r"projects/:id/merge_requests\?.*", path):
         return S["mrs"]
+    if m := re.fullmatch(r"projects/:id/repository/branches/([^/?]+)", path):
+        if unquote(m[1]) not in S["branches"]:
+            raise Fail("404 Branch Not Found")
+        return {"name": unquote(m[1])}
+    if re.fullmatch(r"projects/:id/repository/commits\?.*", path):
+        return [{"id": sha} for sha in S["commits"]]
+    if re.fullmatch(r"projects/:id/protected_branches(\?.*)?", path) and method == "GET":
+        return S["protected"]
+    if path == "projects/:id/protected_branches" and method == "POST":
+        return protect(S, save, json.loads(stdin))
+    if (m := re.fullmatch(r"projects/:id/protected_branches/([^/?]+)", path)) and method == "DELETE":
+        S["protected"] = [found for found in S["protected"] if found["name"] != unquote(m[1])]
+        save()
+        return None
+    if path == "projects/:id/":
+        if method == "PUT":
+            S["project"].update(json.loads(stdin))
+            save()
+        return S["project"]
     raise Fail(f"fake glab doesn't know {path}")
+
+
+def protect(S, save, given):
+    if any(found["name"] == given["name"] for found in S["protected"]):
+        raise Fail(f"Protected branch '{given['name']}' already exists")
+    created = {"name": given["name"], "allow_force_push": given.get("allow_force_push", False)}
+    for kind in ("push", "merge"):
+        level = given.get(f"{kind}_access_level", 40)
+        created[f"{kind}_access_levels"] = [{"access_level": level, "access_level_description": LEVEL_NAMES[level]}]
+    S["protected"].append(created)
+    save()
+    return created

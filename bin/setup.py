@@ -2,11 +2,14 @@
 """setup.py [--dry-run] [--merge-queue] [--base-only]: protects the branches of the current repo and turns on auto-merge
 (once per pair of $BASE and $PROD, needs admin rights). --merge-queue puts $BASE behind GitHub's merge queue,
 also on a repo set up before. --base-only protects $BASE alone and leaves $PROD's rules as they are.
+On GitLab it protects the branches and sets the project's merge settings instead; --merge-queue isn't available there.
 """
 import json
 import sys
+from urllib.parse import quote
 
 sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
+import gitlab
 import moirai
 
 GITHUB_ACTIONS_APP = 15368  # the check must come from GitHub Actions, not from anyone setting a status
@@ -62,9 +65,88 @@ def existing_ruleset(rulesets, role, branch):
                 return found
     return None
 
+# Nobody pushes, Developers and Maintainers merge, nobody rewrites the branch
+GITLAB_PROTECTION = {"push_access_level": 0, "merge_access_level": 30, "allow_force_push": False}
+# Semi-linear history: a merge commit, made only when the merge request contains the target's tip and its pipeline
+# passed, as GitHub's up-to-date rule. GitLab sets these for the whole project, so $PROD gets them too.
+GITLAB_PROJECT = {"merge_method": "rebase_merge", "only_allow_merge_if_pipeline_succeeds": True,
+                  "allow_merge_on_skipped_pipeline": False, "remove_source_branch_after_merge": True}
+GITLAB_MERGE_QUEUE = "Merge trains need GitLab Premium, and Moirai supports GitLab Free"
+
+
+def gitlab_pipeline_has_run(base):
+    # Requiring a pipeline that never runs would keep every merge request from merging, so make sure one has run.
+    # A docs-only commit may have no pipeline, so look back a few commits.
+    recent = {commit["id"] for commit in gitlab.api(f"repository/commits?ref_name={base}&per_page=10")}
+    return any(pipeline["sha"] in recent for pipeline in gitlab.api(f"pipelines?ref={base}&per_page=100"))
+
+
+def is_gitlab_protection(found):
+    def levels(kind):
+        return [level["access_level"] for level in found[f"{kind}_access_levels"]]
+    return (levels("push") == [GITLAB_PROTECTION["push_access_level"]]
+            and levels("merge") == [GITLAB_PROTECTION["merge_access_level"]]
+            and found["allow_force_push"] == GITLAB_PROTECTION["allow_force_push"])
+
+
+def describe_protection(found):
+    push, merge = (", ".join(level["access_level_description"] for level in found[f"{kind}_access_levels"])
+                   for kind in ("push", "merge"))
+    return f"push {push}; merge {merge}; force push {'on' if found['allow_force_push'] else 'off'}"
+
+
+def describe_settings(settings):
+    values = {name: settings[name] for name in GITLAB_PROJECT}
+    return " ".join(f"{name}={value if isinstance(value, str) else json.dumps(value)}" for name, value in values.items())
+
+
+def protect_on_gitlab(branch, existing):
+    found = next((protection for protection in existing if protection["name"] == branch), None)
+    if found and is_gitlab_protection(found):
+        print(f"{branch} already protected, skipped")
+        return
+    if found:
+        # GitLab Free ignores changes to a protection's access levels; only removing and adding it again works
+        gitlab.api(f"protected_branches/{quote(branch, safe='')}", "-X", "DELETE")
+    created = gitlab.api("protected_branches", "-X", "POST", "--input", "-",
+                         stdin=json.dumps({"name": branch, **GITLAB_PROTECTION}))
+    replaced = f"{branch} was protected with {describe_protection(found)}, replaced" if found else f"protected {branch}"
+    print(f"{replaced}: {describe_protection(created)}")
+
+
+def setup_gitlab(protected, dry_run, merge_queue):
+    if merge_queue:
+        print(GITLAB_MERGE_QUEUE)
+        return 1
+    for branch in protected:
+        if not moirai.execute("glab", "api", f"{gitlab.PROJECT}/repository/branches/{quote(branch, safe='')}",
+                              quiet=True).ok:
+            print(f"No {branch} branch; create it first")
+            return 1
+    if not gitlab_pipeline_has_run(protected[0]):
+        print(f"No recent {protected[0]} commit has a pipeline. Let CI run first: merges wait for a passing pipeline")
+        return 1
+    if dry_run:
+        for branch in protected:
+            print(f"--- protected branch {branch}")
+            print(json.dumps({"name": branch, **GITLAB_PROTECTION}, indent=2))
+        print("--- project settings")
+        print(json.dumps(GITLAB_PROJECT, indent=2))
+        return 0
+
+    existing = gitlab.api("protected_branches?per_page=100")
+    for branch in protected:
+        protect_on_gitlab(branch, existing)
+    project = gitlab.api("")  # the path of the project itself
+    if all(project[name] == value for name, value in GITLAB_PROJECT.items()):
+        print(f"project settings already right, skipped: {describe_settings(project)}")
+    else:
+        project = gitlab.api("", "-X", "PUT", "--input", "-", stdin=json.dumps(GITLAB_PROJECT))
+        print(f"project settings updated: {describe_settings(project)}")
+    return 0
+
 
 def main(args):
-    moirai.github_only("setup.py")
     base, prod = moirai.setting("BASE", "beta"), moirai.setting("PROD", "main")
     check = moirai.setting("CHECK", "tests-passed")
     if any(arg not in OPTIONS for arg in args):
@@ -72,6 +154,8 @@ def main(args):
         return 1
     dry_run, merge_queue, base_only = "--dry-run" in args, "--merge-queue" in args, "--base-only" in args
     protected = (base,) if base_only else (base, prod)
+    if moirai.forge() == "gitlab":
+        return setup_gitlab(protected, dry_run, merge_queue)
 
     for branch in protected:
         if not moirai.execute("gh", "api", f"{moirai.REPO}branches/{branch}", quiet=True).ok:

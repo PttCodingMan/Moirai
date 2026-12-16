@@ -1,7 +1,7 @@
 """The fake glab behind fake_gh.py: answers from the same $FAKE/state.json and logs each call as "glab <method> <path>".
 
 State keys: pipelines (the integration branch's push pipelines, newest first; pipelines_then: the list at each later
-query), mrs (the open merge requests, as a single merge request reads), next_mr (the iid of the next merge request
+query), mrs (the open merge requests, as a single merge request reads; a query by source_branch gets that branch's), next_mr (the iid of the next merge request
 created, default 100), branches (names), commits (the integration branch's latest commit ids, newest first),
 protected (the protected branches as GitLab lists them) and project (its merge settings).
 wait.py's merge request is mr, with then: its changes at each later read, "top" holding changes outside it.
@@ -12,6 +12,7 @@ merge_refusals: GitLab's errors at the next merge calls. access: the caller's ac
 """
 import json
 import re
+import subprocess
 import time
 from urllib.parse import unquote
 
@@ -50,7 +51,8 @@ def fake_glab(a, stdin, S, save, log):
             save()
         return out
     if re.fullmatch(r"projects/:id/merge_requests\?.*", path):
-        return S["mrs"]
+        source = re.search(r"[?&]source_branch=([^&]+)", path)
+        return [mr for mr in S["mrs"] if not source or mr.get("source_branch") == unquote(source[1])]
     if m := re.fullmatch(r"projects/:id/merge_requests/(\d+)", path):
         mr = merge_request(S, m[1])
         if method == "PUT":
@@ -132,10 +134,18 @@ def create_mr(S, save, fields):
           "draft": fields["title"].startswith("Draft: "), "source_branch": fields["source_branch"],
           "target_branch": fields["target_branch"], "source_project_id": 1, "target_project_id": 1,
           "force_remove_source_branch": fields.get("remove_source_branch") == "true",
-          "updated_at": now(), "web_url": f"http://gl/o/r/-/merge_requests/{iid}"}
+          "updated_at": now(), "web_url": f"http://gl/o/r/-/merge_requests/{iid}", "state": "opened",
+          "sha": pushed_sha(fields["source_branch"]), "head_pipeline": None, "merge_when_pipeline_succeeds": False}
     S["mrs"].append(mr)
     save()
     return mr
+
+
+def pushed_sha(branch):
+    """The branch's head on the test's local origin, which GitLab takes as the merge request's sha; None without one"""
+    listed = subprocess.run(["git", "ls-remote", "origin", f"refs/heads/{branch}"], stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL).stdout.decode("utf-8").split()
+    return listed[0] if listed else None
 
 
 def protect(S, save, given):

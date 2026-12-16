@@ -9,6 +9,8 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
 
 On GitLab, a PR in these rules is a merge request, and the scripts call merge request `!12` "PR #12". Where the rules say `gh`, use `glab`: `glab mr view` for `gh pr view`, `glab ci status` and `glab ci trace <job>` for `gh pr checks` and `gh run view --log-failed`, `glab ci retry <job>` for `gh run rerun --failed`. To close one: `git worktree remove <worktree> && glab mr note <PR> -m "<why>" && glab mr close <PR> && git push origin --delete <branch>`.
 
+On GitLab nothing else calls a person, so tell the person who gave you the task when `start.py` shows a PR marked `[stalled Nh]`, or `beta` red for over an hour with no open PR fixing it, even if you take the fix on yourself. Tell them once for each.
+
 In these rules, `beta` and `main` stand for the two branches named above. If those are other branches, use their names in git commands, scopes and messages, and set both variables for every script, in the same command: `BASE=<integration branch> PROD=<production branch> scripts/start.py`. A script run without them works on `beta` and `main` instead.
 
 **Start**

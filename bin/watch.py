@@ -46,7 +46,10 @@ def watch_issues(title, former_title):
 
 
 def main(args):
-    plyline.github_only("watch.py")
+    # A scheduled pipeline's job token can't open issues, and gitlab.com Free has no project access tokens to do it
+    if plyline.forge() == "gitlab":
+        print("watch.py runs on GitHub only: on GitLab, agents tell a person what start.py shows", file=sys.stderr)
+        return 1
     base = plyline.setting("BASE", "beta")
     title = f"Plyline: {base} needs a person"
     needs = findings(start.survey(base, plyline.setting("WORKFLOW", "ci.yml"), float(plyline.setting("STALE_H", "3"))),

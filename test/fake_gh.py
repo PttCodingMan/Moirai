@@ -92,8 +92,12 @@ def fake_gh(a, stdin):
         out = {"total_count": 0}
     elif "/check-runs" in path:
         out = {"total_count": len(S.get("checks", [])), "check_runs": [{"conclusion": c} for c in S.get("checks", [])]}
-    elif path == "/rulesets":
+    elif path.startswith("/rulesets?"):
         out = [{"id": i, "name": n} for i, n in enumerate(S.get("rulesets", []), 1)]
+    elif m := re.fullmatch(r"/rulesets/(\d+)", path):
+        # covers: the branch of each ruleset whose name doesn't tell it
+        name = S["rulesets"][int(m[1]) - 1]
+        out = {"name": name, "conditions": {"ref_name": {"include": [f"refs/heads/{S['covers'][name]}"]}}}
     elif path == "":
         out = {"full_name": S.get("full_name", "o/r"), "owner": {"type": S.get("owner_type", "Organization")},
                "permissions": {"push": S.get("can_push", True)}}

@@ -2,6 +2,13 @@
 
 Several agents work on this repo at once. `beta` is the integration branch; `main` holds the versions a person tried and approved.
 
+**Branches**
+
+- Integration branch (`BASE`): `beta`
+- Production branch (`PROD`): `main`
+
+In these rules, `beta` and `main` stand for the two branches named above. If those are other branches, use their names in git commands, scopes and messages, and set both variables for every script, in the same command: `BASE=<integration branch> PROD=<production branch> scripts/start.py`. A script run without them works on `beta` and `main` instead.
+
 **Start**
 
 - Run `scripts/start.py` with no arguments. If an open PR covers the same feature, pick another task; if that feature is the task you were given, tell the person who gave it to you instead. Same feature means the same behavior: changing the same file or even the same function for a different behavior is fine. Expect a merge conflict then (exit code 5).
@@ -57,5 +64,5 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
 
 **Never**
 
-- Never push to `beta` or `main`.
-- Never run `scripts/promote.py`, and never open or merge a PR into `main`. A person does that after trying `beta`.
+- Never push to `beta` or `main`, or to the repo's default branch if that is another one.
+- Never run `scripts/promote.py`, and never open or merge a PR into `main` or the repo's default branch. A person does that after trying `beta`.

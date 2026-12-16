@@ -14,11 +14,32 @@ class SetupTest(ScriptTest):
         self.assertExit(self.script("setup"), 1, "has the tests-passed check")
 
     def test_running_again_adds_only_what_is_missing(self):
-        self.state(branches=["main", "beta"], checks=["success"], rulesets=["moirai-base"])
-        self.assertExit(self.script("setup"), 0, "moirai-base already exists")
-        self.assertLogged("POST /rulesets moirai-prod")
+        self.state(branches=["main", "beta"], checks=["success"], rulesets=["moirai-base: beta"])
+        self.assertExit(self.script("setup"), 0, "moirai-base: beta already exists")
+        self.assertLogged("POST /rulesets moirai-prod: main")
         self.assertNotLogged("POST /rulesets moirai-base")
         self.assertLogged("delete_branch_on_merge=true")
+
+    def test_keeps_rulesets_an_older_version_named_after_the_role_alone(self):
+        self.state(branches=["main", "beta"], checks=["success"], rulesets=["moirai-base", "moirai-prod"],
+                   covers={"moirai-base": "beta", "moirai-prod": "main"})
+        r = self.script("setup")
+        self.assertExit(r, 0, "moirai-base already exists")
+        self.assertIn("moirai-prod already exists", r.out)
+        self.assertNotLogged("POST /rulesets")
+
+    def test_protects_a_feature_branch_next_to_branches_set_up_before(self):
+        # Once under the old names and once under the new ones
+        for names in (["moirai-base", "moirai-prod"], ["moirai-base: beta", "moirai-prod: main"]):
+            with self.subTest(names=names):
+                self.state(branches=["main", "beta", "feat/search", "feat/search-beta"], checks=["success"], rulesets=names,
+                           covers={"moirai-base": "beta", "moirai-prod": "main"})
+                r = self.script("setup", env={"BASE": "feat/search-beta", "PROD": "feat/search"})
+                self.assertExit(r, 0, "created moirai-base: feat/search-beta")
+                self.assertNotIn("already exists", r.out)
+                self.assertLogged("POST /rulesets moirai-base: feat/search-beta")
+                self.assertLogged("POST /rulesets moirai-prod: feat/search")
+                self.assertNotLogged("PUT")
 
     def test_dry_run_prints_the_rulesets_and_settings_and_changes_nothing(self):
         self.state(branches=["main", "beta"], checks=["success"])
@@ -26,8 +47,8 @@ class SetupTest(ScriptTest):
         self.assertExit(r, 0, "allow_auto_merge=true delete_branch_on_merge=true")
         self.assertNotLogged("POST")
         self.assertNotLogged("PATCH")
-        base = json.loads(r.out.split("--- moirai-base\n")[1].split("--- moirai-prod\n")[0])
-        prod = json.loads(r.out.split("--- moirai-prod\n")[1].split("--- repo settings\n")[0])
+        base = json.loads(r.out.split("--- moirai-base: beta\n")[1].split("--- moirai-prod: main\n")[0])
+        prod = json.loads(r.out.split("--- moirai-prod: main\n")[1].split("--- repo settings\n")[0])
         self.assertEqual(base["conditions"]["ref_name"]["include"], ["refs/heads/beta"])
         self.assertEqual(prod["conditions"]["ref_name"]["include"], ["refs/heads/main"])
         base_rules = {rule["type"]: rule.get("parameters") for rule in base["rules"]}
@@ -41,18 +62,25 @@ class SetupTest(ScriptTest):
         self.state(branches=["main", "beta"], checks=["success"])
         r = self.script("setup", "--dry-run", "--merge-queue")
         self.assertExit(r, 0)
-        base = json.loads(r.out.split("--- moirai-base\n")[1].split("--- moirai-prod\n")[0])
-        prod = json.loads(r.out.split("--- moirai-prod\n")[1].split("--- repo settings\n")[0])
+        base = json.loads(r.out.split("--- moirai-base: beta\n")[1].split("--- moirai-prod: main\n")[0])
+        prod = json.loads(r.out.split("--- moirai-prod: main\n")[1].split("--- repo settings\n")[0])
         queue = next(rule["parameters"] for rule in base["rules"] if rule["type"] == "merge_queue")
         self.assertEqual(queue["merge_method"], "MERGE")
         self.assertNotIn("merge_queue", [rule["type"] for rule in prod["rules"]])
 
     def test_merge_queue_adds_the_queue_to_an_existing_base_ruleset(self):
-        self.state(branches=["main", "beta"], checks=["success"], rulesets=["moirai-base", "moirai-prod"])
-        self.assertExit(self.script("setup", "--merge-queue"), 0, "updated moirai-base: merge queue on")
-        self.assertLogged("PUT /rulesets/1 moirai-base")
-        self.assertIn("merge_queue", self.saved_state()["ruleset_rules"]["moirai-base"])
+        self.state(branches=["main", "beta"], checks=["success"], rulesets=["moirai-base: beta", "moirai-prod: main"])
+        self.assertExit(self.script("setup", "--merge-queue"), 0, "updated moirai-base: beta: merge queue on")
+        self.assertLogged("PUT /rulesets/1 moirai-base: beta")
+        self.assertIn("merge_queue", self.saved_state()["ruleset_rules"]["moirai-base: beta"])
         self.assertNotLogged("/rulesets/2")
+
+    def test_merge_queue_keeps_the_name_of_an_older_base_ruleset(self):
+        self.state(branches=["main", "beta"], checks=["success"], rulesets=["moirai-base", "moirai-prod"],
+                   covers={"moirai-base": "beta", "moirai-prod": "main"})
+        self.assertExit(self.script("setup", "--merge-queue"), 0, "updated moirai-base: merge queue on")
+        self.assertIn("merge_queue", self.saved_state()["ruleset_rules"]["moirai-base"])
+        self.assertNotLogged("PUT /rulesets/2")
 
     def test_merge_queue_needs_a_repo_owned_by_an_organization(self):
         self.state(branches=["main", "beta"], checks=["success"], owner_type="User")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""setup.py [--dry-run] [--merge-queue]: protects the branches of the current repo and turns on auto-merge
+"""setup.py [--dry-run] [--merge-queue] [--base-only]: protects the branches of the current repo and turns on auto-merge
 (once per pair of $BASE and $PROD, needs admin rights). --merge-queue puts $BASE behind GitHub's merge queue,
-also on a repo set up before.
+also on a repo set up before. --base-only protects $BASE alone and leaves $PROD's rules as they are.
 """
 import json
 import sys
@@ -10,7 +10,8 @@ sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder i
 import moirai
 
 GITHUB_ACTIONS_APP = 15368  # the check must come from GitHub Actions, not from anyone setting a status
-USAGE = "usage: setup.py [--dry-run] [--merge-queue]"
+OPTIONS = ("--dry-run", "--merge-queue", "--base-only")
+USAGE = "usage: setup.py [--dry-run] [--merge-queue] [--base-only]"
 # Merge commits, as wait.py makes without a queue. The rest are GitHub's usual values; the API has no defaults.
 MERGE_QUEUE = {
     "type": "merge_queue", "parameters": {
@@ -65,12 +66,13 @@ def existing_ruleset(rulesets, role, branch):
 def main(args):
     base, prod = moirai.setting("BASE", "beta"), moirai.setting("PROD", "main")
     check = moirai.setting("CHECK", "tests-passed")
-    if any(arg not in ("--dry-run", "--merge-queue") for arg in args):
+    if any(arg not in OPTIONS for arg in args):
         print(USAGE, file=sys.stderr)
         return 1
-    dry_run, merge_queue = "--dry-run" in args, "--merge-queue" in args
+    dry_run, merge_queue, base_only = "--dry-run" in args, "--merge-queue" in args, "--base-only" in args
+    protected = (base,) if base_only else (base, prod)
 
-    for branch in (base, prod):
+    for branch in protected:
         if not moirai.execute("gh", "api", f"{moirai.REPO}branches/{branch}", quiet=True).ok:
             print(f"No {branch} branch; create it first")
             return 1
@@ -92,6 +94,9 @@ def main(args):
         # Merge commits only: a squash makes the two branches diverge, and the next promotion conflicts.
         ("moirai-prod", prod, ruleset(f"moirai-prod: {prod}", prod, check, False, ["merge"])),
     ]
+    if base_only:
+        # Used when $PROD keeps its own process, such as a main that the feature branch reaches through a reviewed PR
+        rulesets = rulesets[:1]
     for role, branch, rules in rulesets:
         if dry_run:
             print(f"--- {rules['name']}")

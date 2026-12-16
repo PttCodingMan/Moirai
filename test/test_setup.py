@@ -41,6 +41,25 @@ class SetupTest(ScriptTest):
                 self.assertLogged("POST /rulesets moirai-prod: feat/search")
                 self.assertNotLogged("PUT")
 
+    def test_base_only_protects_a_feature_branch_and_leaves_main_alone(self):
+        self.state(branches=["main", "feat/search"], checks=["success"])
+        r = self.script("setup", "--base-only", env={"BASE": "feat/search"})
+        self.assertExit(r, 0, "created moirai-base: feat/search")
+        self.assertLogged("POST /rulesets moirai-base: feat/search")
+        self.assertNotLogged("moirai-prod")
+        self.assertLogged("delete_branch_on_merge=true")
+
+    def test_base_only_needs_no_prod_branch(self):
+        self.state(branches=["feat/search"], checks=["success"])
+        self.assertExit(self.script("setup", "--base-only", env={"BASE": "feat/search"}), 0,
+                        "created moirai-base: feat/search")
+
+    def test_base_only_dry_run_prints_only_the_base_ruleset(self):
+        self.state(branches=["main", "feat/search"], checks=["success"])
+        r = self.script("setup", "--dry-run", "--base-only", env={"BASE": "feat/search"})
+        self.assertExit(r, 0, "--- moirai-base: feat/search")
+        self.assertNotIn("moirai-prod", r.out)
+
     def test_dry_run_prints_the_rulesets_and_settings_and_changes_nothing(self):
         self.state(branches=["main", "beta"], checks=["success"])
         r = self.script("setup", "--dry-run")

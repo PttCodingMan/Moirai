@@ -11,7 +11,7 @@ A collaboration flow for several AI agents developing in the same repo at once.
 
 - **Agents don't block each other or wait for you.** Each agent opens its own PR, and once CI passes, the PR merges into `beta` by itself. Nobody waits for a review PR by PR.
 - **Everything meets on `beta`.** Every change is tested together with what's already there, so `beta` always holds all the agents' work combined.
-- **You check it in one place.** Try a version of `beta`; when it's good, promote that exact commit to `main`.
+- **You review once, not once per PR.** With eight features in flight, the usual way is eight PR reviews plus one more check after they are combined. Here you try and review one version of `beta`, already merged and passing CI, and promote that exact commit to `main`.
 
 There is no service to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus six Python scripts and a rules file that live in your repo.
 
@@ -32,6 +32,7 @@ Two PRs can each be green and still break when combined. Without Moirai both mer
 | Integration | Each PR merges once it is green on its own; together they may break | A PR must be up to date with `beta` and pass there, one at a time |
 | Broken trunk | Nobody owns it | The agent that caused it opens a fix PR and keeps at it until `beta` is green |
 | When an agent is stuck | It waits for a person to look | `wait.py` exit codes tell it what to do next |
+| Human review of N features | N PR reviews, plus a check of the combined result | One review of the combined version, after CI passes |
 | What reaches `main` | Whatever merged last | The commit a person tried and promoted |
 
 ## Model
@@ -234,7 +235,7 @@ Set with environment variables:
 
 **Open the PR before writing code.** The open PRs are the work in progress. Their titles, scopes and statuses show who is doing what, so there is no separate board to keep up.
 
-**No limit on open PRs.** A person dispatches the agents and already decides how many run at once; a script blocking them again would only leave agents idle. More parallel work means longer merge queues, more conflicts and more to review, and the person dispatching weighs those costs.
+**No limit on open PRs.** A person dispatches the agents and already decides how many run at once; a script blocking them again would only leave agents idle. More parallel work means longer merge queues, more conflicts and a bigger version to review at once, and the person dispatching weighs those costs.
 
 **Quiet PRs are marked, not closed.** An agent can drop out halfway and never close its PR. When nothing has happened on a PR for 3 hours, not even a comment, `start.py` marks it stalled so the person sees it, and `watch.py` opens an issue about it. It isn't closed automatically: everyone shares one account, so a script can't tell whether the owner is gone or waiting for a reply. The status lives on the `Status:` line of the PR body and is changed with `pr-line.py`, because `gh pr edit --body` replaces the whole body.
 
@@ -246,6 +247,7 @@ Set with environment variables:
 
 ## Limits
 
+- **One review means fewer rounds, not less code.** The combined diff is as long as the separate ones together. What you save is switching between PRs, waiting, and checking again after they are combined. If you read every line, promote more often to keep each version small, and set `RISK_PATHS` to see which changes to read first. If one feature fails, you review a newer version once it is fixed or reverted.
 - **Agents using your account can still touch `main`.** GitHub only checks the account. To really block them, give agents their own account or a GitHub App.
 - **Problems without tests go unnoticed.** When another agent breaks your feature, only a test catches it, so every feature ships with tests.
 - **Numbered files such as database migrations collide.** Give such tasks to one agent at a time.

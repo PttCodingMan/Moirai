@@ -84,7 +84,7 @@ The name comes from the three Fates of Greek myth, one for each stage:
           HEAD: ${{ github.event.pull_request.head.sha }}
   ```
 
-  The second step keeps a PR that skipped `beta` out of `main`; change the two names in it if your branches are called something else. Leave it out when you [run Moirai on a feature branch](#on-a-feature-branch-optional), where `main` keeps its own process.
+  The second step keeps a PR that skipped `beta` out of `main`; change the two names in it if your branches are called something else. Leave it out when you [run Moirai on a feature branch](#on-a-feature-branch-optional), where `main` keeps its own process. With an [`rc` branch before `main`](#with-an-rc-branch-before-main-optional), use the version shown there.
 
 > [!IMPORTANT]
 > Branch protection uses GitHub rulesets. They are free for public repos; **private repos need GitHub Pro or higher**. Without them a red PR can still merge, and the whole flow is only a convention.
@@ -179,6 +179,42 @@ To bring in changes from `main`, open a PR into `feat/search` from a branch that
 When every part has merged, create a branch from `feat/search`, revert the setup commit on it, and open the PR to `main` from that branch. After the PR merges, delete the `moirai-base: feat/search` ruleset first and then the branches, because the ruleset blocks deleting them.
 
 To do this in a fork, you need admin rights there. A fork of a public repo is public, so its rulesets are free. GitHub turns Actions off in a new fork; turn them on in the fork's Actions tab. If your clone also has the original repo as a remote, run `gh repo set-default <you>/<fork>` before anything else. Otherwise `gh`, and the scripts with it, work on the original repo, and `start.py` opens agents' PRs there as described under [Contributions from forks](#contributions-from-forks). Pushing changes under `.github/workflows` needs SSH or a token with the `workflow` scope.
+
+### With an rc branch before main (optional)
+
+Use this when people should make the last step into `main` themselves. Agents' PRs go into `beta` as usual, and `promote.py` puts a version of `beta` that a person tried into `rc`, the release candidate. When `rc` is ready, a person opens an ordinary PR from `rc` to `main`. Moirai runs on `beta` and `rc`, and `main` keeps a process of your own.
+
+1. Create `rc` from `main`: `git push origin main:rc`
+2. In the rules, change the production branch under **Branches** to `rc`. Set `BASE` and `PROD` wherever you or an agent runs the scripts, and run the setup with both. It protects `beta` and `rc` and leaves `main` alone:
+
+   ```bash
+   export BASE=beta PROD=rc
+   scripts/setup.py --dry-run
+   scripts/setup.py
+   ```
+
+3. Make CI run on pull requests to `rc` as well, and use this step in `tests-passed` in place of the one that checks PRs into `main`. It refuses a PR into `rc` that isn't on `beta`, and a PR into `main` that isn't on `rc`:
+
+   ```yaml
+      # A PR into rc must be a version of beta, and a PR into main a version of rc
+      - if: github.event_name == 'pull_request' && (github.base_ref == 'rc' || github.base_ref == 'main')
+        run: |
+          from=$([ "$GITHUB_BASE_REF" = rc ] && echo beta || echo rc)
+          extra=$(gh api "repos/$GITHUB_REPOSITORY/compare/$from...$HEAD" --jq .ahead_by)
+          echo "Commits in this PR that are not on $from: $extra"
+          test "$extra" = 0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+   ```
+
+4. Protect `main` with a ruleset of your own under Settings → Rules → Rulesets: block deletions and force pushes, require a pull request with merge commits as the only merge method, and require the `tests-passed` check. Require approvals too if someone other than the PR's author releases; GitHub doesn't let authors approve their own PRs.
+
+To release, open a PR from `rc` to `main` and merge it with a merge commit. A squash makes the two branches diverge, and the next release conflicts. Keep `rc` after the merge; its ruleset stops GitHub from deleting it with the other merged branches.
+
+An urgent fix takes the same way through `beta` and `rc`, because the CI step refuses a PR into `main` from anywhere else.
+
+The watch workflow runs from `main`, the default branch, so a new version of the scripts reaches it only with the next release.
 
 ## Usage
 

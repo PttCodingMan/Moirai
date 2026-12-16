@@ -78,6 +78,9 @@ def fake_gh(a, stdin, timeout=None):
     method = opt("-X") or "GET"
     body = stdin if "--input" in a else ""
     log(method, path, json.loads(body)["name"] if body else "", *[a[i + 1] for i, x in enumerate(a) if x in ("-f", "-F")])
+    # rules_error: what GitHub answers every ruleset call with, such as the plan error of a private repo on GitHub Free
+    if path.startswith("/rules") and S.get("rules_error"):
+        raise Fail(S["rules_error"])
     if method != "GET":
         if "update-branch" in path:
             if S.get("update_conflict"):

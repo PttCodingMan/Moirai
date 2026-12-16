@@ -98,7 +98,7 @@ The name comes from the three Fates of Greek myth, one for each stage:
   The second step keeps a PR that skipped `beta` out of `main`, unless it comes from a `hotfix/` branch (see [Hotfix](#hotfix)); change the two names in it if your branches are called something else. Leave it out when you [run Moirai on a feature branch](#on-a-feature-branch-optional), where `main` keeps its own process. With an [`rc` branch before `main`](#with-an-rc-branch-before-main-optional), use the version shown there.
 
 > [!IMPORTANT]
-> Branch protection uses GitHub rulesets. They are free for public repos; **private repos need GitHub Pro or higher**. Without them a red PR can still merge, and the whole flow is only a convention.
+> Branch protection uses GitHub rulesets. They are free for public repos; **private repos need GitHub Pro or higher**. Without them a red PR can still merge, and `setup.py` and `wait.py` stop with a message that says the plan is the cause.
 
 ## Set up
 
@@ -262,7 +262,7 @@ Once the PR merges, `wait.py` prints how long it took from ready to merged and h
 | 5 | Conflict | Pull, merge `origin/beta`, resolve, rerun the tests |
 | 6 | The PR is ready, but you can't write to the repo, so a maintainer merges it | Tell the person who gave you the task; keep your worktree until the PR merges |
 | 7 | CI waits for a person to approve its run, as GitHub requires for a first-time contributor's PR from a fork | Tell the person who gave you the task, with the run link. Once it is approved, run `wait.py` again |
-| 8 | `wait.py` failed, for example GitHub unreachable or a wrong `WORKFLOW` | Run it again; if it's still 8, tell the person who gave you the task |
+| 8 | `wait.py` failed, for example GitHub unreachable, a wrong `WORKFLOW`, or a private repo whose plan has no rulesets | Run it again; if it's still 8, tell the person who gave you the task. If the message says the plan has no rulesets, don't run it again; tell them right away |
 | 9 | Red, but `beta` already was: the PR is red on a red `beta`, failed in the merge queue while `beta` was red, or merged into a red `beta` | Not yours unless the PR is the fix. Don't fix it; run `scripts/wait.py <PR> --wait-red` and start your next task while it waits |
 
 With `--wait-red`, `wait.py` keeps waiting while `beta` is red instead of ending with 9. Once the fix merges, it brings the PR up to date, retests it and merges it as usual. If your own PR turned `beta` red, it waits only while an open PR claims the fix; with none for `GRACE_MIN` minutes, it ends with 3.

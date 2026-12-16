@@ -282,7 +282,7 @@ If `main` has commits that didn't come from `beta`, such as a PR opened straight
 
 Changes that reach `beta` while you are trying it stay out. `beta` is promoted as a whole and you can't pick items out of it, so if one item fails, wait until it is fixed or reverted and try the newer version.
 
-`promote.py` marks the changes to read first and lists the files under them. These are changes under `.github/` and `scripts/`, and tests that lost lines: a PR is tested with the CI files and tests it brings, so an agent can turn its own PR green by changing them. New tests aren't marked, so a test that was only switched off with an added line isn't either.
+`promote.py` marks the changes to read first and lists the files under them. These are changes under `.github/` and `scripts/`, and tests that lost lines: a PR is tested with the CI files and tests it brings, so an agent can turn its own PR green by changing them. New tests aren't marked, and a changed line, such as a new import or another expected value, doesn't count as lost. So a test switched off with an added line isn't marked, and neither is one rewritten into a similar test.
 
 To mark other paths instead of `.github/` and `scripts/`, set `RISK_PATHS`. Tests that lost lines are marked either way:
 

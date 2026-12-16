@@ -4,6 +4,7 @@ An agent runs it only as rules.md says under Promote: it shows the person the li
 """
 import json
 import sys
+from difflib import SequenceMatcher
 
 sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
 import moirai
@@ -19,15 +20,40 @@ RISK_PATHS = ".github/ scripts/"
 # Where the common languages and test runners keep tests
 TEST_FILES = [f":(glob)**/{name}" for name in (
     "test/**", "tests/**", "__tests__/**", "test_*", "*_test.*", "*.test.*", "*.spec.*", "*Test.*", "*Tests.*")]
+# git shows a changed line as removed and added again; an added line this close to a removed one is that change.
+# A new import or another expected value scores above 0.9, an assertion turned into assertTrue(True) or pass below 0.6.
+SIMILAR = 0.75
 
 
 def changed_files(commit, paths):
     """The files the commit changed under these pathspecs, each with the number of lines it removed"""
     # Without rename detection a moved test shows as removed, which is right: CI may not run it in its new place.
     # The root commit has no parent to compare with.
-    out = moirai.execute("git", "diff", "--numstat", "--no-renames", f"{commit}^", commit, "--", *paths, quiet=True).out
-    files = [line.split("\t", 2) for line in out.splitlines()]
+    # -z keeps names as they are; otherwise git quotes non-ASCII ones, and they no longer match as a pathspec
+    out = moirai.execute("git", "diff", "--numstat", "-z", "--no-renames", f"{commit}^", commit, "--", *paths,
+                         quiet=True).out
+    files = [record.split("\t", 2) for record in out.split("\0") if record]
     return {path: 0 if removed == "-" else int(removed) for _, removed, path in files}
+
+
+def removed_lines(commit, path):
+    """The lines the commit removed from this file that no added line in the same hunk resembles"""
+    diff = moirai.run("git", "diff", "-U0", "--no-renames", f"{commit}^", commit, "--", f":(literal){path}")
+    hunks = diff.split("\n@@")[1:]
+    return sum(unmatched(hunk.splitlines()[1:]) for hunk in hunks)
+
+
+def unmatched(hunk):
+    added = [line[1:].strip() for line in hunk if line.startswith("+")]
+    count = 0
+    for line in (line[1:].strip() for line in hunk if line.startswith("-")):
+        # Each added line stands for one changed line, so five removed assertions and one new one still count four
+        match = next((a for a in added if SequenceMatcher(None, line, a).ratio() >= SIMILAR), None)
+        if match is None:
+            count += 1
+        else:
+            added.remove(match)
+    return count
 
 
 def risks(commit, risk_paths):
@@ -35,8 +61,8 @@ def risks(commit, risk_paths):
     found = {path: path for path in changed_files(commit, risk_paths)}
     # Every feature adds tests, so only removed lines stand out
     for path, removed in changed_files(commit, TEST_FILES).items():
-        if removed:
-            found[path] = f"{path} (test lines removed: {removed})"
+        if removed and (lost := removed_lines(commit, path)):
+            found[path] = f"{path} (test lines removed: {lost})"
     return [found[path] for path in sorted(found)]
 
 

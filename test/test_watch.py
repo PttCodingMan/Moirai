@@ -6,7 +6,6 @@ GREEN = run("success", "g0000001", 10, hours=3)
 RED_RECENTLY = [run("failure", "r0000002", 52, hours=0.5), GREEN]
 RED_2H = [run("failure", "r0000002", 52, hours=0.5), run("timed_out", "r0000001", 50, hours=2.5), GREEN]
 QUIET = pull(10, "Quiet", hours=3.05)
-ALMOST = pull(11, "Almost", hours=2.95)
 FIX = pull(12, "Fix red beta", body="Scope: beta red at r000000 after #8\nStatus: started", hours=0.1)
 TITLE = "Plyline: beta needs a person"
 
@@ -41,7 +40,8 @@ class WatchTest(ScriptTest):
         self.assertLogged("issue create")
 
     def test_a_stalled_pr_opens_an_issue_listing_it(self):
-        self.watch(pulls=[QUIET, ALMOST])
+        # Made here, not at import: by the time a slow runner gets to this test, 3 minutes may have passed
+        self.watch(pulls=[QUIET, pull(11, "Almost", hours=2.95)])
         self.assertLogged("issue create")
         self.assertLogged("[stalled 3h] #10 Quiet")
         self.assertNotLogged("#11")

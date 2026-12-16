@@ -124,6 +124,28 @@ class RiskPathsTest(ScriptTest):
                 self.commit(path, "1\n")
                 self.assertIn(f"      {path} (test lines removed: 2)", self.listed())
 
+    def test_leaves_a_test_with_changed_lines_unmarked(self):
+        self.commit("test/a.py", "from m import a, b\n\nassertEqual(a(1, 2), 3)\n")
+        self.commit("test/a.py", "from m import a, b, c\n\nassertEqual(a(1, 2), 4)\n")
+        self.assertFalse(any("test/a.py" in line for line in self.listed() if line.startswith("      ")))
+
+    def test_counts_only_removed_lines_that_no_added_line_resembles(self):
+        self.commit("test/a.py", "".join(f"assertEqual(f({n}), {n})\n" for n in range(1, 6)))
+        self.commit("test/a.py", "assertEqual(f(1), 0)\n")
+        self.assertIn("      test/a.py (test lines removed: 4)", self.listed())
+
+    def test_marks_tests_with_non_ascii_names(self):
+        self.commit("test/測試.py", "1\n2\n")
+        self.commit("test/測試.py", "1\n")
+        self.assertIn("      test/測試.py (test lines removed: 1)", self.listed())
+
+    def test_marks_a_test_moved_to_another_file(self):
+        self.commit("test/a.py", "assertEqual(f(1), 1)\nassertEqual(f(2), 2)\n")
+        self.git("mv", "test/a.py", "test/b.py")
+        self.git("commit", "-q", "-m", "move a test")
+        self.git("push", "-q", "origin", "beta")
+        self.assertIn("      test/a.py (test lines removed: 2)", self.listed())
+
     def test_marks_removed_tests_whatever_the_risky_paths(self):
         self.commit("test/a.py", "1\n2\n")
         self.git("rm", "-q", "test/a.py")

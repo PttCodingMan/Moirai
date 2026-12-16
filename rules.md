@@ -55,7 +55,7 @@ In these rules, `beta` and `main` stand for the two branches named above. If tho
     - Otherwise it isn't yours. Don't fix it in your PR and don't open a fix PR for it.
     - If your PR isn't merged, compare its failures with the `beta` run `wait.py` names (`gh pr checks <PR>`, `gh run view <run> --log-failed`). Anything that fails only in your PR is yours: fix and push it.
     - Run `scripts/start.py` and apply the red `beta` rule under **Start**. If fixing `beta` becomes your task, it comes first.
-    - Run `scripts/wait.py <PR> --wait-red` in the background and act on its exit code. It waits for `beta` to be fixed instead of ending with 3 or 9. You can start your next task while it waits. Use `--wait-red` only where these rules say so.
+    - Run `scripts/wait.py <PR> --wait-red` in the background and act on its exit code. It waits for `beta` to be fixed instead of ending with 9. If it ends with 3, your PR merged and turned `beta` red, and nobody is on the fix: it's yours. You can start your next task while it waits. Use `--wait-red` only where these rules say so.
   - 5 (conflict): run `git pull --no-rebase`, merge `origin/beta`, resolve, rerun the tests, push, wait again.
   - 6 (you can't write to the repo, so a maintainer merges it): tell the person who gave you the task that the PR is ready for a maintainer, and stop. Keep your worktree until the PR merges.
   - 7 (CI waits for a person to approve its run): tell the person who gave you the task, with the run link `wait.py` printed. Approving lets the PR's code run in CI, so only a person does it, after reading the changes. Once it is approved, run `scripts/wait.py <PR>` again.

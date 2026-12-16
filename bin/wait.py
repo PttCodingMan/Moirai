@@ -554,8 +554,12 @@ class GitLabWaiter(Waiter):
             self.finish(Exit(8, f"PR #{self.pr} comes from a fork, so its branch can't be updated here: ask its"
                                 f" author to merge {self.base} into the branch and push"))
         error = gitlab.update_branch(pull["head"]["ref"], pull["head"]["sha"], self.base)
-        # The branch is gone once the merge request merged, which fails the push
-        if error is None or self.load_pull()["merged"]:
+        if error is None:
+            return False
+        # The branch is gone once the merge request merged, and another wait.py may have updated it first;
+        # either fails the push
+        now = self.load_pull()
+        if now["merged"] or now["head"]["sha"] != pull["head"]["sha"]:
             return False
         if error == gitlab.CONFLICT:
             return True

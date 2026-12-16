@@ -208,6 +208,13 @@ class UpdateTest(GitLabWaitTest):
         self.assertEqual(self.remote_parents("b1"), [self.git("rev-parse", "b1~1")])
         self.assertEqual(self.git("rev-parse", "origin/b1"), head)
 
+    def test_looks_again_when_another_wait_updated_the_branch_first(self):
+        # Every wait.py behind this one updates the merge request whose turn it is, so its own update may come second
+        head = self.branch("b1")
+        stale = self.git("rev-parse", "b1~1")
+        self.state(mr=mr(sha=stale), behind=[stale], mrs=[], then=[{"sha": head}])
+        self.assertExit(self.wait(env=WAIT0), 4, "Timed out")
+
     def test_a_merge_request_from_a_fork_isnt_updated_here(self):
         self.state(mr=mr(source_project_id=9), behind=["h"], mrs=[])
         self.assertExit(self.wait(), 8, "comes from a fork")

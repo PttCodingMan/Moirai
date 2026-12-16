@@ -1,6 +1,6 @@
 import unittest
 
-from mathutil import clamp, mean, median, mode, sign
+from mathutil import clamp, cube, mean, median, mode, sign
 
 
 class MeanTest(unittest.TestCase):
@@ -47,6 +47,11 @@ class ClampTest(unittest.TestCase):
 class SignTest(unittest.TestCase):
     def test_gives_the_sign_of_a_number(self):
         self.assertEqual([sign(-4), sign(0), sign(2.5)], [-1, 0, 1])
+
+
+class CubeTest(unittest.TestCase):
+    def test_raises_to_the_third_power(self):
+        self.assertEqual([cube(-2), cube(0), cube(3)], [-8, 0, 27])
 
 
 if __name__ == "__main__":

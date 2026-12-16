@@ -4,7 +4,7 @@ Small programs for trying the Moirai flow. The three modules are unrelated and e
 
 | File | Functions |
 |---|---|
-| `textutil.py` | `slugify`, `word_count` |
+| `textutil.py` | `slugify`, `word_count`, `truncate` |
 | `mathutil.py` | `mean`, `median` |
 | `listutil.py` | `chunk`, `dedupe` |
 

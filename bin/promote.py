@@ -8,11 +8,11 @@ import sys
 from difflib import SequenceMatcher
 
 sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
-import moirai
+import plyline
 
 
 def is_ancestor(commit, of):
-    return moirai.execute("git", "merge-base", "--is-ancestor", commit, of, quiet=True).ok
+    return plyline.execute("git", "merge-base", "--is-ancestor", commit, of, quiet=True).ok
 
 
 # An agent's PR runs the CI files and tests the PR itself brings, so it can turn itself green by changing them.
@@ -33,7 +33,7 @@ def changed_files(commit, paths):
     # Without rename detection a moved test shows as removed, which is right: CI may not run it in its new place.
     # The root commit has no parent to compare with.
     # -z keeps names as they are; otherwise git quotes non-ASCII ones, and they no longer match as a pathspec
-    out = moirai.execute("git", "diff", "--numstat", "-z", "--no-renames", f"{commit}^", commit, "--", *paths,
+    out = plyline.execute("git", "diff", "--numstat", "-z", "--no-renames", f"{commit}^", commit, "--", *paths,
                          quiet=True).out
     files = [record.split("\t", 2) for record in out.split("\0") if record]
     return {path: 0 if removed == "-" else int(removed) for _, removed, path in files}
@@ -41,7 +41,7 @@ def changed_files(commit, paths):
 
 def removed_lines(commit, path):
     """The lines the commit removed from this file that no added line in the same hunk resembles"""
-    diff = moirai.run("git", "diff", "-U0", "--no-renames", f"{commit}^", commit, "--", f":(literal){path}")
+    diff = plyline.run("git", "diff", "-U0", "--no-renames", f"{commit}^", commit, "--", f":(literal){path}")
     hunks = diff.split("\n@@")[1:]
     return sum(unmatched(hunk.splitlines()[1:]) for hunk in hunks)
 
@@ -65,7 +65,7 @@ def described(subject):
     if not found:
         return subject
     # Only the list reads better with it, so a PR GitHub can't show now keeps the subject and promoting goes on
-    pull = moirai.execute("gh", "api", f"{moirai.REPO}pulls/{found[1]}", quiet=True)
+    pull = plyline.execute("gh", "api", f"{plyline.REPO}pulls/{found[1]}", quiet=True)
     return f"#{found[1]} {json.loads(pull.out)['title']}" if pull.ok else subject
 
 
@@ -80,12 +80,12 @@ def risks(commit, risk_paths):
 
 
 def main(args):
-    moirai.github_only("promote.py")
+    plyline.github_only("promote.py")
     if not args or not args[0]:
         sys.exit("verified commit required")
-    base, prod = moirai.setting("BASE", "beta"), moirai.setting("PROD", "main")
-    moirai.run("git", "fetch", "-q", "origin", prod, base)
-    sha = moirai.run("git", "rev-parse", "--verify", f"{args[0]}^{{commit}}").strip()
+    base, prod = plyline.setting("BASE", "beta"), plyline.setting("PROD", "main")
+    plyline.run("git", "fetch", "-q", "origin", prod, base)
+    sha = plyline.run("git", "rev-parse", "--verify", f"{args[0]}^{{commit}}").strip()
     if not is_ancestor(sha, f"origin/{base}"):
         print(f"{sha} is not on {base}")
         return 1
@@ -94,14 +94,14 @@ def main(args):
         return 0
 
     # Only merges of $BASE belong on $PROD; anything else got there around $BASE, and nobody tried it with this version
-    if missing := moirai.run("git", "log", "--no-merges", "--format=%h %s", f"{sha}..origin/{prod}").splitlines():
+    if missing := plyline.run("git", "log", "--no-merges", "--format=%h %s", f"{sha}..origin/{prod}").splitlines():
         print(f"Already in {prod} but not in this version, so never tried together with it:")
         for summary in missing:
             print(f"  {summary}")
 
     print(f"Changes going into {prod}:")
-    risk_paths = moirai.setting("RISK_PATHS", RISK_PATHS).split()
-    for line in moirai.run("git", "log", "--first-parent", "--format=%H %h %s", f"origin/{prod}..{sha}").splitlines():
+    risk_paths = plyline.setting("RISK_PATHS", RISK_PATHS).split()
+    for line in plyline.run("git", "log", "--first-parent", "--format=%H %h %s", f"origin/{prod}..{sha}").splitlines():
         commit, short, subject = line.split(" ", 2)
         summary = f"{short} {described(subject)}"
         hits = risks(commit, risk_paths)
@@ -115,19 +115,19 @@ def main(args):
         return 1
 
     branch = f"promote/{sha[:7]}"
-    moirai.run("git", "push", "-q", "origin", f"{sha}:refs/heads/{branch}")
-    if not json.loads(moirai.run("gh", "pr", "list", "--head", branch, "--base", prod, "--state", "open", "--json", "number")):
-        print(moirai.run("gh", "pr", "create", "--base", prod, "--head", branch, "--title", f"Promote {base} {sha[:7]} to {prod}",
+    plyline.run("git", "push", "-q", "origin", f"{sha}:refs/heads/{branch}")
+    if not json.loads(plyline.run("gh", "pr", "list", "--head", branch, "--base", prod, "--state", "open", "--json", "number")):
+        print(plyline.run("gh", "pr", "create", "--base", prod, "--head", branch, "--title", f"Promote {base} {sha[:7]} to {prod}",
                          "--body", f"Verified on {base} at {sha}."), end="")
     # Tested on $BASE already, the PR can often merge the moment it opens, and then GitHub refuses auto-merge: merge it directly.
     # A direct merge goes through the ruleset too and skips no check.
-    if moirai.execute("gh", "pr", "merge", branch, "--auto", "--merge", "--match-head-commit", sha, quiet=True).ok:
+    if plyline.execute("gh", "pr", "merge", branch, "--auto", "--merge", "--match-head-commit", sha, quiet=True).ok:
         print(f"Will merge into {prod} once CI passes")
     else:
-        moirai.run("gh", "pr", "merge", branch, "--merge", "--match-head-commit", sha)
+        plyline.run("gh", "pr", "merge", branch, "--merge", "--match-head-commit", sha)
         print(f"Merged into {prod}")
     return 0
 
 
 if __name__ == "__main__":
-    moirai.launch(main)
+    plyline.launch(main)

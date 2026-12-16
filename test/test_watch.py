@@ -8,12 +8,12 @@ RED_2H = [run("failure", "r0000002", 52, hours=0.5), run("timed_out", "r0000001"
 QUIET = pull(10, "Quiet", hours=3.05)
 ALMOST = pull(11, "Almost", hours=2.95)
 FIX = pull(12, "Fix red beta", body="Scope: beta red at r000000 after #8\nStatus: started", hours=0.1)
-TITLE = "Moirai: beta needs a person"
+TITLE = "Plyline: beta needs a person"
 
 
 def issue(keys, number=20):
     """The watch issue that already notified about the given keys"""
-    return {"number": number, "title": TITLE, "body": f"x\n\n<!-- moirai-watch: {keys} -->"}
+    return {"number": number, "title": TITLE, "body": f"x\n\n<!-- plyline-watch: {keys} -->"}
 
 
 class WatchTest(ScriptTest):
@@ -63,6 +63,14 @@ class WatchTest(ScriptTest):
     def test_a_situation_that_cleared_and_came_back_is_reported_again(self):
         self.watch(pulls=[QUIET], issues=[issue("red")])
         self.assertLogged("issue comment 20 --body [stalled 3h] #10")
+
+    def test_takes_over_the_issue_moirai_opened(self):
+        # Moirai is this project's former name
+        old = {"number": 20, "title": "Moirai: beta needs a person", "body": "x\n\n<!-- moirai-watch: #10 -->"}
+        self.watch(pulls=[QUIET], issues=[old])
+        self.assertLogged(f"issue edit 20 --title {TITLE}")
+        self.assertNotLogged("issue create")
+        self.assertNotLogged("issue comment")
 
     def test_closes_the_issue_when_all_is_clear(self):
         self.watch(issues=[issue("red #10")])

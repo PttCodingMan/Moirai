@@ -1,4 +1,4 @@
-"""GitLab's API for the Moirai scripts, through glab.
+"""GitLab's API for the Plyline scripts, through glab.
 
 Replies come back with the field names of the GitHub replies the scripts read, and only those fields,
 so the flow logic in the scripts is the same on both forges.
@@ -7,7 +7,7 @@ import json
 import re
 import sys
 
-import moirai
+import plyline
 
 PROJECT = "projects/:id"  # glab fills in :id from the current repo's remote
 
@@ -17,10 +17,10 @@ DRAFT_PREFIX = re.compile(r"^\s*(?:\[draft\]|\(draft\)|draft:)\s*", re.IGNORECAS
 
 def api(path, *args, stdin=None):
     """Calls the GitLab REST API for the current project and returns the parsed JSON, or None for an empty reply"""
-    result = moirai.execute("glab", "api", f"{PROJECT}/{path}", *args, stdin=stdin, quiet=True)
+    result = plyline.execute("glab", "api", f"{PROJECT}/{path}", *args, stdin=stdin, quiet=True)
     if not result.ok:
         sys.stderr.write(result.err)
-        raise moirai.CommandFailed(f"glab api {path} exited with {result.code}")
+        raise plyline.CommandFailed(f"glab api {path} exited with {result.code}")
     return json.loads(result.out) if result.out.strip() else None
 
 
@@ -109,19 +109,19 @@ def marked_ready(iid, *, latest):
 
 def merge_when_green(iid, sha):
     """Turns on auto-merge for that head; returns "merged" when GitLab merged at once, "on", or why GitLab refused"""
-    result = moirai.execute("glab", "api", "-X", "PUT", f"{PROJECT}/merge_requests/{iid}/merge",
+    result = plyline.execute("glab", "api", "-X", "PUT", f"{PROJECT}/merge_requests/{iid}/merge",
                             "-f", "auto_merge=true", "-f", f"sha={sha}", quiet=True)
     # 405 while GitLab still checks the merge request after a push; the others when it moved meanwhile
     if not result.ok and re.search(r"\(HTTP (405|406|409|422)\)", result.err):
         return result.err.strip()
     if not result.ok:
         sys.stderr.write(result.err)
-        raise moirai.CommandFailed(f"glab api merge_requests/{iid}/merge exited with {result.code}")
+        raise plyline.CommandFailed(f"glab api merge_requests/{iid}/merge exited with {result.code}")
     return "merged" if json.loads(result.out)["state"] == "merged" else "on"
 
 
 def cancel_auto_merge(iid):
-    moirai.execute("glab", "api", "-X", "POST", f"{PROJECT}/merge_requests/{iid}/cancel_merge_when_pipeline_succeeds",
+    plyline.execute("glab", "api", "-X", "POST", f"{PROJECT}/merge_requests/{iid}/cancel_merge_when_pipeline_succeeds",
                    quiet=True)
 
 
@@ -131,24 +131,24 @@ def update_branch(branch, head, base):
 
     GitLab's API only rebases, which rewrites the branch under the agents' git pull --no-rebase.
     """
-    listed = moirai.execute("git", "ls-remote", "origin", f"refs/heads/{base}", quiet=True)
+    listed = plyline.execute("git", "ls-remote", "origin", f"refs/heads/{base}", quiet=True)
     if not listed.ok or not listed.out.strip():
         return listed.err.strip() or f"origin has no {base}"
     base_sha = listed.out.split()[0]
     # Only the objects: worktrees share their refs, and another wait.py may be fetching at the same moment
-    fetched = moirai.execute("git", "fetch", "-q", "--no-write-fetch-head", "--refmap=", "origin",
+    fetched = plyline.execute("git", "fetch", "-q", "--no-write-fetch-head", "--refmap=", "origin",
                              f"refs/heads/{base}", f"refs/heads/{branch}", quiet=True)
     if not fetched.ok:
         return fetched.err.strip()
-    tree = moirai.execute("git", "merge-tree", "--write-tree", head, base_sha, quiet=True)
+    tree = plyline.execute("git", "merge-tree", "--write-tree", head, base_sha, quiet=True)
     if tree.code == 1:
         return CONFLICT
     if not tree.ok:
         return (tree.err or tree.out).strip()
-    commit = moirai.execute("git", "commit-tree", tree.out.split()[0], "-p", head, "-p", base_sha,
+    commit = plyline.execute("git", "commit-tree", tree.out.split()[0], "-p", head, "-p", base_sha,
                             "-m", f"Merge branch '{base}' into {branch}", quiet=True)
     if not commit.ok:
         return commit.err.strip()
-    pushed = moirai.execute("git", "push", "-q", "origin", f"{commit.out.strip()}:refs/heads/{branch}",
+    pushed = plyline.execute("git", "push", "-q", "origin", f"{commit.out.strip()}:refs/heads/{branch}",
                             f"--force-with-lease=refs/heads/{branch}:{head}", quiet=True)
     return None if pushed.ok else pushed.err.strip()

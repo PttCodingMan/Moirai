@@ -68,8 +68,8 @@ def fake_gh(a, stdin, timeout=None):
         return {"data": {"repository": {"ref": {"target": {"committedDate": S.get("beta_moved", "2026-12-15T06:00:00Z")}},
                                         "pullRequests": {"nodes": S.get("queue", [])}}}}
 
-    if "repos/moirai-flow/Moirai/releases/latest" in a:
-        log("GET moirai release")
+    if "repos/plyline-flow/Plyline/releases/latest" in a:
+        log("GET plyline release")
         # A reply slower than the caller's timeout never arrives; without a timeout it does, however late
         if S.get("release_delay_s", 0) > (timeout or float("inf")):
             raise subprocess.TimeoutExpired(a, timeout)
@@ -92,7 +92,9 @@ def fake_gh(a, stdin, timeout=None):
             S["behind"] = 0
             S["checks"] = []  # a new head with no results yet
         out = json.loads(body) if body else {"allow_auto_merge": True, "delete_branch_on_merge": True}
-        if body:
+        if body and "rules" not in out:  # a rename
+            S["rulesets"][int(path.rsplit("/", 1)[1]) - 1] = out["name"]
+        elif body:
             S.setdefault("ruleset_rules", {})[out["name"]] = [rule["type"] for rule in out["rules"]]
         if re.fullmatch(r"/pulls/\d+", path):
             S["pull"]["body"] = opt("-f").split("=", 1)[1]
@@ -174,9 +176,9 @@ def main():
     script = Path(sys.argv[1]).resolve()
     sys.argv = [str(script), *sys.argv[2:]]
     sys.path.insert(0, str(script.parent))
-    import moirai
+    import plyline
 
-    spawn = moirai._spawn
+    spawn = plyline._spawn
 
     def spawn_with_fake_gh(args, stdin, capture_stderr, timeout=None):
         if args[0] not in ("gh", "glab"):
@@ -195,7 +197,7 @@ def main():
         text = "" if out is None else out if isinstance(out, str) else json.dumps(out, ensure_ascii=False) + "\n"
         return 0, text.encode("utf-8"), b""
 
-    moirai._spawn = spawn_with_fake_gh
+    plyline._spawn = spawn_with_fake_gh
     runpy.run_path(str(script), run_name="__main__")
 
 

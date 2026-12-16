@@ -2,7 +2,7 @@ import unittest
 
 from support import ScriptTest, ago, load
 
-moirai = load("moirai")
+plyline = load("plyline")
 
 GITLAB = {"FORGE": "gitlab"}
 
@@ -24,28 +24,28 @@ class ForgeTest(unittest.TestCase):
     def test_a_host_named_gitlab_is_gitlab(self):
         for url in ("git@gitlab.com:o/r.git", "https://gitlab.example.com/o/r.git",
                     "ssh://git@gitlab.corp:2222/o/r.git", "https://oauth2:t@gitlab.corp/o/r"):
-            self.assertEqual(moirai.forge_of(url), "gitlab", url)
+            self.assertEqual(plyline.forge_of(url), "gitlab", url)
 
     def test_any_other_host_is_github(self):
         for url in ("git@github.com:o/r.git", "https://github.com/o/r.git", "https://ghe.corp/o/r.git"):
-            self.assertEqual(moirai.forge_of(url), "github", url)
+            self.assertEqual(plyline.forge_of(url), "github", url)
 
     def test_only_the_host_counts(self):
-        self.assertEqual(moirai.forge_of("https://github.com/gitlab/gitlab.git"), "github")
+        self.assertEqual(plyline.forge_of("https://github.com/gitlab/gitlab.git"), "github")
 
 
 class GitLabTimeAndRunTest(unittest.TestCase):
     def test_gitlab_timestamps_parse_like_githubs(self):
-        github = moirai.parse_time("2026-12-15T06:00:00Z")
-        self.assertEqual(moirai.parse_time("2026-12-15T06:00:00.000Z"), github)
-        self.assertEqual(moirai.parse_time("2026-12-15T06:00:00.000+00:00"), github)
-        self.assertEqual(moirai.parse_time("2026-12-15T14:00:00.000+08:00"), github)
+        github = plyline.parse_time("2026-12-15T06:00:00Z")
+        self.assertEqual(plyline.parse_time("2026-12-15T06:00:00.000Z"), github)
+        self.assertEqual(plyline.parse_time("2026-12-15T06:00:00.000+00:00"), github)
+        self.assertEqual(plyline.parse_time("2026-12-15T14:00:00.000+08:00"), github)
 
     def test_pipeline_statuses_judge_like_workflow_runs(self):
         for status, kind in (("success", "green"), ("failed", "red"), ("running", "running"), ("pending", "running"),
                              ("created", "running"), ("preparing", "running"), ("waiting_for_resource", "running"),
                              ("scheduled", "running"), ("canceled", None), ("skipped", None), ("manual", None)):
-            self.assertEqual(moirai.run_kind({"status": status}), kind, status)
+            self.assertEqual(plyline.run_kind({"status": status}), kind, status)
 
 
 class GitLabTest(ScriptTest):

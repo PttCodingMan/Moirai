@@ -20,7 +20,7 @@ from typing import NamedTuple, Optional
 
 sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
 import gitlab
-import moirai
+import plyline
 
 USAGE = "usage: wait.py <PR number> [--wait-red]"
 # A branch just updated takes a moment before its CI shows up; for this many seconds it counts as being tested
@@ -39,7 +39,7 @@ def first_red_check(check_runs):
 
 def latest_result(runs):
     """The kind of the newest run with a result, and that run; ("none", None) without one"""
-    return next(((kind, run) for run in runs if (kind := moirai.run_kind(run))), ("none", None))
+    return next(((kind, run) for run in runs if (kind := plyline.run_kind(run))), ("none", None))
 
 
 class Queued(NamedTuple):
@@ -74,7 +74,7 @@ def turn_started(node, commit, base_moved):
     times = [base_moved, node["autoMergeRequest"]["enabledAt"]]
     if commit["parents"]["totalCount"] > 1:
         times.append(commit["committedDate"])
-    return max(moirai.parse_time(t) for t in times if t)  # GitHub may leave enabledAt empty
+    return max(plyline.parse_time(t) for t in times if t)  # GitHub may leave enabledAt empty
 
 
 def github_queue(nodes, base_moved):
@@ -92,7 +92,7 @@ def github_queue(nodes, base_moved):
         if ci in ("FAILURE", "ERROR"):
             continue
         behind_by = ((n["headRef"] or {}).get("compare") or {}).get("aheadBy") or 0
-        queued.append(Queued(n["number"], behind_by > 0, ci == "PENDING", moirai.parse_time(commit["committedDate"]),
+        queued.append(Queued(n["number"], behind_by > 0, ci == "PENDING", plyline.parse_time(commit["committedDate"]),
                              turn_started(n, commit, base_moved)))
     return queued
 
@@ -115,7 +115,7 @@ query($owner: String!, $repo: String!, $base: String!) {
 
 def open_prs(base):
     """The open PRs into $BASE, and when $BASE last moved"""
-    out = moirai.run("gh", "api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-f", f"base={base}",
+    out = plyline.run("gh", "api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-f", f"base={base}",
                      "-f", f"query={QUEUE_QUERY}")
     found = json.loads(out)["data"]["repository"]
     return found["pullRequests"]["nodes"], found["ref"]["target"]["committedDate"]
@@ -141,11 +141,11 @@ class QueueState(NamedTuple):
 
 
 def has_merge_queue(base):
-    return any(rule["type"] == "merge_queue" for rule in moirai.api(f"rules/branches/{base}"))
+    return any(rule["type"] == "merge_queue" for rule in plyline.api(f"rules/branches/{base}"))
 
 
 def queue_state(pr):
-    out = moirai.run("gh", "api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F", f"pr={pr}",
+    out = plyline.run("gh", "api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F", f"pr={pr}",
                      "-f", f"query={QUEUE_STATE_QUERY}")
     node = json.loads(out)["data"]["repository"]["pullRequest"]
     removals = node["timelineItems"]["nodes"]
@@ -171,7 +171,7 @@ def base_verdict(runs, contains, *, pr, base, wait_red, late):
                 # Runs come newest first and $BASE's history can't be rewritten:
                 # if this one lacks the PR, the older ones do too, so stop comparing
                 inside = False
-        kind = moirai.run_kind(run)
+        kind = plyline.run_kind(run)
         if kind is None:
             continue  # cancelled, skipped, neutral and the like tested nothing; look at the one before
         if not inside:
@@ -204,13 +204,13 @@ class Waiter:
     def __init__(self, pr, wait_red):
         self.pr = pr
         self.wait_red = wait_red
-        self.base = moirai.setting("BASE", "beta")
-        self.check = moirai.setting("CHECK", "tests-passed")
-        self.workflow = moirai.setting("WORKFLOW", "ci.yml")
-        self.every = int(moirai.setting("EVERY", "30"))
-        self.end = time.time() + int(moirai.setting("WAIT_MIN", "90")) * 60
-        self.grace_min = int(moirai.setting("GRACE_MIN", "5"))
-        self.turn_min = int(moirai.setting("TURN_MIN", "30"))
+        self.base = plyline.setting("BASE", "beta")
+        self.check = plyline.setting("CHECK", "tests-passed")
+        self.workflow = plyline.setting("WORKFLOW", "ci.yml")
+        self.every = int(plyline.setting("EVERY", "30"))
+        self.end = time.time() + int(plyline.setting("WAIT_MIN", "90")) * 60
+        self.grace_min = int(plyline.setting("GRACE_MIN", "5"))
+        self.turn_min = int(plyline.setting("TURN_MIN", "30"))
         self.handled_removal = None  # the queue's latest removal this wait has dealt with
         self.red_removal = None  # a removal while $BASE was red, queued again with --wait-red once it is fixed
         self.can_push = None  # read once, when first needed
@@ -228,34 +228,34 @@ class Waiter:
     def may_merge(self, pull):
         # A contributor from a fork can't turn on auto-merge, update other PRs or merge
         if self.can_push is None:
-            self.can_push = moirai.repo()["permissions"]["push"]
+            self.can_push = plyline.repo()["permissions"]["push"]
         return self.can_push
 
     def has_merge_queue(self):
         return has_merge_queue(self.base)
 
     def load_pull(self):
-        return moirai.api(f"pulls/{self.pr}")
+        return plyline.api(f"pulls/{self.pr}")
 
     def mark_ready(self):
-        moirai.run("gh", "pr", "ready", str(self.pr))
+        plyline.run("gh", "pr", "ready", str(self.pr))
 
     def is_behind(self, head):
         # mergeable_state doesn't always say behind (it may say only blocked), so compare the commits
-        return moirai.api(f"compare/{self.base}...{head}")["behind_by"] != 0
+        return plyline.api(f"compare/{self.base}...{head}")["behind_by"] != 0
 
     def queued(self):
         nodes, base_moved = open_prs(self.base)
         return github_queue(nodes, base_moved)
 
     def update_other(self, turn):
-        moirai.execute("gh", "api", "-X", "PUT", f"{moirai.REPO}pulls/{turn}/update-branch", "--silent", quiet=True)
+        plyline.execute("gh", "api", "-X", "PUT", f"{plyline.REPO}pulls/{turn}/update-branch", "--silent", quiet=True)
 
     def base_runs(self):
-        return moirai.base_runs(self.base, self.workflow, 10)
+        return plyline.base_runs(self.base, self.workflow, 10)
 
     def contains(self, sha, merge_commit):
-        return moirai.api(f"compare/{merge_commit}...{sha}")["status"] in ("ahead", "identical")
+        return plyline.api(f"compare/{merge_commit}...{sha}")["status"] in ("ahead", "identical")
 
     def until_merged(self):
         """Waits for the merge and returns the merged pull"""
@@ -302,7 +302,7 @@ class Waiter:
         """One look at a PR that contains $BASE's latest commit; returns why the wait goes on, or None to look again now"""
         pr, head = self.pr, pull["head"]["sha"]
         why = f"PR #{pr} is not merged yet"
-        checks = moirai.api(f"commits/{head}/check-runs?check_name={self.check}")["check_runs"]
+        checks = plyline.api(f"commits/{head}/check-runs?check_name={self.check}")["check_runs"]
         red = first_red_check(checks)
         if red == "skipped":
             return self.stop_skipped(pull)
@@ -314,10 +314,10 @@ class Waiter:
         # Report red before turning on auto-merge: a red PR whose check was skipped merges the moment it is on
         elif pull["auto_merge"] is None:
             # GitHub refuses auto-merge for a PR that can already merge; merge the commit just checked instead
-            if moirai.execute("gh", "pr", "merge", str(pr), "--auto", "--merge", quiet=True).ok:
+            if plyline.execute("gh", "pr", "merge", str(pr), "--auto", "--merge", quiet=True).ok:
                 print(f"PR #{pr}: auto-merge on")
             else:
-                moirai.run("gh", "pr", "merge", str(pr), "--merge", "--match-head-commit", head)
+                plyline.run("gh", "pr", "merge", str(pr), "--merge", "--match-head-commit", head)
                 print(f"PR #{pr}: merged directly")
         return why
 
@@ -338,7 +338,7 @@ class Waiter:
             self.handled_removal = queue.removal
         if queue.position is not None:
             return f"PR #{pr} is number {queue.position} in the merge queue"
-        checks = moirai.api(f"commits/{head}/check-runs?check_name={self.check}")["check_runs"]
+        checks = plyline.api(f"commits/{head}/check-runs?check_name={self.check}")["check_runs"]
         red = first_red_check(checks)
         if red == "skipped":
             return self.stop_skipped(pull)
@@ -357,7 +357,7 @@ class Waiter:
             if self.conflicts(pull):
                 self.finish(Exit(5, f"PR #{pr} conflicts with {self.base}; resolve it first"))
             return f"PR #{pr}: GitHub said it conflicts with {self.base}, but it doesn't; looking again"
-        moirai.run("gh", "pr", "merge", str(pr), "--auto", "--match-head-commit", head)
+        plyline.run("gh", "pr", "merge", str(pr), "--auto", "--match-head-commit", head)
         print(f"PR #{pr}: in the merge queue")
         return None
 
@@ -373,7 +373,7 @@ class Waiter:
             self.finish(Exit(2, f"PR #{pr}: the merge queue got no {self.check} in time; CI must run on merge_group"))
         if reason != "failed_checks":
             self.finish(Exit(8, f"PR #{pr} was taken out of the merge queue ({reason})"))
-        kind, run = latest_result(moirai.base_runs(self.base, self.workflow, 10))
+        kind, run = latest_result(plyline.base_runs(self.base, self.workflow, 10))
         if kind == "running":
             return f"PR #{pr} failed in the merge queue; waiting for {self.base} CI to tell whether {self.base} is red too"
         if kind == "red":
@@ -385,16 +385,16 @@ class Waiter:
         if removal == self.red_removal:
             print(f"{self.base} is fixed; queueing PR #{pr} again")
             return None
-        group = next((r for r in moirai.api(f"actions/workflows/{self.workflow}/runs?event=merge_group&per_page=30")
+        group = next((r for r in plyline.api(f"actions/workflows/{self.workflow}/runs?event=merge_group&per_page=30")
                       ["workflow_runs"] if r["head_branch"].startswith(f"gh-readonly-queue/{self.base}/pr-{pr}-")
-                      and moirai.run_kind(r) == "red"), None)
+                      and plyline.run_kind(r) == "red"), None)
         tested = f" (run {group['id']})" if group else ""
         self.finish(Exit(2, f"PR #{pr} failed in the merge queue{tested}, tested with {self.base} and the PRs ahead of it;"
                             " fix it first"))
 
     def conflicts(self, pull):
         """Updates the branch; True when it conflicts. Any other failure ends the wait, because retrying won't help"""
-        update = moirai.execute("gh", "api", "-X", "PUT", f"{moirai.REPO}pulls/{self.pr}/update-branch",
+        update = plyline.execute("gh", "api", "-X", "PUT", f"{plyline.REPO}pulls/{self.pr}/update-branch",
                                 "-f", f"expected_head_sha={pull['head']['sha']}", "--silent", quiet=True)
         # GitHub gives an error when the PR merges at that moment too
         if update.ok or self.load_pull()["merged"]:
@@ -418,14 +418,14 @@ class Waiter:
         self.finish(Exit(2, f"PR #{self.pr}: {self.skipped_check()}"))
 
     def disable_auto_merge(self):
-        moirai.execute("gh", "pr", "merge", str(self.pr), "--disable-auto", quiet=True)
+        plyline.execute("gh", "pr", "merge", str(self.pr), "--disable-auto", quiet=True)
 
     def stop_unapproved(self, checks, head):
         """Ends the wait when CI hasn't run because its run waits for a person to approve it"""
         # GitHub holds CI for a first-time contributor's PR from a fork; without this the wait only times out
         if any(c["conclusion"] for c in checks):
             return
-        held = moirai.api(f"actions/runs?head_sha={head}&status=action_required")["workflow_runs"]
+        held = plyline.api(f"actions/runs?head_sha={head}&status=action_required")["workflow_runs"]
         if held:
             self.finish(Exit(7, f"PR #{self.pr}: CI waits for a person to approve run {held[0]['id']}"
                                 f" ({held[0]['html_url']}); read the PR's changes before approving, then wait again"))
@@ -450,27 +450,27 @@ class Waiter:
 
     def report_merge(self, pull):
         # GitHub usually merges a PR whose check was skipped before the loop above sees the skip
-        checks = moirai.api(f"commits/{pull['head']['sha']}/check-runs?check_name={self.check}")["check_runs"]
+        checks = plyline.api(f"commits/{pull['head']['sha']}/check-runs?check_name={self.check}")["check_runs"]
         if first_red_check(checks) == "skipped":
             print(f"PR #{self.pr} merged although {self.skipped_check()}")
-        events = moirai.api(f"issues/{self.pr}/events?per_page=100")
+        events = plyline.api(f"issues/{self.pr}/events?per_page=100")
         ready = next((e["created_at"] for e in events if e["event"] == "ready_for_review"), pull["created_at"])
         commits = [(c["commit"]["committer"]["date"], len(c["parents"]))
-                   for c in moirai.api(f"pulls/{self.pr}/commits?per_page=100")]
+                   for c in plyline.api(f"pulls/{self.pr}/commits?per_page=100")]
         self.print_merge_summary(pull, ready, commits)
 
     def print_merge_summary(self, pull, ready, commits):
         """commits: when each commit of the PR was made, and its number of parents"""
         # The time spent queueing and the number of updates; when these grow, one-at-a-time merging slows delivery
-        took = int((moirai.parse_time(pull["merged_at"]) - moirai.parse_time(ready)) // 60)
+        took = int((plyline.parse_time(pull["merged_at"]) - plyline.parse_time(ready)) // 60)
         # A branch may start with merge commits, as a sync PR from hotfix.py starts with $PROD's; those were no update
-        opened = moirai.parse_time(pull["created_at"])
-        updates = sum(parents > 1 and moirai.parse_time(date) >= opened for date, parents in commits)
+        opened = plyline.parse_time(pull["created_at"])
+        updates = sum(parents > 1 and plyline.parse_time(date) >= opened for date, parents in commits)
         print(f"PR #{self.pr} merged {took}m after it was ready; updates from {self.base}: {updates}")
 
     def fix_is_open(self):
-        pulls = moirai.api(f"pulls?state=open&base={self.base}&per_page=100")
-        return any(moirai.is_fix(pull, self.base) for pull in pulls)
+        pulls = plyline.api(f"pulls?state=open&base={self.base}&per_page=100")
+        return any(plyline.is_fix(pull, self.base) for pull in pulls)
 
     def until_base_judged(self, merge_commit):
         grace_end = time.time() + self.grace_min * 60
@@ -519,7 +519,7 @@ class GitLabWaiter(Waiter):
         return gitlab.pull_state(self.pr)
 
     def mark_ready(self):
-        moirai.run("glab", "mr", "update", str(self.pr), "--ready")
+        plyline.run("glab", "mr", "update", str(self.pr), "--ready")
 
     def is_behind(self, head):
         return not gitlab.contains(head, gitlab.tip(self.base)[0])
@@ -532,7 +532,7 @@ class GitLabWaiter(Waiter):
                 continue
             # Only a merge request read alone has its pipeline, and has GitLab look at its conflicts again
             pull = gitlab.pull_state(mr["iid"])
-            kind = pull["pipeline"] and moirai.run_kind(pull["pipeline"])
+            kind = pull["pipeline"] and plyline.run_kind(pull["pipeline"])
             if not pull["mergeable"] or kind == "red":
                 continue
             head = pull["head"]["sha"]
@@ -543,7 +543,7 @@ class GitLabWaiter(Waiter):
             if len(commit["parent_ids"]) > 1:
                 times.append(pushed)
             queued.append(Queued(mr["iid"], not gitlab.contains(head, tip), kind == "running",
-                                 moirai.parse_time(pushed), max(moirai.parse_time(t) for t in times)))
+                                 plyline.parse_time(pushed), max(plyline.parse_time(t) for t in times)))
         return queued
 
     def update_other(self, turn):
@@ -575,7 +575,7 @@ class GitLabWaiter(Waiter):
         if status == "manual":
             self.finish(Exit(7, f"PR #{pr}: CI waits for a person to start a manual job of pipeline {run['id']}"
                                 f" ({run['html_url']}); read the PR's changes before starting it, then wait again"))
-        if run and moirai.run_kind(run) == "red":
+        if run and plyline.run_kind(run) == "red":
             return self.red_pr()
         if pull["auto_merge"] is None:
             merge = gitlab.merge_when_green(pr, pull["head"]["sha"])
@@ -609,7 +609,7 @@ class GitLabWaiter(Waiter):
         self.print_merge_summary(pull, ready, commits)
 
     def fix_is_open(self):
-        return any(moirai.is_fix(pull, self.base) for pull in gitlab.open_pulls(self.base))
+        return any(plyline.is_fix(pull, self.base) for pull in gitlab.open_pulls(self.base))
 
 
 def main(args):
@@ -618,16 +618,16 @@ def main(args):
         return 8
     pr = int(args[0])
     try:
-        waiter = GitLabWaiter if moirai.forge() == "gitlab" else Waiter
+        waiter = GitLabWaiter if plyline.forge() == "gitlab" else Waiter
         waiter(pr, wait_red=len(args) == 2).wait()
     except Exception as e:
         # Ending with Python's usual 1 would read as "PR closed"
-        if not isinstance(e, moirai.CommandFailed):
+        if not isinstance(e, plyline.CommandFailed):
             traceback.print_exc()
         print(f"wait.py failed; can't tell the state of PR #{pr}", file=sys.stderr)
         return 8
 
 
 if __name__ == "__main__":
-    moirai.setup_output()
+    plyline.setup_output()
     sys.exit(main(sys.argv[1:]))

@@ -6,7 +6,7 @@ import sys
 
 sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
 import gitlab
-import moirai
+import plyline
 
 
 def as_line(key, value):
@@ -32,14 +32,14 @@ def main(args):
     pr, key, value = (args + ["", ""])[:3]
     if key not in ("Scope", "Status"):
         sys.exit("The second argument must be Scope or Status")
-    if moirai.forge() == "gitlab":
+    if plyline.forge() == "gitlab":
         gitlab.set_body(pr, replace_line(gitlab.pull(pr)["body"], key, value))
     else:
-        body = moirai.api(f"pulls/{pr}")["body"]
-        moirai.api(f"pulls/{pr}", "-X", "PATCH", "-f", f"body={replace_line(body, key, value)}", "--silent")
+        body = plyline.api(f"pulls/{pr}")["body"]
+        plyline.api(f"pulls/{pr}", "-X", "PATCH", "-f", f"body={replace_line(body, key, value)}", "--silent")
     print(f"PR #{pr} {as_line(key, value)}")
     return 0
 
 
 if __name__ == "__main__":
-    moirai.launch(main)
+    plyline.launch(main)

@@ -1,4 +1,4 @@
-"""Shared by the Moirai scripts: running gh and git, settings, and judging CI runs."""
+"""Shared by the Plyline scripts: running gh and git, settings, and judging CI runs."""
 import functools
 import json
 import os
@@ -8,7 +8,7 @@ import sys
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 REPO = "repos/{owner}/{repo}/"  # gh fills in the placeholders from the current repo
 
@@ -19,7 +19,7 @@ RUNNING = ("queued", "in_progress", "requested", "waiting", "pending",
 
 # GitHub's answer to every ruleset call in a private repo on GitHub Free
 PLAN_ERROR = "Upgrade to GitHub Pro or make this repository public"
-PLAN_HINT = ("Moirai needs GitHub rulesets, and private repos get them only on GitHub Pro or higher. "
+PLAN_HINT = ("Plyline needs GitHub rulesets, and private repos get them only on GitHub Pro or higher. "
              "Make the repo public or upgrade the plan; running this again won't help.")
 
 

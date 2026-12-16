@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 464" role="img" data-theme="light" font-family='system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'>
-  <title>Moirai flow</title>
+  <title>Plyline flow</title>
   <desc>Each agent checks who is doing what, opens a draft PR and works in its own worktree, branched from the latest green beta; when done, wait.py brings the waiting PRs up to date with beta one at a time and each merges once CI passes; if beta turns red after a merge, the agent opens a fix PR, reruns the failed jobs once and reverts if they fail again; a person tries a beta version and promotes it to main.</desc>
   <style><![CDATA[
     svg { --bg:#FAF9F5; --surface:#F3F1EA; --border:#D6D3C7; --text:#3D3A33; --muted:#8A867C;
@@ -51,7 +51,7 @@
     </marker>
   </defs>
   <rect class="canvas" width="1100" height="464" rx="12"/>
-  <rect class="boundary" x="24" y="24" width="340" height="384" rx="12"/><text class="boundary-label" x="348" y="46" text-anchor="end">Clotho spins: each works alone</text>
+  <rect class="boundary" x="24" y="24" width="340" height="384" rx="12"/><text class="boundary-label" x="348" y="46" text-anchor="end">Spin: each works alone</text>
   <g class="node" transform="translate(44,72)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Who's doing what</text><text class="sub c" x="76" y="38">start.py</text></g>
   <path class="edge" d="M196 100 H226"/>
   <text class="edge-label" x="211" y="62" text-anchor="middle">taken</text>
@@ -63,7 +63,7 @@
   <g class="node" transform="translate(44,328)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Code and tests</text><text class="sub c" x="76" y="38">own worktree</text></g>
   <path class="edge" d="M196 356 H372 V100 H398"/>
   <text class="edge-label" x="206" y="344">done, mark ready</text>
-  <rect class="boundary" x="380" y="24" width="340" height="384" rx="12"/><text class="boundary-label" x="704" y="46" text-anchor="end">Lachesis measures: one merge at a time</text>
+  <rect class="boundary" x="380" y="24" width="340" height="384" rx="12"/><text class="boundary-label" x="704" y="46" text-anchor="end">Ply: one merge at a time</text>
   <g class="node" transform="translate(400,72)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Catch up with beta</text><text class="sub c" x="76" y="38">wait.py, in queue order</text></g>
   <path class="edge" d="M476 128 V198"/>
   <g class="node" transform="translate(400,200)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">CI</text><text class="sub c" x="76" y="38">beta + this PR</text></g>
@@ -82,7 +82,7 @@
   <g class="node data" transform="translate(584,328)"><rect width="120" height="56" rx="8"/><text class="title c" x="60" y="20">beta build</text><text class="sub c" x="60" y="38">ready to try</text></g>
   <path class="edge" d="M704 356 H728 V100 H754"/>
   <text class="edge-label" x="740" y="160">pick one</text>
-  <rect class="boundary" x="736" y="24" width="340" height="384" rx="12"/><text class="boundary-label" x="1060" y="46" text-anchor="end">Atropos cuts: a person promotes</text>
+  <rect class="boundary" x="736" y="24" width="340" height="384" rx="12"/><text class="boundary-label" x="1060" y="46" text-anchor="end">Wind: a person promotes</text>
   <g class="node primary" transform="translate(756,72)"><rect width="152" height="56" rx="8"/><text class="title c" x="76" y="20">Human review</text><text class="sub c" x="76" y="38">try a chosen version</text></g>
   <path class="edge" d="M908 100 H938"/>
   <text class="edge-label" x="923" y="62" text-anchor="middle">fails</text>

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 508" role="img" data-theme="light" font-family='system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'>
-  <title>With and without Moirai</title>
-  <desc>Two agents' PRs are each green. Without Moirai both merge into main, main breaks, every agent builds on it and nobody owns the fix. With Moirai, PR B is updated with PR A and retested, turns red, its agent fixes it, and a person promotes a tried version of beta to main.</desc>
+  <title>With and without Plyline</title>
+  <desc>Two agents' PRs are each green. Without Plyline both merge into main, main breaks, every agent builds on it and nobody owns the fix. With Plyline, PR B is updated with PR A and retested, turns red, its agent fixes it, and a person promotes a tried version of beta to main.</desc>
   <style><![CDATA[
     svg { --bg:#FAF9F5; --surface:#F3F1EA; --border:#D6D3C7; --text:#3D3A33; --muted:#8A867C;
           --pri:#C2552E; --pri-fill:#FBEDE7; --pri-text:#7A2E14;
@@ -51,7 +51,7 @@
     </marker>
   </defs>
   <rect class="canvas" width="1000" height="508" rx="12"/>
-  <rect class="boundary" x="24" y="24" width="952" height="184" rx="12"/><text class="boundary-label" x="40" y="46" text-anchor="start">Without Moirai</text>
+  <rect class="boundary" x="24" y="24" width="952" height="184" rx="12"/><text class="boundary-label" x="40" y="46" text-anchor="start">Without Plyline</text>
   <g class="node data" transform="translate(48,56)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">PR A</text><text class="sub c" x="68" y="38">renames f to g</text></g>
   <g class="node data" transform="translate(48,128)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">PR B</text><text class="sub c" x="68" y="38">still calls f</text></g>
   <path class="edge" d="M184 84 H242 V110 H298"/>
@@ -63,7 +63,7 @@
   <g class="node bad" transform="translate(472,92)"><rect width="176" height="56" rx="8"/><text class="title c" x="88" y="20">main is broken</text><text class="sub c" x="88" y="38">B calls a missing f</text></g>
   <path class="edge" d="M648 120 H698"/>
   <g class="node bad" transform="translate(700,92)"><rect width="176" height="56" rx="8"/><text class="title c" x="88" y="20">Agents build on it</text><text class="sub c" x="88" y="38">nobody owns the fix</text></g>
-  <rect class="boundary" x="24" y="232" width="952" height="220" rx="12"/><text class="boundary-label" x="40" y="254" text-anchor="start">With Moirai</text>
+  <rect class="boundary" x="24" y="232" width="952" height="220" rx="12"/><text class="boundary-label" x="40" y="254" text-anchor="start">With Plyline</text>
   <g class="node data" transform="translate(48,268)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">PR A</text><text class="sub c" x="68" y="38">renames f to g</text></g>
   <path class="edge" d="M184 296 H210"/>
   <g class="node data" transform="translate(212,260)"><path d="M0 10 V62 A56 10 0 0 0 112 62 V10"/><ellipse cx="56" cy="10" rx="56" ry="10"/><text class="title c" x="56" y="34">beta</text><text class="sub c" x="56" y="52">A merged</text></g>

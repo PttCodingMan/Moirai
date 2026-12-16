@@ -49,6 +49,26 @@ def open_pulls(base):
     return [as_pull(mr) for mr in api(f"merge_requests?state=opened&target_branch={base}&per_page=100")]
 
 
+def pull(number):
+    """One merge request as a pull request"""
+    return as_pull(api(f"merge_requests/{number}"))
+
+
+def set_body(number, body):
+    api(f"merge_requests/{number}", "-X", "PUT", "-f", f"description={body}")
+
+
+def create_draft(source, target, title, body):
+    """Opens a draft merge request and returns its URL"""
+    # GitLab ignores the draft parameter: only the title's prefix makes a merge request a draft
+    mr = api("merge_requests", "-X", "POST", "-f", f"source_branch={source}", "-f", f"target_branch={target}",
+             "-f", f"title=Draft: {title}", "-f", f"description={body}",
+             # The project's own setting only ticks the box in GitLab's web form; an MR made through the API keeps its
+             # branch after the merge unless it asks for this
+             "-F", "remove_source_branch=true")
+    return mr["web_url"]
+
+
 # The lowest access level that may push branches and merge into the integration branch as setup.py protects it
 DEVELOPER = 30
 READY_NOTE = "marked this merge request as **ready**"
@@ -57,13 +77,13 @@ CONFLICT = "conflict"
 
 def repo():
     """The current project as a repo, with whether the caller may push and merge in its permissions"""
-    project = json.loads(moirai.run("glab", "api", PROJECT))
+    project = api("")  # the path of the project itself
     levels = [access["access_level"] for access in project["permissions"].values() if access]
     return {"permissions": {"push": max(levels, default=0) >= DEVELOPER}}
 
 
-def pull(iid):
-    """One merge request as a pull request, with its head pipeline as a run, or None while its head has none"""
+def pull_state(iid):
+    """One merge request as a pull request with its merge state, and its head pipeline as a run, or None while its head has none"""
     mr = api(f"merge_requests/{iid}")
     pipeline = mr["head_pipeline"]
     found = as_pull(mr)

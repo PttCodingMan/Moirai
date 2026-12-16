@@ -1,14 +1,21 @@
 """The fake glab behind fake_gh.py: answers from the same $FAKE/state.json and logs each call as "glab <method> <path>".
 
 State keys: pipelines (the integration branch's push pipelines, newest first; pipelines_then: the list at each later
-query) and mrs (the open merge requests, as a single merge request reads). wait.py's merge request is mr, with then:
-its changes at each later read, "top" holding changes outside it. tip: the integration branch's latest commit, moved:
-when it was made, behind: the commits that lack it. Commits on the integration branch whose sha starts with "new"
-contain the merge commit. commits_by_sha: a commit as GitLab returns it, by sha. notes: each merge request's notes
-by iid. commits: the merge request's commits. merge_refusals: GitLab's errors at the next merge calls. access: the
-caller's access level.
+query), mrs (the open merge requests, as a single merge request reads), next_mr (the iid of the next merge request
+created, default 100), branches (names), commits (the integration branch's latest commit ids, newest first),
+protected (the protected branches as GitLab lists them) and project (its merge settings).
+wait.py's merge request is mr, with then: its changes at each later read, "top" holding changes outside it.
+tip: the integration branch's latest commit, moved: when it was made, behind: the commits that lack it. Commits on
+the integration branch whose sha starts with "new" contain the merge commit. commits_by_sha: a commit as GitLab
+returns it, by sha. notes: each merge request's notes by iid. merge_commits: the merge request's commits.
+merge_refusals: GitLab's errors at the next merge calls. access: the caller's access level.
 """
+import json
 import re
+import time
+from urllib.parse import unquote
+
+LEVEL_NAMES = {0: "No one", 30: "Developers + Maintainers", 40: "Maintainers"}
 
 
 class Fail(Exception):
@@ -34,9 +41,8 @@ def fake_glab(a, stdin, S, save, log):
         return None
     path = next(x for x in a[1:] if x.startswith("projects/"))
     method = a[a.index("-X") + 1] if "-X" in a else "GET"
-    log("glab", method, path, *[a[i + 1] for i, x in enumerate(a) if x == "-f"])
-    if path == "projects/:id":
-        return {"permissions": {"project_access": {"access_level": S.get("access", 30)}, "group_access": None}}
+    log("glab", method, path)
+    fields = dict(a[i + 1].split("=", 1) for i, x in enumerate(a) if x in ("-f", "-F"))
     if re.fullmatch(r"projects/:id/pipelines\?.*", path):
         out = S["pipelines"]
         if S.get("pipelines_then"):
@@ -47,6 +53,10 @@ def fake_glab(a, stdin, S, save, log):
         return S["mrs"]
     if m := re.fullmatch(r"projects/:id/merge_requests/(\d+)", path):
         mr = merge_request(S, m[1])
+        if method == "PUT":
+            mr.update(fields, updated_at=now())
+            save()
+            return mr
         out = dict(mr)
         if mr is S.get("mr") and S.get("then"):
             nxt = S["then"].pop(0)
@@ -60,6 +70,8 @@ def fake_glab(a, stdin, S, save, log):
             save()
             raise Fail(f"glab: {refusal}")
         mr = merge_request(S, m[1])
+        if fields["sha"] != mr["sha"]:
+            raise Fail("glab: 409 SHA does not match HEAD of source branch (HTTP 409)")
         if (mr["head_pipeline"] or {}).get("status") == "success":
             mr.update(state="merged")
         else:
@@ -74,9 +86,12 @@ def fake_glab(a, stdin, S, save, log):
         notes = S.get("notes", {}).get(m[1], [])
         return sorted(notes, key=lambda n: n["created_at"], reverse="sort=desc" in path)
     if re.fullmatch(r"projects/:id/merge_requests/\d+/commits\?.*", path):
-        return S.get("commits", [])
-    if re.fullmatch(r"projects/:id/repository/branches/[^/]+", path):
-        return {"commit": {"id": S.get("tip", "tip"), "committed_date": S.get("moved", "2026-12-15T06:00:00.000+00:00")}}
+        return S.get("merge_commits", [])
+    if m := re.fullmatch(r"projects/:id/repository/branches/([^/?]+)", path):
+        if "branches" in S and unquote(m[1]) not in S["branches"]:
+            raise Fail("404 Branch Not Found")
+        return {"name": unquote(m[1]), "commit": {"id": S.get("tip", "tip"),
+                                                  "committed_date": S.get("moved", "2026-12-15T06:00:00.000+00:00")}}
     if m := re.fullmatch(r"projects/:id/repository/commits/(\w+)", path):
         return S.get("commits_by_sha", {}).get(m[1], {"committed_date": "2026-12-15T06:00:00.000+00:00",
                                                        "parent_ids": ["p"]})
@@ -84,4 +99,52 @@ def fake_glab(a, stdin, S, save, log):
         sha, other = m[1], m[2]
         lacks = sha in S.get("behind", []) if other == S.get("tip", "tip") else not sha.startswith("new")
         return {"id": "older" if lacks else other}
+    if path == "projects/:id/merge_requests" and method == "POST":
+        return create_mr(S, save, fields)
+    if re.fullmatch(r"projects/:id/repository/commits\?.*", path):
+        return [{"id": sha} for sha in S["commits"]]
+    if re.fullmatch(r"projects/:id/protected_branches(\?.*)?", path) and method == "GET":
+        return S["protected"]
+    if path == "projects/:id/protected_branches" and method == "POST":
+        return protect(S, save, json.loads(stdin))
+    if (m := re.fullmatch(r"projects/:id/protected_branches/([^/?]+)", path)) and method == "DELETE":
+        S["protected"] = [found for found in S["protected"] if found["name"] != unquote(m[1])]
+        save()
+        return None
+    if path == "projects/:id/":
+        if method == "PUT":
+            S["project"].update(json.loads(stdin))
+            save()
+        return {**S.get("project", {}), "permissions": {"project_access": {"access_level": S.get("access", 30)},
+                                                        "group_access": None}}
     raise Fail(f"fake glab doesn't know {path}")
+
+
+def now():
+    return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+
+
+def create_mr(S, save, fields):
+    """A merge request as GitLab creates it; like GitLab, the title alone makes it a draft"""
+    iid = S.get("next_mr", 100)
+    S["next_mr"] = iid + 1
+    mr = {"iid": iid, "title": fields["title"], "description": fields.get("description", ""),
+          "draft": fields["title"].startswith("Draft: "), "source_branch": fields["source_branch"],
+          "target_branch": fields["target_branch"], "source_project_id": 1, "target_project_id": 1,
+          "force_remove_source_branch": fields.get("remove_source_branch") == "true",
+          "updated_at": now(), "web_url": f"http://gl/o/r/-/merge_requests/{iid}"}
+    S["mrs"].append(mr)
+    save()
+    return mr
+
+
+def protect(S, save, given):
+    if any(found["name"] == given["name"] for found in S["protected"]):
+        raise Fail(f"Protected branch '{given['name']}' already exists")
+    created = {"name": given["name"], "allow_force_push": given.get("allow_force_push", False)}
+    for kind in ("push", "merge"):
+        level = given.get(f"{kind}_access_level", 40)
+        created[f"{kind}_access_levels"] = [{"access_level": level, "access_level_description": LEVEL_NAMES[level]}]
+    S["protected"].append(created)
+    save()
+    return created

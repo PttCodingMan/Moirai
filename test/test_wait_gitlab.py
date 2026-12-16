@@ -82,7 +82,8 @@ class BeforeMergeTest(GitLabWaitTest):
         r = self.wait(env=WAIT0)
         self.assertExit(r, 4, "Timed out")
         self.assertIn("PR #1: auto-merge on", r.out)
-        self.assertLogged("glab PUT projects/:id/merge_requests/1/merge auto_merge=true sha=h")
+        self.assertLogged("glab PUT projects/:id/merge_requests/1/merge")
+        self.assertTrue(self.saved_state()["mr"]["merge_when_pipeline_succeeds"])
 
     def test_merges_at_once_when_the_pipeline_already_passed(self):
         self.state(mr=GREEN, pipelines=[GN])
@@ -270,7 +271,7 @@ class UpdateTest(GitLabWaitTest):
                    then=[{"sha": "u", "head_pipeline": pipeline("running", "u")}, {},
                          {"state": "merged", "head_pipeline": pipeline("success", "u")}],
                    notes={"1": [note("06:10", "marked this merge request as **ready**")]},
-                   commits=[commit("06:01", 1), commit("06:20", 2)],
+                   merge_commits=[commit("06:01", 1), commit("06:20", 2)],
                    pipelines=[GN])
         r = self.wait()
         self.assertExit(r, 0)
@@ -290,7 +291,7 @@ class AfterMergeTest(GitLabWaitTest):
     def test_reports_the_time_from_ready_to_merged_and_the_updates(self):
         notes = [note("06:05", "added 1 commit"), note("06:08", "marked this merge request as **ready**", system=False),
                  note("06:10", "marked this merge request as **ready**")]
-        self.state(mr=MERGED, notes={"1": notes}, commits=[commit("05:00", 2), commit("06:20", 2), commit("06:30", 2)],
+        self.state(mr=MERGED, notes={"1": notes}, merge_commits=[commit("05:00", 2), commit("06:20", 2), commit("06:30", 2)],
                    pipelines=[GN])
         self.assertExit(self.wait(), 0, "PR #1 merged 32m after it was ready; updates from beta: 2")
 

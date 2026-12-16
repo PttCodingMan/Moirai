@@ -514,7 +514,7 @@ class GitLabWaiter(Waiter):
         return False
 
     def load_pull(self):
-        return gitlab.pull(self.pr)
+        return gitlab.pull_state(self.pr)
 
     def mark_ready(self):
         moirai.run("glab", "mr", "update", str(self.pr), "--ready")
@@ -529,7 +529,7 @@ class GitLabWaiter(Waiter):
             if mr["iid"] == self.pr or mr["draft"] or mr["source_project_id"] != mr["target_project_id"]:
                 continue
             # Only a merge request read alone has its pipeline, and has GitLab look at its conflicts again
-            pull = gitlab.pull(mr["iid"])
+            pull = gitlab.pull_state(mr["iid"])
             kind = pull["pipeline"] and moirai.run_kind(pull["pipeline"])
             if not pull["mergeable"] or kind == "red":
                 continue
@@ -545,7 +545,7 @@ class GitLabWaiter(Waiter):
         return queued
 
     def update_other(self, turn):
-        other = gitlab.pull(turn)
+        other = gitlab.pull_state(turn)
         # A failure is left to its own agent, as GitHub's update-branch is
         gitlab.update_branch(other["head"]["ref"], other["head"]["sha"], self.base)
 

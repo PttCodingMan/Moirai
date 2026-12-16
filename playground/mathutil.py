@@ -20,11 +20,16 @@ def mode(numbers):
     counts = {}
     for n in numbers:
         counts[n] = counts.get(n, 0) + 1
-    best = max(counts.values())
-    return min(n for n, c in counts.items() if c == best)
+    return min(counts, key=lambda n: (-counts[n], n))
 
 
 def clamp(x, lo, hi):
-    if lo > hi:
-        raise ValueError("clamp lower bound is greater than upper bound")
     return max(lo, min(x, hi))
+
+
+def sign(x):
+    return (x > 0) - (x < 0)
+
+
+def cube(x):
+    return x ** 3

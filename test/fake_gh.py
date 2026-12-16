@@ -70,6 +70,8 @@ def fake_gh(a, stdin):
         if "update-branch" in path:
             if S.get("update_conflict"):
                 raise Fail("gh: merge conflict between base and head (HTTP 422)")
+            if S.get("update_error"):
+                raise Fail(S["update_error"])
             S["behind"] = 0
             S["checks"] = []  # a new head with no results yet
         out = json.loads(body) if body else {"allow_auto_merge": True, "delete_branch_on_merge": True}
@@ -93,7 +95,8 @@ def fake_gh(a, stdin):
     elif path == "/rulesets":
         out = [{"id": i, "name": n} for i, n in enumerate(S.get("rulesets", []), 1)]
     elif path == "":
-        out = {"owner": {"type": S.get("owner_type", "Organization")}}
+        out = {"full_name": S.get("full_name", "o/r"), "owner": {"type": S.get("owner_type", "Organization")},
+               "permissions": {"push": S.get("can_push", True)}}
     elif path.startswith("/pulls?"):
         out = S["pulls"]
     elif path.startswith("/issues?"):
@@ -113,6 +116,8 @@ def fake_gh(a, stdin):
         out = {"behind_by": S.get("behind", 0)}
     elif path.startswith("/compare/"):
         out = {"status": "ahead" if path.endswith("new") else "behind"}
+    elif path.startswith("/actions/runs?head_sha="):
+        out = {"workflow_runs": S.get("approval_runs", [])}
     elif "/runs?" in path and "event=merge_group" in path:
         out = {"workflow_runs": S.get("group_runs", [])}
     elif "/runs?" in path:

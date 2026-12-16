@@ -21,3 +21,7 @@ def mode(numbers):
     for n in numbers:
         counts[n] = counts.get(n, 0) + 1
     return min(counts, key=lambda n: (-counts[n], n))
+
+
+def clamp(x, lo, hi):
+    return max(lo, min(x, hi))

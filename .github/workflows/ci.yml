@@ -6,7 +6,36 @@ on:
     branches: [beta]
 
 jobs:
+  # Changes that touch only the docs listed below can't break the flow, so they skip the tests; tests-passed still reports
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      flow: ${{ steps.diff.outputs.flow }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          files=$(git diff --name-only "$FROM...$TO")
+          flow=false
+          # An empty list means git found nothing to compare, not that nothing changed
+          [ -z "$files" ] && flow=true
+          while IFS= read -r file; do
+            case "$file" in
+              README.md|docs/*|playground/README.md) ;;
+              *) flow=true ;;
+            esac
+          done <<< "$files"
+          echo "flow=$flow" >> "$GITHUB_OUTPUT"
+          printf 'flow=%s for:\n%s\n' "$flow" "$files"
+        env:
+          FROM: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          TO: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+
   test:
+    needs: changes
+    if: needs.changes.outputs.flow == 'true'
     # setup-python has no Python 3.9 build for newer Ubuntu releases
     runs-on: ubuntu-24.04
     steps:
@@ -24,6 +53,8 @@ jobs:
 
   # Windows users mostly run the scripts from Git Bash; run them there for real
   test-windows:
+    needs: changes
+    if: needs.changes.outputs.flow == 'true'
     runs-on: windows-latest
     defaults:
       run:
@@ -39,10 +70,13 @@ jobs:
   tests-passed:
     # If this job were skipped after an upstream failure, GitHub would count it as passing
     if: always()
-    needs: [test, test-windows]
+    needs: [changes, test, test-windows]
     runs-on: ubuntu-latest
     steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+      # Skipped tests pass only when the changes job ran and found nothing of the flow
+      - if: >-
+          contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+          || (needs.changes.outputs.flow != 'false' && contains(needs.*.result, 'skipped'))
         run: exit 1
       # A PR into main must be a version of beta, or a hotfix: gh pr create without --base aims at main, and main asks for no approval
       - if: github.event_name == 'pull_request' && github.base_ref == 'main' && !startsWith(github.head_ref, 'hotfix/')

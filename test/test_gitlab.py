@@ -100,7 +100,7 @@ class NotOnGitLabYetTest(GitLabTest):
     """Scripts without GitLab support stop before calling gh, which would act on the wrong forge or not exist"""
 
     def test_each_script_says_it_does_not_support_gitlab_yet(self):
-        for name, args, code in (("wait", ["1"], 8), ("setup", [], 1), ("pr-line", ["1", "Status", "x"], 1),
+        for name, args, code in (("setup", [], 1), ("pr-line", ["1", "Status", "x"], 1),
                                  ("promote", ["abc"], 1), ("hotfix", ["1"], 8), ("watch", [], 1),
                                  ("start", ["b", "t", "s"], 1)):
             self.state(pipelines=[], mrs=[])

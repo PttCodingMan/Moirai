@@ -1,6 +1,6 @@
 import unittest
 
-from mathutil import mean, median, mode
+from mathutil import clamp, mean, median, mode
 
 
 class MeanTest(unittest.TestCase):
@@ -34,6 +34,14 @@ class ModeTest(unittest.TestCase):
     def test_empty_list_is_an_error(self):
         with self.assertRaises(ValueError):
             mode([])
+
+
+class ClampTest(unittest.TestCase):
+    def test_keeps_a_value_inside_the_range(self):
+        self.assertEqual(clamp(5, 1, 10), 5)
+
+    def test_cuts_values_outside_the_range(self):
+        self.assertEqual((clamp(-3, 1, 10), clamp(30, 1, 10)), (1, 10))
 
 
 if __name__ == "__main__":

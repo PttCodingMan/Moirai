@@ -120,7 +120,7 @@ class QueueTurnTest(unittest.TestCase):
     """Whose branch PR #5 updates: a number, or None while a PR ahead is being tested"""
 
     def turn(self, *nodes, moved=5.0):
-        return wait.queue_turn(list(nodes), 5, time.time(), ago(moved), 30)
+        return wait.queue_turn(wait.github_queue(list(nodes), ago(moved)), 5, time.time(), 30)
 
     def test_waits_while_a_pr_ahead_is_being_tested(self):
         self.assertIsNone(self.turn(node(7, 0, PENDING, 1)))
@@ -182,6 +182,14 @@ class BeforeMergeTest(ScriptTest):
     def test_stops_when_updating_the_branch_fails(self):
         self.state(pull=pr(), behind=2, checks=[], update_error="gh: Validation Failed (HTTP 422)")
         self.assertExit(self.script("wait", "1", env=WAIT0), 8, "Validation Failed (HTTP 422)")
+
+    def test_looks_again_when_the_head_moved_before_the_update(self):
+        # The first read returns the head from before the latest push, as GitHub can for a few seconds
+        self.state(pull=pr(head={"sha": "stale"}), behind=2, checks=[], then=[{"head": {"sha": "h"}}, {}, {}, DONE],
+                   runs=[GN])
+        r = self.script("wait", "1")
+        self.assertExit(r, 0, "is ready to try")
+        self.assertLogged("expected_head_sha=h")
 
     def test_an_old_conflict_state_isnt_trusted_when_not_behind(self):
         self.state(pull=pr(mergeable_state="dirty"), checks=[])
@@ -257,6 +265,13 @@ class BeforeMergeTest(ScriptTest):
     def test_fails_when_merging_directly_fails_too(self):
         self.state(pull=NOAUTO, checks=[], merge_fails="all")
         self.assertExit(self.script("wait", "1"), 8, "wait.py failed")
+
+    def test_explains_that_the_plan_has_no_rulesets(self):
+        self.state(pull=pr(), checks=[],
+                   rules_error="gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)")
+        r = self.script("wait", "1")
+        self.assertExit(r, 8, "private repos get them only on GitHub Pro or higher")
+        self.assertNotIn("Traceback", r.out)
 
     def test_fails_when_the_pr_cant_be_read(self):
         self.state()

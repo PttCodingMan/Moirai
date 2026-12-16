@@ -3,7 +3,8 @@
   waits for the merge, and opens a PR that brings $PROD back into $BASE.
   For a fix $PROD can't wait for while $BASE holds changes nobody tried yet; a PR into $PROD comes only from hotfix/.
   An agent runs it only as rules.md says under Hotfix: it shows the person the list and gets a yes first.
-Exit codes: 0 merged, and the PR into $BASE is open  1 not merged: no yes, not a hotfix PR, closed or changed after the yes
+Exit codes: 0 merged, and the PR into $BASE is open
+            1 not merged: no yes, not a hotfix PR, closed, changed after the yes or refused by GitLab
             2 PR red  4 timed out  8 hotfix.py failed (GitHub unreachable, for example), so the PR's state is unknown
 """
 import json
@@ -13,7 +14,8 @@ import time
 import traceback
 
 sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
-import moirai
+import gitlab
+import plyline
 from wait import first_red_check
 
 USAGE = "usage: hotfix.py <PR number>"
@@ -35,44 +37,84 @@ def check_target(pull, prod):
 def listed_commit(pull, prod):
     """Shows what the PR brings into $PROD and returns the commit shown, the only one a yes lets in"""
     branch = pull["head"]["ref"]
-    moirai.run("git", "fetch", "-q", "origin", prod, branch)
-    head = moirai.run("git", "rev-parse", f"origin/{branch}").strip()
+    plyline.run("git", "fetch", "-q", "origin", prod, branch)
+    head = plyline.run("git", "rev-parse", f"origin/{branch}").strip()
     print(f"Changes going into {prod} from PR #{pull['number']} {pull.get('title', '')}".rstrip() + ":")
-    for line in moirai.run("git", "log", "--format=%h %s", f"origin/{prod}..{head}").splitlines():
+    for line in plyline.run("git", "log", "--format=%h %s", f"origin/{prod}..{head}").splitlines():
         print(f"  {line}")
     print("Files:")
-    for path in moirai.run("git", "diff", "--name-only", f"origin/{prod}...{head}").splitlines():
+    for path in plyline.run("git", "diff", "--name-only", f"origin/{prod}...{head}").splitlines():
         print(f"  {path}")
     return head
 
 
+def on_gitlab():
+    return plyline.forge() == "gitlab"
+
+
+def load(pr):
+    return gitlab.pull_state(pr) if on_gitlab() else plyline.api(f"pulls/{pr}")
+
+
 def merge(pr, head, draft):
+    if on_gitlab():
+        return merge_on_gitlab(pr, head, draft)
     if draft:
-        moirai.run("gh", "pr", "ready", str(pr))
+        plyline.run("gh", "pr", "ready", str(pr))
     # GitHub refuses auto-merge for a PR that can already merge; merge the listed commit directly then
-    if moirai.execute("gh", "pr", "merge", str(pr), "--auto", "--merge", "--match-head-commit", head, quiet=True).ok:
+    if plyline.execute("gh", "pr", "merge", str(pr), "--auto", "--merge", "--match-head-commit", head, quiet=True).ok:
         print(f"PR #{pr}: will merge once CI passes")
     else:
-        moirai.run("gh", "pr", "merge", str(pr), "--merge", "--match-head-commit", head)
+        plyline.run("gh", "pr", "merge", str(pr), "--merge", "--match-head-commit", head)
         print(f"PR #{pr}: merged directly")
 
 
+def merge_on_gitlab(pr, head, draft):
+    if draft:
+        plyline.run("glab", "mr", "update", str(pr), "--ready")
+    merge = gitlab.merge_when_checked(pr, head)
+    if merge == "merged":
+        print(f"PR #{pr}: merged directly")
+    elif merge == "on":
+        print(f"PR #{pr}: will merge once CI passes")
+    elif "(HTTP 409)" in merge:
+        raise Stop(1, f"PR #{pr} changed after the yes. Run hotfix.py again for the new commit")
+    else:
+        # The merge method also refuses a hotfix while $PROD has commits it lacks
+        raise Stop(1, f"PR #{pr}: GitLab can't merge it ({merge})")
+
+
+def is_red(pull, head, check):
+    if on_gitlab():
+        pipeline = pull["pipeline"]
+        # GitLab merges nothing on a skipped pipeline here, as setup.py sets it, so waiting would only time out
+        return bool(pipeline) and (pipeline["status"] == "skipped" or plyline.run_kind(pipeline) == "red")
+    return bool(first_red_check(plyline.api(f"commits/{head}/check-runs?check_name={check}")["check_runs"]))
+
+
+def disable_auto_merge(pr):
+    if on_gitlab():
+        gitlab.cancel_auto_merge(pr)
+    else:
+        plyline.execute("gh", "pr", "merge", str(pr), "--disable-auto", quiet=True)
+
+
 def until_merged(pr, head):
-    check = moirai.setting("CHECK", "tests-passed")
-    every = int(moirai.setting("EVERY", "30"))
-    end = time.time() + int(moirai.setting("WAIT_MIN", "90")) * 60
+    check = plyline.setting("CHECK", "tests-passed")
+    every = int(plyline.setting("EVERY", "30"))
+    end = time.time() + int(plyline.setting("WAIT_MIN", "90")) * 60
     while True:
-        pull = moirai.api(f"pulls/{pr}")
+        pull = load(pr)
         if pull["merged"]:
             return
         if pull["state"] != "open":
             raise Stop(1, f"PR #{pr} was closed without merging")
         # Auto-merge would take whatever the branch holds when CI passes, and the yes was for the listed commit only
         if pull["head"]["sha"] != head:
-            moirai.execute("gh", "pr", "merge", str(pr), "--disable-auto", quiet=True)
+            disable_auto_merge(pr)
             raise Stop(1, f"PR #{pr} changed after the yes; auto-merge is off. Run hotfix.py again for the new commit")
-        if first_red_check(moirai.api(f"commits/{head}/check-runs?check_name={check}")["check_runs"]):
-            moirai.execute("gh", "pr", "merge", str(pr), "--disable-auto", quiet=True)
+        if is_red(pull, head, check):
+            disable_auto_merge(pr)
             raise Stop(2, f"PR #{pr} is red; auto-merge is off. Fix it, then run hotfix.py again")
         if time.time() >= end:
             raise Stop(4, f"Timed out: PR #{pr} is not merged yet")
@@ -81,21 +123,23 @@ def until_merged(pr, head):
 
 def open_sync(pr, prod, base):
     """Opens, or finds, the PR that brings $PROD with the hotfix into $BASE; returns its number"""
-    moirai.run("git", "fetch", "-q", "origin", prod)
-    tip = moirai.run("git", "rev-parse", f"origin/{prod}").strip()
+    plyline.run("git", "fetch", "-q", "origin", prod)
+    tip = plyline.run("git", "rev-parse", f"origin/{prod}").strip()
     branch = f"sync/{tip[:7]}"
-    moirai.run("git", "push", "-q", "origin", f"{tip}:refs/heads/{branch}")
-    found = json.loads(moirai.run("gh", "pr", "list", "--head", branch, "--base", base, "--state", "open", "--json", "number"))
+    plyline.run("git", "push", "-q", "origin", f"{tip}:refs/heads/{branch}")
+    title, body = f"Sync {prod} {tip[:7]} into {base}", f"Scope: bring hotfix #{pr} from {prod} into {base}\nStatus: waiting to merge"
+    if on_gitlab():
+        return (gitlab.open_pull_from(branch, base) or gitlab.create(branch, base, title, body))["iid"]
+    found = json.loads(plyline.run("gh", "pr", "list", "--head", branch, "--base", base, "--state", "open", "--json", "number"))
     if found:
         return found[0]["number"]
-    url = moirai.run("gh", "pr", "create", "--base", base, "--head", branch, "--title", f"Sync {prod} {tip[:7]} into {base}",
-                     "--body", f"Scope: bring hotfix #{pr} from {prod} into {base}\nStatus: waiting to merge")
+    url = plyline.run("gh", "pr", "create", "--base", base, "--head", branch, "--title", title, "--body", body)
     return int(re.search(r"/pull/(\d+)", url)[1])
 
 
 def hotfix(pr):
-    prod, base = moirai.setting("PROD", "main"), moirai.setting("BASE", "beta")
-    pull = moirai.api(f"pulls/{pr}")
+    prod, base = plyline.setting("PROD", "main"), plyline.setting("BASE", "beta")
+    pull = load(pr)
     check_target(pull, prod)
     if not pull["merged"]:
         if pull["state"] != "open":
@@ -123,7 +167,7 @@ def main(args):
         return stop.code
     except Exception as e:
         # Ending with Python's usual 1 would read as "not merged"
-        if not isinstance(e, moirai.CommandFailed):
+        if not isinstance(e, plyline.CommandFailed):
             traceback.print_exc()
         print(f"hotfix.py failed; can't tell the state of PR #{args[0]}", file=sys.stderr)
         return 8
@@ -131,5 +175,5 @@ def main(args):
 
 
 if __name__ == "__main__":
-    moirai.setup_output()
+    plyline.setup_output()
     sys.exit(main(sys.argv[1:]))

@@ -1,4 +1,4 @@
-"""Runs a script from bin/ with gh replaced by a fake: fake_gh.py <script> [args...]
+"""Runs a script from bin/ with gh and glab replaced by fakes: fake_gh.py <script> [args...]
 
 The fake keeps its state in $FAKE/state.json and writes one line per gh call to $FAKE/log.
 It replaces the function that spawns commands instead of sitting on PATH, because on Windows
@@ -11,6 +11,8 @@ import runpy
 import subprocess
 import sys
 from pathlib import Path
+
+import fake_glab
 
 FAKE = Path(os.environ["FAKE"])
 
@@ -66,8 +68,8 @@ def fake_gh(a, stdin, timeout=None):
         return {"data": {"repository": {"ref": {"target": {"committedDate": S.get("beta_moved", "2026-12-15T06:00:00Z")}},
                                         "pullRequests": {"nodes": S.get("queue", [])}}}}
 
-    if "repos/moirai-flow/Moirai/releases/latest" in a:
-        log("GET moirai release")
+    if "repos/plyline-flow/Plyline/releases/latest" in a:
+        log("GET plyline release")
         # A reply slower than the caller's timeout never arrives; without a timeout it does, however late
         if S.get("release_delay_s", 0) > (timeout or float("inf")):
             raise subprocess.TimeoutExpired(a, timeout)
@@ -78,16 +80,23 @@ def fake_gh(a, stdin, timeout=None):
     method = opt("-X") or "GET"
     body = stdin if "--input" in a else ""
     log(method, path, json.loads(body)["name"] if body else "", *[a[i + 1] for i, x in enumerate(a) if x in ("-f", "-F")])
+    # rules_error: what GitHub answers every ruleset call with, such as the plan error of a private repo on GitHub Free
+    if path.startswith("/rules") and S.get("rules_error"):
+        raise Fail(S["rules_error"])
     if method != "GET":
         if "update-branch" in path:
             if S.get("update_conflict"):
                 raise Fail("gh: merge conflict between base and head (HTTP 422)")
             if S.get("update_error"):
                 raise Fail(S["update_error"])
+            if opt("-f") and opt("-f") != f"expected_head_sha={S['pull']['head']['sha']}":
+                raise Fail("gh: expected head sha didn’t match current head ref. (HTTP 422)")
             S["behind"] = 0
             S["checks"] = []  # a new head with no results yet
         out = json.loads(body) if body else {"allow_auto_merge": True, "delete_branch_on_merge": True}
-        if body:
+        if body and "rules" not in out:  # a rename
+            S["rulesets"][int(path.rsplit("/", 1)[1]) - 1] = out["name"]
+        elif body:
             S.setdefault("ruleset_rules", {})[out["name"]] = [rule["type"] for rule in out["rules"]]
         if re.fullmatch(r"/pulls/\d+", path):
             S["pull"]["body"] = opt("-f").split("=", 1)[1]
@@ -151,20 +160,37 @@ def fake_gh(a, stdin, timeout=None):
     return None if "--silent" in a else out
 
 
+def fake_glab_from_state(a, stdin):
+    state_file = FAKE / "state.json"
+    S = json.loads(state_file.read_text("utf-8"))
+
+    def save():
+        state_file.write_text(json.dumps(S, ensure_ascii=False), "utf-8")
+
+    def log(*words):
+        with open(FAKE / "log", "a", encoding="utf-8") as f:
+            f.write(" ".join(words) + "\n")
+
+    return fake_glab.fake_glab(a, stdin, S, save, log)
+
+
 def main():
     script = Path(sys.argv[1]).resolve()
     sys.argv = [str(script), *sys.argv[2:]]
     sys.path.insert(0, str(script.parent))
-    import moirai
+    import plyline
 
-    spawn = moirai._spawn
+    spawn = plyline._spawn
 
     def spawn_with_fake_gh(args, stdin, capture_stderr, timeout=None):
-        if args[0] != "gh":
+        if args[0] not in ("gh", "glab"):
             return spawn(args, stdin, capture_stderr, timeout)
         try:
-            out = fake_gh(args[1:], stdin.decode("utf-8") if stdin else "", timeout)
-        except (Fail, KeyError) as e:
+            if args[0] == "gh":
+                out = fake_gh(args[1:], stdin.decode("utf-8") if stdin else "", timeout)
+            else:
+                out = fake_glab_from_state(args[1:], stdin.decode("utf-8") if stdin else "")
+        except (Fail, fake_glab.Fail, KeyError) as e:
             if not capture_stderr:
                 sys.stderr.write(f"{e}\n")
                 return 1, b"", b""
@@ -173,7 +199,7 @@ def main():
         text = "" if out is None else out if isinstance(out, str) else json.dumps(out, ensure_ascii=False) + "\n"
         return 0, text.encode("utf-8"), b""
 
-    moirai._spawn = spawn_with_fake_gh
+    plyline._spawn = spawn_with_fake_gh
     runpy.run_path(str(script), run_name="__main__")
 
 

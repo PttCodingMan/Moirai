@@ -141,31 +141,30 @@ GitHub's merge queue can take PRs into `beta` in place of `wait.py`'s updates. I
 
 ### On a feature branch (optional)
 
-Moirai can also run inside one feature, on any pair of branches. Use this when several agents build the same feature and `main` has to keep its own process, such as an approval for every PR. Agents' PRs go into `feat/search-beta`, you promote to `feat/search`, and that branch goes to `main` as one ordinary PR, under your team's usual rules.
+Moirai can also run inside one feature branch. Use this when several agents build parts of one feature and `main` keeps its own process: a team that approves every PR, or someone else's project that you send the feature to from your fork. The feature branch takes the place of `beta`: agents' PRs merge into it one at a time, and `main` stays as it is. When the feature is done, a person opens one ordinary PR from it to `main`, and that PR takes the place of the promotion.
 
-1. Create `feat/search` from `main` and commit what Moirai needs there:
+1. Create `feat/search` from `main` and add one commit with what Moirai needs:
    - the scripts
-   - the rules, with the two lines under **Branches** changed to `feat/search-beta` and `feat/search`
-   - CI that runs on pull requests to both branches and on pushes to `feat/search-beta`
-2. Push it as both branches, and let CI finish on `feat/search-beta`. Don't name that one `feat/search/beta`: git can't have it next to `feat/search`.
+   - the rules, with the integration branch under **Branches** changed to `feat/search`
+   - the CI changes, if CI doesn't run yet on pull requests to `feat/search` and on pushes to it, or has no single check like `tests-passed` (see [Requirements](#requirements)). Projects that test a matrix of versions often have none.
+2. Push it and let CI finish green on `feat/search`. If `main` is red already, fix it in the same commit only when the cause lies in CI, such as a runner that no longer offers some Python version. If the code or the test setup has to change, settle that with the people who own `main` first.
+3. Set `BASE` wherever you or an agent runs the scripts, then run the setup with `--base-only`. It protects `feat/search` and leaves the rules of `main` alone:
 
    ```bash
-   git push origin feat/search feat/search:feat/search-beta
+   export BASE=feat/search
+   scripts/setup.py --dry-run --base-only
+   scripts/setup.py --base-only
    ```
 
-3. Set both variables wherever you or an agent runs the scripts, then run the setup:
+Without a required check, `wait.py` finds nothing red and merges each PR untested, so make sure CI runs before agents start.
 
-   ```bash
-   export BASE=feat/search-beta PROD=feat/search
-   scripts/setup.py --dry-run
-   scripts/setup.py
-   ```
+Each feature branch gets its own ruleset, so several features can run in one repo. Auto-merge and "Automatically delete head branches" are still settings of the whole repo, so tell your team before you run it.
 
-Each pair of branches gets its own rulesets, so several features can do this in one repo. Auto-merge and "Automatically delete head branches" are still settings of the whole repo, so tell your team before you run it.
+To bring in changes from `main`, open a PR into `feat/search` from a branch that merged `origin/main`, and don't squash it, or the same conflicts come back later.
 
-To bring in changes from `main`, open a PR into `feat/search-beta` from a branch that merged `origin/main`, and don't squash it, or the same conflicts come back later.
+When every part has merged, create a branch from `feat/search`, revert the setup commit on it, and open the PR to `main` from that branch. After the PR merges, delete the `moirai-base: feat/search` ruleset first and then the branches, because the ruleset blocks deleting them.
 
-Before the PR to `main`, take out the rules, scripts and CI changes that `main` shouldn't get. After it merges, delete the two rulesets first and then the branches, because the rulesets block deleting them.
+To do this in a fork, you need admin rights there. A fork of a public repo is public, so its rulesets are free. GitHub turns Actions off in a new fork; turn them on in the fork's Actions tab. If your clone also has the original repo as a remote, run `gh repo set-default <you>/<fork>` before anything else. Otherwise `gh`, and the scripts with it, work on the original repo, and `start.py` opens agents' PRs there as described under [Contributions from forks](#contributions-from-forks). Pushing changes under `.github/workflows` needs SSH or a token with the `workflow` scope.
 
 ## Usage
 

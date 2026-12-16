@@ -17,6 +17,33 @@ class PromoteTest(ScriptTest):
         self.assertExit(self.promote("n"), 1, "Not promoted")
         self.assertEqual(self.git("ls-remote", "origin", f"refs/heads/{self.branch}"), "")
 
+    def test_without_input_only_lists_the_changes(self):
+        self.state()
+        result = self.script("promote", self.verified)
+        self.assertExit(result, 1, "Not promoted")
+        self.assertIn(" A\n", result.out)
+        self.assertEqual(self.git("ls-remote", "origin", f"refs/heads/{self.branch}"), "")
+
+    def merge_into_main(self, branch):
+        self.git("switch", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", f"Merge {branch}", branch)
+        self.git("push", "-q", "origin", "main")
+
+    def test_lists_commits_that_reached_main_around_beta(self):
+        self.git("switch", "-q", "-c", "rogue", "main")
+        self.git("commit", "-q", "--allow-empty", "-m", "rogue change")
+        self.merge_into_main("rogue")
+        self.state()
+        out = self.promote("n").out
+        self.assertIn("Already in main but not in this version", out)
+        self.assertIn(" rogue change\n", out)
+
+    def test_an_earlier_promotion_is_not_listed_as_missing(self):
+        self.git("branch", "promoted", "beta~1")
+        self.merge_into_main("promoted")
+        self.state()
+        self.assertNotIn("Already in main", self.promote("n", "beta").out)
+
     def test_refuses_a_commit_not_on_beta(self):
         self.git("switch", "-q", "-c", "elsewhere", "main")
         self.git("commit", "-q", "--allow-empty", "-m", "elsewhere")

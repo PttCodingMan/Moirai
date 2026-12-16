@@ -134,12 +134,13 @@ class GitLabStartTest(GitLabTest):
         self.assertExit(self.script("start", "feat/t", "t", "t", env={**GITLAB, "FROM_TIP": "1"}), 0, "Worktree: ")
         self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("feat-t")), self.tip)
 
-    def test_a_hotfix_is_not_supported_yet(self):
-        self.state(pipelines=[], mrs=[])
+    def test_a_hotfix_branches_from_main_with_its_draft_into_main(self):
+        self.state(pipelines=[pipeline("failed", self.tip, 2)], mrs=[])
         r = self.script("start", "hotfix/crash", "c", "c", env={**GITLAB, "HOTFIX": "1"})
-        self.assertExit(r, 1, "HOTFIX=1 start.py doesn't support GitLab yet")
-        self.assertFalse(self.worktree("hotfix-crash").exists())
-        self.assertNotLogged("POST")
+        self.assertExit(r, 0, "Worktree: ")
+        self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("hotfix-crash")), self.git("rev-parse", "origin/main"))
+        created = self.saved_state()["mrs"][0]
+        self.assertEqual((created["source_branch"], created["target_branch"], created["draft"]), ("hotfix/crash", "main", True))
 
     def test_a_fork_is_not_supported_yet(self):
         self.git("remote", "add", "upstream", "http://gitlab.example.com/other/r.git")
@@ -188,13 +189,8 @@ class GitLabPrLineTest(GitLabTest):
         self.assertNotLogged("PUT")
 
 
-class NotOnGitLabYetTest(GitLabTest):
-    """Scripts without GitLab support stop before calling gh, which would act on the wrong forge or not exist"""
-
-    def test_each_script_says_it_does_not_support_gitlab_yet(self):
-        self.state(pipelines=[], mrs=[])
-        self.assertExit(self.script("hotfix", "1", env=GITLAB), 8, "hotfix.py doesn't support GitLab yet")
-        self.assertOnlyGlab()
+class WatchOnGitLabTest(GitLabTest):
+    """watch.py stops before calling gh, which would act on the wrong forge or not exist"""
 
     def test_watch_leaves_calling_a_person_to_the_agents(self):
         self.state(pipelines=[], mrs=[])

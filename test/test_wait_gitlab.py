@@ -17,7 +17,7 @@ def mr(iid=1, **changes):
     """A merge request as GitLab returns it alone: open, ready, auto-merge on, its pipeline running"""
     sha = changes.get("sha", "h")
     return {"iid": iid, "state": "opened", "draft": False, "title": "Search", "description": "", "sha": sha,
-            "source_branch": f"b{iid}", "merge_when_pipeline_succeeds": True, "head_pipeline": pipeline("running", sha),
+            "source_branch": f"b{iid}", "target_branch": "beta", "merge_when_pipeline_succeeds": True, "head_pipeline": pipeline("running", sha),
             "has_conflicts": False, "merge_commit_sha": "m", "created_at": "2026-12-15T06:00:00.000Z",
             "merged_at": "2026-12-15T06:42:00.000Z", "updated_at": "2026-12-15T06:00:00.000Z",
             "source_project_id": 1, "target_project_id": 1, "user": {"can_merge": True}, **changes}

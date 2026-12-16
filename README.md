@@ -73,7 +73,18 @@ The name comes from the three Fates of Greek myth, one for each stage:
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         run: exit 1
+      # A PR into main must be a version of beta: gh pr create without --base aims at main, and main asks for no approval
+      - if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: |
+          extra=$(gh api "repos/$GITHUB_REPOSITORY/compare/beta...$HEAD" --jq .ahead_by)
+          echo "Commits in this PR that are not on beta: $extra"
+          test "$extra" = 0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
   ```
+
+  The second step keeps a PR that skipped `beta` out of `main`; change the two names in it if your branches are called something else. Leave it out when you [run Moirai on a feature branch](#on-a-feature-branch-optional), where `main` keeps its own process.
 
 > [!IMPORTANT]
 > Branch protection uses GitHub rulesets. They are free for public repos; **private repos need GitHub Pro or higher**. Without them a red PR can still merge, and the whole flow is only a convention.
@@ -188,7 +199,7 @@ scripts/wait.py 123                                  # done: mark ready, queue t
 
 While `beta` is red, `start.py` branches from its last green commit, so the broken code stays out of your worktree; `wait.py` brings the branch up to date before it merges. A fix for the red `beta` needs the broken code, so start it with `FROM_TIP=1`.
 
-`wait.py` marks the PR ready and turns on auto-merge. If GitHub refuses auto-merge because the PR can already merge, it merges the commit it just checked directly. It also updates the PR branch when it falls behind, because auto-merge doesn't. Only one PR is updated at a time: while a PR ahead of yours is being tested on the latest `beta`, yours waits, and when the PR whose turn it is belongs to someone else, `wait.py` updates that one. An update adds a merge commit to the branch on GitHub, so run `git pull --no-rebase` before changing code again.
+`wait.py` marks the PR ready and turns on auto-merge. If GitHub refuses auto-merge because the PR can already merge, it merges the commit it just checked directly. It also updates the PR branch when it falls behind, because auto-merge doesn't. Only one PR is updated at a time: while a PR ahead of yours is being tested on the latest `beta`, yours waits, and when the PR whose turn it is belongs to someone else, `wait.py` updates that one. A PR that is still testing after `TURN_MIN` minutes, because its CI hangs or its agent keeps pushing, no longer makes the others wait. An update adds a merge commit to the branch on GitHub, so run `git pull --no-rebase` before changing code again.
 
 With the merge queue on, the queue keeps PRs up to date instead of `wait.py`, which puts the PR in the queue once `tests-passed` is green, and the queue tests and merges it. If GitHub says the PR can't merge, `wait.py` updates the branch to find out whether it really conflicts, so pull before changing code here too.
 
@@ -207,7 +218,7 @@ Once the PR merges, `wait.py` prints how long it took from ready to merged and h
 | 8 | `wait.py` failed, for example GitHub unreachable or a wrong `WORKFLOW` | Run it again; if it's still 8, tell the person who gave you the task |
 | 9 | Red, but `beta` already was: the PR is red on a red `beta`, failed in the merge queue while `beta` was red, or merged into a red `beta` | Not yours unless the PR is the fix. Don't fix it; run `scripts/wait.py <PR> --wait-red` and start your next task while it waits |
 
-With `--wait-red`, `wait.py` keeps waiting while `beta` is red instead of ending with 3 or 9. Once the fix merges, it brings the PR up to date, retests it and merges it as usual.
+With `--wait-red`, `wait.py` keeps waiting while `beta` is red instead of ending with 9. Once the fix merges, it brings the PR up to date, retests it and merges it as usual. If your own PR turned `beta` red, it waits only while an open PR claims the fix; with none for `GRACE_MIN` minutes, it ends with 3.
 
 To get notified on your phone, hook up a service such as [ntfy](https://ntfy.sh/). Anyone who knows the topic name can read the messages, so use a long random name:
 
@@ -235,16 +246,20 @@ If `main` has commits that didn't come from `beta`, such as a PR opened straight
 
 Changes that reach `beta` while you are trying it stay out. `beta` is promoted as a whole and you can't pick items out of it, so if one item fails, wait until it is fixed or reverted and try the newer version.
 
-To see which changes touch paths you consider risky, set `RISK_PATHS`. `promote.py` marks those changes and lists the matching files under them:
+`promote.py` marks the changes to read first and lists the files under them. These are changes under `.github/` and `scripts/`, and tests that lost lines: a PR is tested with the CI files and tests it brings, so an agent can turn its own PR green by changing them. New tests aren't marked, so a test that was only switched off with an added line isn't either.
+
+To mark other paths instead of `.github/` and `scripts/`, set `RISK_PATHS`. Tests that lost lines are marked either way:
 
 ```bash
-RISK_PATHS='bin/ *.sql' scripts/promote.py <commit>
+RISK_PATHS='.github/ bin/ *.sql' scripts/promote.py <commit>
 ```
 
 ```
 Changes going into main:
   a1b2c3d change a script  [risk]
       bin/s
+  b2c3d4e redo the search  [risk]
+      test/test_search.py (test lines removed: 12)
   d4e5f6a change the docs
 ```
 
@@ -260,10 +275,11 @@ Set with environment variables:
 | `CHECK` | `tests-passed` | The required check |
 | `WORKFLOW` | `ci.yml` | Workflow `start.py`, `wait.py` and `watch.py` read to judge `beta` |
 | `FROM_TIP` | unset | `1` makes `start.py` branch from the tip of `beta` even when it is red, for a fix PR |
-| `RISK_PATHS` | unset | Git pathspecs separated by spaces, such as `'bin/ *.sql'`. `promote.py` marks changes that touch them |
+| `RISK_PATHS` | `.github/ scripts/` | Git pathspecs separated by spaces, such as `'.github/ bin/ *.sql'`. `promote.py` marks changes that touch them |
 | `WAIT_MIN` | `90` | Minutes `wait.py` waits at most |
 | `EVERY` | `30` | Seconds between `wait.py`'s checks |
 | `GRACE_MIN` | `5` | Minutes `wait.py` gives `beta`'s CI to start after a merge; with no run by then, the change counts as one that triggered no CI |
+| `TURN_MIN` | `30` | Minutes a PR may keep the others waiting while it is tested. Set it above the time your CI takes |
 
 ## Design choices
 
@@ -281,8 +297,8 @@ Set with environment variables:
 
 ## Limits
 
-- **One review means fewer rounds, not less code.** The combined diff is as long as the separate ones together. What you save is switching between PRs, waiting, and checking again after they are combined. If you read every line, promote more often to keep each version small, and set `RISK_PATHS` to see which changes to read first. If one feature fails, you review a newer version once it is fixed or reverted.
-- **Agents using your account can still touch `main`.** GitHub only checks the account. To really block them, give agents their own account or a GitHub App.
+- **One review means fewer rounds, not less code.** The combined diff is as long as the separate ones together. What you save is switching between PRs, waiting, and checking again after they are combined. If you read every line, promote more often to keep each version small, and start with the changes `promote.py` marks. If one feature fails, you review a newer version once it is fixed or reverted.
+- **Agents using your account can still touch `main`.** GitHub only checks the account. The CI step that refuses PRs from outside `beta` stops mistakes, not an agent that changes the step in the same PR. To really block them, give agents their own account or a GitHub App with write access but not admin, and add a ruleset on `main` with "Restrict updates" that only you can bypass. Their own account alone isn't enough, because `main` asks for no approval.
 - **Problems without tests go unnoticed.** When another agent breaks your feature, only a test catches it, so every feature ships with tests.
 - **Numbered files such as database migrations collide.** Give such tasks to one agent at a time.
 - **One account runs about 10 agents at the default `EVERY`.** GitHub allows each account 5,000 REST API calls an hour, and each `wait.py` makes 3 or 4 calls per check, about 480 an hour at 30 seconds. Past the limit GitHub refuses calls and `wait.py` stops with an error. For more agents on one account, set `EVERY` to about 4 seconds per agent, such as `80` for 20.

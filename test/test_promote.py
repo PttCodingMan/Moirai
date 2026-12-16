@@ -103,6 +103,34 @@ class RiskPathsTest(ScriptTest):
         docs = next(line for line in self.listed("bin/ *.sql") if "change the docs" in line)
         self.assertNotIn("[risk]", docs)
 
+    def commit(self, path, text):
+        (self.cwd / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.cwd / path).write_text(text)
+        self.git("add", path)
+        self.git("commit", "-q", "-m", f"touch {path}")
+        self.git("push", "-q", "origin", "beta")
+
+    def test_marks_ci_and_script_changes_by_default(self):
+        for path in (".github/workflows/ci.yml", "scripts/wait.py"):
+            with self.subTest(path):
+                self.commit(path, "x")
+                self.assertIn(f"      {path}", self.listed())
+
+    def test_marks_tests_that_lost_lines_but_not_new_ones(self):
+        for path in ("test/a.py", "pkg/tests/b.py", "test_c.py", "src/d.test.ts", "src/e_test.go"):
+            with self.subTest(path):
+                self.commit(path, "1\n2\n3\n")
+                self.assertFalse(any(path in line for line in self.listed() if line.startswith("      ")))
+                self.commit(path, "1\n")
+                self.assertIn(f"      {path} (test lines removed: 2)", self.listed())
+
+    def test_marks_removed_tests_whatever_the_risky_paths(self):
+        self.commit("test/a.py", "1\n2\n")
+        self.git("rm", "-q", "test/a.py")
+        self.git("commit", "-q", "-m", "drop a test")
+        self.git("push", "-q", "origin", "beta")
+        self.assertIn("      test/a.py (test lines removed: 2)", self.listed("*.sql"))
+
     def test_marks_nothing_without_risky_paths(self):
         out = "\n".join(self.listed())
         self.assertNotIn("[risk]", out)

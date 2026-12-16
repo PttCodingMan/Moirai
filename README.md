@@ -282,7 +282,7 @@ If `main` has commits that didn't come from `beta`, such as a PR opened straight
 
 Changes that reach `beta` while you are trying it stay out. `beta` is promoted as a whole and you can't pick items out of it, so if one item fails, wait until it is fixed or reverted and try the newer version.
 
-`promote.py` marks the changes to read first and lists the files under them. These are changes under `.github/` and `scripts/`, and tests that lost lines: a PR is tested with the CI files and tests it brings, so an agent can turn its own PR green by changing them. New tests aren't marked, and a changed line, such as a new import or another expected value, doesn't count as lost. So a test switched off with an added line isn't marked, and neither is one rewritten into a similar test.
+`promote.py` lists each merged PR by its number and title, marks the changes to read first and lists the files under them. These are changes under `.github/` and `scripts/`, and tests that lost lines: a PR is tested with the CI files and tests it brings, so an agent can turn its own PR green by changing them. New tests aren't marked, and a changed line, such as a new import or another expected value, doesn't count as lost. So a test switched off with an added line isn't marked, and neither is one rewritten into a similar test.
 
 To mark other paths instead of `.github/` and `scripts/`, set `RISK_PATHS`. Tests that lost lines are marked either way:
 
@@ -292,11 +292,11 @@ RISK_PATHS='.github/ bin/ *.sql' scripts/promote.py <commit>
 
 ```
 Changes going into main:
-  a1b2c3d change a script  [risk]
+  a1b2c3d #12 Change a script  [risk]
       bin/s
-  b2c3d4e redo the search  [risk]
+  b2c3d4e #13 Redo the search  [risk]
       test/test_search.py (test lines removed: 12)
-  d4e5f6a change the docs
+  d4e5f6a #14 Change the docs
 ```
 
 ## Settings

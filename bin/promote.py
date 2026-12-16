@@ -3,6 +3,7 @@
 An agent runs it only as rules.md says under Promote: it shows the person the list and gets a yes first.
 """
 import json
+import re
 import sys
 from difflib import SequenceMatcher
 
@@ -23,6 +24,8 @@ TEST_FILES = [f":(glob)**/{name}" for name in (
 # git shows a changed line as removed and added again; an added line this close to a removed one is that change.
 # A new import or another expected value scores above 0.9, an assertion turned into assertTrue(True) or pass below 0.6.
 SIMILAR = 0.75
+# GitHub's subject for a PR merged with a merge commit names only the PR's number and branch
+MERGED_PR = re.compile(r"Merge pull request #(\d+) from \S+")
 
 
 def changed_files(commit, paths):
@@ -54,6 +57,16 @@ def unmatched(hunk):
         else:
             added.remove(match)
     return count
+
+
+def described(subject):
+    """A merged PR's commit subject with the PR's title in place of its branch; other subjects as they are"""
+    found = MERGED_PR.fullmatch(subject)
+    if not found:
+        return subject
+    # Only the list reads better with it, so a PR GitHub can't show now keeps the subject and promoting goes on
+    pull = moirai.execute("gh", "api", f"{moirai.REPO}pulls/{found[1]}", quiet=True)
+    return f"#{found[1]} {json.loads(pull.out)['title']}" if pull.ok else subject
 
 
 def risks(commit, risk_paths):
@@ -88,7 +101,8 @@ def main(args):
     print(f"Changes going into {prod}:")
     risk_paths = moirai.setting("RISK_PATHS", RISK_PATHS).split()
     for line in moirai.run("git", "log", "--first-parent", "--format=%H %h %s", f"origin/{prod}..{sha}").splitlines():
-        commit, summary = line.split(" ", 1)
+        commit, short, subject = line.split(" ", 2)
+        summary = f"{short} {described(subject)}"
         hits = risks(commit, risk_paths)
         print(f"  {summary}  [risk]" if hits else f"  {summary}")
         for hit in hits:

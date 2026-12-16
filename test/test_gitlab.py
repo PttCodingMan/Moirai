@@ -73,7 +73,7 @@ class GitLabSurveyTest(GitLabTest):
         self.state(pipelines=[], mrs=[
             mr(4, "Add login", description="Scope: login form\nStatus: writing tests"),
             mr(5, "Fix typo", draft=False),
-            mr(6, "Old work", hours=5),
+            mr(6, "Old work", hours=5.5),
             mr(7, "From a fork", fork=True),
         ])
         r = self.script("start", env=GITLAB)

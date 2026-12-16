@@ -147,9 +147,11 @@ class InstallTest(UpdateTest):
         self.release("1.0.0", RULES_1, latest=True)
         (self.repo / "docs").mkdir()
         (self.repo / "docs" / "agents.md").write_text("# Ours\n")
-        self.symlink("CLAUDE.md", "docs/agents.md")
-        self.assertDone(self.install())
+        # Windows doesn't follow a link whose target is written with /
+        self.symlink("CLAUDE.md", Path("docs", "agents.md"))
+        self.assertDone(self.install(), "CLAUDE.md")
         self.assertTrue((self.repo / "CLAUDE.md").is_symlink())
+        self.assertFalse((self.repo / "AGENTS.md").exists())
         self.assertEqual(self.text("docs/agents.md"), f"# Ours\n\n{START}\n{RULES_1}{END}\n")
 
     def test_installs_the_version_asked_for(self):

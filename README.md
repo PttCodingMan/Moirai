@@ -11,7 +11,7 @@ A collaboration flow for several AI agents developing in the same repo at once.
 
 - **Agents don't block each other or wait for you.** Each agent opens its own PR, and once CI passes, the PR merges into `beta` by itself. Nobody waits for a review PR by PR.
 - **Everything meets on `beta`.** Every change is tested together with what's already there, so `beta` always holds all the agents' work combined.
-- **You check it in one place.** Try a version of `beta`; when it's good, promote that exact commit to `main`.
+- **You review once, not once per PR.** With eight features in flight, the usual way is eight PR reviews plus one more check after they are combined. Here you try and review one version of `beta`, already merged and passing CI, and promote that exact commit to `main`.
 
 There is no service to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus six Python scripts and a rules file that live in your repo.
 
@@ -32,6 +32,7 @@ Two PRs can each be green and still break when combined. Without Moirai both mer
 | Integration | Each PR merges once it is green on its own; together they may break | A PR must be up to date with `beta` and pass there, one at a time |
 | Broken trunk | Nobody owns it | The agent that caused it opens a fix PR and keeps at it until `beta` is green |
 | When an agent is stuck | It waits for a person to look | `wait.py` exit codes tell it what to do next |
+| Human review of N features | N PR reviews, plus a check of the combined result | One review of the combined version, after CI passes |
 | What reaches `main` | Whatever merged last | The commit a person tried and promoted |
 
 ## Model
@@ -90,7 +91,7 @@ The name comes from the three Fates of Greek myth, one for each stage:
 
 `setup.py` protects `beta` and `main`, turns on auto-merge, and makes GitHub delete a PR's branch after it merges. After that **nobody** can push to those two branches directly, you included. Branch deletion is a repo-wide setting: any unprotected long-lived branch that gets merged as the head of a PR is deleted too.
 
-To undo it, delete `moirai-base` and `moirai-prod` under Settings → Rules → Rulesets, and turn off "Automatically delete head branches" under Settings → General.
+To undo it, delete the rulesets `moirai-base: beta` and `moirai-prod: main` (older versions named them `moirai-base` and `moirai-prod`) under Settings → Rules → Rulesets, and turn off "Automatically delete head branches" under Settings → General.
 
 If your repo has the older bash scripts (`scripts/*.sh`), delete them, copy the new files from `bin/`, and paste `rules.md` again, because the commands now end in `.py`. If you use the watch workflow below, change `scripts/watch.sh` to `scripts/watch.py` in it.
 
@@ -134,9 +135,37 @@ GitHub's merge queue can take PRs into `beta` in place of `wait.py`'s updates. I
        branches: [beta]
    ```
 
-2. Run `scripts/setup.py --merge-queue`. It adds the queue to `moirai-base`, also on a repo you set up before. The queue merges with merge commits, up to 5 PRs at once.
+2. Run `scripts/setup.py --merge-queue`. It adds the queue to the `moirai-base` ruleset, also on a repo you set up before. The queue merges with merge commits, up to 5 PRs at once.
 
-`wait.py` notices the queue by itself. To stop using it, remove the merge queue rule from `moirai-base` under Settings → Rules → Rulesets.
+`wait.py` notices the queue by itself. To stop using it, remove the merge queue rule from the `moirai-base` ruleset under Settings → Rules → Rulesets.
+
+### On a feature branch (optional)
+
+Moirai can also run inside one feature branch. Use this when several agents build parts of one feature and `main` keeps its own process: a team that approves every PR, or someone else's project that you send the feature to from your fork. The feature branch takes the place of `beta`: agents' PRs merge into it one at a time, and `main` stays as it is. When the feature is done, a person opens one ordinary PR from it to `main`, and that PR takes the place of the promotion.
+
+1. Create `feat/search` from `main` and add one commit with what Moirai needs:
+   - the scripts
+   - the rules, added after what the project's `CLAUDE.md` or `AGENTS.md` already holds, with the integration branch under **Branches** changed to `feat/search`
+   - the CI changes, if CI doesn't run yet on pull requests to `feat/search` and on pushes to it, or has no single check like `tests-passed` (see [Requirements](#requirements)). Projects that test a matrix of versions often have none.
+   - settings that keep the project's own linters and formatters off the scripts, if they check the whole repo
+2. Push it and let CI finish green on `feat/search`. If `main` is red already, fix it in the same commit only when the cause lies in CI, such as a runner that no longer offers some Python version. If the code or the test setup has to change, settle that with the people who own `main` first.
+3. Set `BASE` wherever you or an agent runs the scripts, then run the setup with `--base-only`. It protects `feat/search` and leaves the rules of `main` alone:
+
+   ```bash
+   export BASE=feat/search
+   scripts/setup.py --dry-run --base-only
+   scripts/setup.py --base-only
+   ```
+
+Without a required check, `wait.py` finds nothing red and merges each PR untested, so make sure CI runs before agents start.
+
+Each feature branch gets its own ruleset, so several features can run in one repo. Auto-merge and "Automatically delete head branches" are still settings of the whole repo, so tell your team before you run it.
+
+To bring in changes from `main`, open a PR into `feat/search` from a branch that merged `origin/main`, and don't squash it, or the same conflicts come back later.
+
+When every part has merged, create a branch from `feat/search`, revert the setup commit on it, and open the PR to `main` from that branch. After the PR merges, delete the `moirai-base: feat/search` ruleset first and then the branches, because the ruleset blocks deleting them.
+
+To do this in a fork, you need admin rights there. A fork of a public repo is public, so its rulesets are free. GitHub turns Actions off in a new fork; turn them on in the fork's Actions tab. If your clone also has the original repo as a remote, run `gh repo set-default <you>/<fork>` before anything else. Otherwise `gh`, and the scripts with it, work on the original repo, and `start.py` opens agents' PRs there as described under [Contributions from forks](#contributions-from-forks). Pushing changes under `.github/workflows` needs SSH or a token with the `workflow` scope.
 
 ## Usage
 
@@ -234,7 +263,7 @@ Set with environment variables:
 
 **Open the PR before writing code.** The open PRs are the work in progress. Their titles, scopes and statuses show who is doing what, so there is no separate board to keep up.
 
-**No limit on open PRs.** A person dispatches the agents and already decides how many run at once; a script blocking them again would only leave agents idle. More parallel work means longer merge queues, more conflicts and more to review, and the person dispatching weighs those costs.
+**No limit on open PRs.** A person dispatches the agents and already decides how many run at once; a script blocking them again would only leave agents idle. More parallel work means longer merge queues, more conflicts and a bigger version to review at once, and the person dispatching weighs those costs.
 
 **Quiet PRs are marked, not closed.** An agent can drop out halfway and never close its PR. When nothing has happened on a PR for 3 hours, not even a comment, `start.py` marks it stalled so the person sees it, and `watch.py` opens an issue about it. It isn't closed automatically: everyone shares one account, so a script can't tell whether the owner is gone or waiting for a reply. The status lives on the `Status:` line of the PR body and is changed with `pr-line.py`, because `gh pr edit --body` replaces the whole body.
 
@@ -246,6 +275,7 @@ Set with environment variables:
 
 ## Limits
 
+- **One review means fewer rounds, not less code.** The combined diff is as long as the separate ones together. What you save is switching between PRs, waiting, and checking again after they are combined. If you read every line, promote more often to keep each version small, and set `RISK_PATHS` to see which changes to read first. If one feature fails, you review a newer version once it is fixed or reverted.
 - **Agents using your account can still touch `main`.** GitHub only checks the account. To really block them, give agents their own account or a GitHub App.
 - **Problems without tests go unnoticed.** When another agent breaks your feature, only a test catches it, so every feature ships with tests.
 - **Numbered files such as database migrations collide.** Give such tasks to one agent at a time.

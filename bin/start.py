@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import NamedTuple, Optional
 
 sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
+import gitlab
 import moirai
 
 
@@ -120,8 +121,12 @@ def upstream_remote(repo):
 
 def survey(base, workflow, stale_hours):
     """The integration branch's CI and the open PRs into it"""
-    status = base_status(moirai.base_runs(base, workflow, 100), time.time())
-    pulls = moirai.api(f"pulls?state=open&base={base}&per_page=100")
+    if moirai.forge() == "gitlab":
+        status = base_status(gitlab.base_runs(base, 100), time.time())
+        pulls = gitlab.open_pulls(base)
+    else:
+        status = base_status(moirai.base_runs(base, workflow, 100), time.time())
+        pulls = moirai.api(f"pulls?state=open&base={base}&per_page=100")
     now = time.time()
     return Survey(status, pulls, [open_pr(pr, now, stale_hours) for pr in pulls])
 
@@ -134,9 +139,11 @@ def main(args):
     for pr in found.prs:
         print(pr.text)
     if not args:
-        if notice := newer_release():
+        # The release check asks GitHub with gh, which a GitLab user may not have
+        if moirai.forge() == "github" and (notice := newer_release()):
             print(notice)
         return 0
+    moirai.github_only("start.py")
 
     for i, what in enumerate(("branch", "title", "scope")):
         if len(args) <= i or not args[i]:

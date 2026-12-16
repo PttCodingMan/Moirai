@@ -26,6 +26,7 @@ def replace_line(body, key, value):
 
 
 def main(args):
+    moirai.github_only("pr-line.py")
     if not args or not args[0]:
         sys.exit("PR number required")
     pr, key, value = (args + ["", ""])[:3]

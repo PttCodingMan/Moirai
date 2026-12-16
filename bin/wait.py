@@ -449,6 +449,7 @@ def main(args):
         return 8
     pr = int(args[0])
     try:
+        moirai.github_only("wait.py")
         Waiter(pr, wait_red=len(args) == 2).wait()
     except Exception as e:
         # Ending with Python's usual 1 would read as "PR closed"

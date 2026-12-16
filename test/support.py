@@ -73,6 +73,8 @@ class ScriptTest(unittest.TestCase):
         self.env = {
             **os.environ,
             "FAKE": str(self.dir),
+            # Tests that need GitLab say so; most tests run in a directory without a git remote to tell the forge
+            "FORGE": "github",
             "EVERY": "0",
             "GRACE_MIN": "0",
             "GIT_CONFIG_GLOBAL": str(gitconfig),

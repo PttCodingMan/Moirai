@@ -117,6 +117,7 @@ def main(args):
         print(USAGE, file=sys.stderr)
         return 8
     try:
+        moirai.github_only("hotfix.py")
         hotfix(int(args[0]))
     except Stop as stop:
         print(stop)

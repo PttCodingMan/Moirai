@@ -35,6 +35,7 @@ def watch_issues(title):
 
 
 def main(args):
+    moirai.github_only("watch.py")
     base = moirai.setting("BASE", "beta")
     title = f"Moirai: {base} needs a person"
     needs = findings(start.survey(base, moirai.setting("WORKFLOW", "ci.yml"), float(moirai.setting("STALE_H", "3"))),

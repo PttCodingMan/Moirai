@@ -8,6 +8,7 @@ import json
 import os
 import re
 import runpy
+import subprocess
 import sys
 from pathlib import Path
 
@@ -18,7 +19,7 @@ class Fail(Exception):
     """gh exiting with 1 and this message on stderr"""
 
 
-def fake_gh(a, stdin):
+def fake_gh(a, stdin, timeout=None):
     state_file = FAKE / "state.json"
     S = json.loads(state_file.read_text("utf-8"))
 
@@ -62,6 +63,14 @@ def fake_gh(a, stdin):
     if a[1] == "graphql":
         return {"data": {"repository": {"pullRequests": {"nodes": S.get("queue", [])}}}}
 
+    if "repos/moirai-flow/Moirai/releases/latest" in a:
+        log("GET moirai release")
+        # A reply slower than the caller's timeout never arrives; without a timeout it does, however late
+        if S.get("release_delay_s", 0) > (timeout or float("inf")):
+            raise subprocess.TimeoutExpired(a, timeout)
+        if "release" not in S:
+            raise Fail("gh: Not Found (HTTP 404)")
+        return S["release"]
     path = next(x for x in a[1:] if x.startswith("repos/")).replace("repos/{owner}/{repo}", "")
     method = opt("-X") or "GET"
     body = stdin if "--input" in a else ""
@@ -144,11 +153,11 @@ def main():
 
     spawn = moirai._spawn
 
-    def spawn_with_fake_gh(args, stdin, capture_stderr):
+    def spawn_with_fake_gh(args, stdin, capture_stderr, timeout=None):
         if args[0] != "gh":
-            return spawn(args, stdin, capture_stderr)
+            return spawn(args, stdin, capture_stderr, timeout)
         try:
-            out = fake_gh(args[1:], stdin.decode("utf-8") if stdin else "")
+            out = fake_gh(args[1:], stdin.decode("utf-8") if stdin else "", timeout)
         except (Fail, KeyError) as e:
             if not capture_stderr:
                 sys.stderr.write(f"{e}\n")

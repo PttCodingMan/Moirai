@@ -13,7 +13,7 @@ A collaboration flow for several AI agents developing in the same repo at once.
 - **Everything meets on `beta`.** Every change is tested together with what's already there, so `beta` always holds all the agents' work combined.
 - **You review once, not once per PR.** With eight features in flight, the usual way is eight PR reviews plus one more check after they are combined. Here you try and review one version of `beta`, already merged and passing CI, and promote that exact commit to `main`.
 
-There is no service to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus seven Python scripts and a rules file that live in your repo.
+There is no service to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus seven Python scripts and a rules file that live in your repo. Most of it also runs on [GitLab](#on-gitlab).
 
 ## Why
 
@@ -102,7 +102,7 @@ The name comes from the three Fates of Greek myth, one for each stage:
 
 ## Set up
 
-1. Copy the files in `bin/` to `scripts/` in your repo. `moirai.py` holds the code the scripts share, so copy it too.
+1. Copy the files in `bin/` to `scripts/` in your repo. `moirai.py` and `gitlab.py` hold the code the scripts share, so copy them too.
 2. Paste the contents of [`rules.md`](rules.md) into your repo's `CLAUDE.md` or `AGENTS.md`.
 3. Run the setup once in your repo. Check what it will do first, then apply it:
 
@@ -227,6 +227,30 @@ An urgent fix goes through `beta` and `rc`, or as a [hotfix](#hotfix) into `rc`,
 
 The watch workflow runs from `main`, the default branch, so a new version of the scripts reaches it only with the next release.
 
+### On GitLab
+
+`setup.py`, `start.py`, `pr-line.py` and `wait.py` also work on GitLab, Free tier included, on gitlab.com or your own instance. `promote.py`, `hotfix.py` and `watch.py` don't yet and stop with a message that says so, and so does `HOTFIX=1`. Merge requests from forks, the release check in `start.py` and GitLab's merge trains, which need Premium, aren't supported either.
+
+The scripts take a remote whose host name contains `gitlab` as GitLab. For any other host name, set `FORGE=gitlab`.
+
+On GitLab you need, in place of `gh` and the CI described under [Requirements](#requirements):
+
+- [GitLab CLI](https://gitlab.com/gitlab-org/cli) (`glab`), logged in to your GitLab
+- git 2.38 or later, for `git merge-tree --write-tree`
+- A pipeline on every push, to merge request branches and to `beta`. GitLab judges the whole pipeline, so no `tests-passed` job is needed, and `CHECK` and `WORKFLOW` don't apply. A job with `allow_failure: true` can fail without stopping a merge.
+
+`setup.py` protects `beta` and `main` so that nobody can push to them and Developers and Maintainers can merge into them. It sets the merge method to "Merge commit with semi-linear history", which keeps a merge request that is behind `beta` from merging, requires pipelines to succeed, doesn't let a skipped pipeline count, and deletes source branches after a merge. The merge method applies to the whole project, `main` included. If a branch is already protected with other access levels, as GitLab protects `main` in a new project, `setup.py` removes that protection and protects it again, because GitLab Free ignores changes to the levels of a protected branch.
+
+Where GitLab works differently, the scripts do this:
+
+- `start.py` opens the merge request as a draft by starting its title with `Draft: `, and asks GitLab to delete its branch when it merges.
+- GitLab turns auto-merge off on a merge request that falls behind `beta`. So the merge requests waiting their turn are the ones that are ready, not red and not conflicting.
+- GitLab can only rebase a branch to update it, which would rewrite what the agents pulled. `wait.py` merges `beta` into the branch with a merge commit and pushes it, without touching any worktree, so agents run `git pull --no-rebase` as on GitHub.
+- `wait.py` ends with 6 when GitLab says you can't merge the merge request, and with 7 when its pipeline waits for a manual job.
+- The scripts call merge request `!12` "PR #12".
+
+[`rules.md`](rules.md) lists the `glab` commands agents use where it says `gh`.
+
 ## Usage
 
 ### Agents
@@ -346,6 +370,7 @@ Set with environment variables:
 | `STALE_H` | `3` | Hours without activity before a PR is marked stalled |
 | `CHECK` | `tests-passed` | The required check |
 | `WORKFLOW` | `ci.yml` | Workflow `start.py`, `wait.py` and `watch.py` read to judge `beta` |
+| `FORGE` | from origin's host | `github` or `gitlab`. Set it to `gitlab` for a GitLab whose host name doesn't contain `gitlab` |
 | `FROM_TIP` | unset | `1` makes `start.py` branch from the tip of `beta` even when it is red, for a fix PR |
 | `HOTFIX` | unset | `1` makes `start.py` branch from `PROD` and open the draft PR into it, for a [hotfix](#hotfix) |
 | `RISK_PATHS` | `.github/ scripts/` | Git pathspecs separated by spaces, such as `'.github/ bin/ *.sql'`. `promote.py` marks changes that touch them |
@@ -379,6 +404,8 @@ Set with environment variables:
 ## Status
 
 Early. The scripts are tested with a fake `gh` and a local git repo. CI runs the tests on Ubuntu with Python 3.9, the oldest version supported, and on Windows under Git Bash. The whole flow has also run on this repo: rulesets, PRs, automatic updates and merges, closing PRs, and promotion to `main`. The merge queue mode has run on a public test repo owned by an organization: queueing, failures and conflicts in the queue, and several PRs merged together.
+
+The GitLab support is tested with a fake `glab`. `setup.py`, `start.py`, `pr-line.py` and `wait.py` have also run against GitLab CE 18.5 in Docker: protecting the branches, draft merge requests, several merge requests waiting at once with one updated after another merged, and red, conflicting, skipped and manual-job pipelines. `python3 test/gitlab_project.py <name> <directory>` makes a project on a GitLab to try them on.
 
 To try the flow with a few agents, use [`playground/`](playground/).
 

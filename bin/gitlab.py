@@ -69,17 +69,9 @@ def create_draft(source, target, title, body):
     return mr["web_url"]
 
 
-# The lowest access level that may push branches and merge into the integration branch as setup.py protects it
-DEVELOPER = 30
 READY_NOTE = "marked this merge request as **ready**"
 CONFLICT = "conflict"
 
-
-def repo():
-    """The current project as a repo, with whether the caller may push and merge in its permissions"""
-    project = api("")  # the path of the project itself
-    levels = [access["access_level"] for access in project["permissions"].values() if access]
-    return {"permissions": {"push": max(levels, default=0) >= DEVELOPER}}
 
 
 def pull_state(iid):
@@ -91,6 +83,8 @@ def pull_state(iid):
     # locked: GitLab is merging it right now
     return {**found, "merged": mr["state"] == "merged", "state": "open" if mr["state"] in ("opened", "locked") else "closed",
             "auto_merge": {"merge_method": "merge"} if mr["merge_when_pipeline_succeeds"] else None,
+            # GitLab weighs the branch's protection, the caller's role and admin rights; access levels alone miss admins
+            "can_merge": mr["user"]["can_merge"],
             "mergeable": not mr["has_conflicts"],
             "pipeline": as_run(pipeline) if pipeline and pipeline["sha"] == mr["sha"] else None,
             "created_at": mr["created_at"], "merged_at": mr["merged_at"], "merge_commit_sha": mr["merge_commit_sha"]}

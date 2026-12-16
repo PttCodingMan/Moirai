@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""promote.py <verified commit>: puts this version of $BASE into $PROD. For people only, not agents."""
+"""promote.py <verified commit>: lists what this version of $BASE brings and, after a y, puts it into $PROD.
+An agent runs it only as rules.md says under Promote: it shows the person the list and gets a yes first.
+"""
 import json
 import sys
 
@@ -50,6 +52,12 @@ def main(args):
     if is_ancestor(sha, f"origin/{prod}"):
         print(f"This version is already in {prod}")
         return 0
+
+    # Only merges of $BASE belong on $PROD; anything else got there around $BASE, and nobody tried it with this version
+    if missing := moirai.run("git", "log", "--no-merges", "--format=%h %s", f"{sha}..origin/{prod}").splitlines():
+        print(f"Already in {prod} but not in this version, so never tried together with it:")
+        for summary in missing:
+            print(f"  {summary}")
 
     print(f"Changes going into {prod}:")
     risk_paths = moirai.setting("RISK_PATHS", RISK_PATHS).split()

@@ -15,23 +15,6 @@ A collaboration flow for several AI agents developing in the same repo at once.
 
 There is no service to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus six Python scripts and a rules file that live in your repo.
 
-## Model
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/model-dark.svg">
-    <img src="docs/model-light.svg" width="1000" alt="Moirai flow: an agent opens a draft PR before writing code, on a branch from the latest green beta; when done, the waiting PRs are brought up to date with beta one at a time and each merges automatically once CI passes; if beta turns red after a merge, the agent opens a fix PR, reruns the failed jobs once and reverts if they fail again; a person tries it and promotes it to main">
-  </picture>
-</p>
-
-The name comes from the three Fates of Greek myth, one for each stage:
-
-| Stage | In the myth | Here |
-|---|---|---|
-| **Clotho** | Spins each thread | Each agent opens a draft PR before writing code. The PR registers the work and states its scope and status |
-| **Lachesis** | Measures each thread | The PR is brought up to date with `beta`, tested, and merged automatically, one at a time |
-| **Atropos** | Cuts the thread for good | A person tries a chosen version and only then lets it into `main` |
-
 ## Why
 
 Two PRs can each be green and still break when combined. Without Moirai both merge, and every agent after that builds on a broken `main`. With Moirai the second PR is retested on top of the first before it merges:
@@ -50,6 +33,23 @@ Two PRs can each be green and still break when combined. Without Moirai both mer
 | Broken trunk | Nobody owns it | The agent that caused it opens a fix PR and keeps at it until `beta` is green |
 | When an agent is stuck | It waits for a person to look | `wait.py` exit codes tell it what to do next |
 | What reaches `main` | Whatever merged last | The commit a person tried and promoted |
+
+## Model
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/model-dark.svg">
+    <img src="docs/model-light.svg" width="1000" alt="Moirai flow: an agent opens a draft PR before writing code, on a branch from the latest green beta; when done, the waiting PRs are brought up to date with beta one at a time and each merges automatically once CI passes; if beta turns red after a merge, the agent opens a fix PR, reruns the failed jobs once and reverts if they fail again; a person tries it and promotes it to main">
+  </picture>
+</p>
+
+The name comes from the three Fates of Greek myth, one for each stage:
+
+| Stage | In the myth | Here |
+|---|---|---|
+| **Clotho** | Spins each thread | Each agent opens a draft PR before writing code. The PR registers the work and states its scope and status |
+| **Lachesis** | Measures each thread | The PR is brought up to date with `beta`, tested, and merged automatically, one at a time |
+| **Atropos** | Cuts the thread for good | A person tries a chosen version and only then lets it into `main` |
 
 ## Requirements
 

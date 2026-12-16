@@ -162,5 +162,41 @@ class RiskPathsTest(ScriptTest):
         self.assertIn("      bin/my file", self.listed("bin/"))
 
 
+class PrTitlesTest(ScriptTest):
+    def setUp(self):
+        super().setUp()
+        self.make_repo()
+
+    def commit(self, message, path=None):
+        if path:
+            (self.cwd / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.cwd / path).write_text("x")
+            self.git("add", path)
+        self.git("commit", "-q", "--allow-empty", "-m", message)
+        self.git("push", "-q", "origin", "beta")
+
+    def listed(self):
+        return self.script("promote", self.git("rev-parse", "HEAD"), stdin="n\n").out.splitlines()
+
+    def test_lists_a_merged_pr_by_its_title(self):
+        self.commit("Merge pull request #7 from o/feat-search", "scripts/s")
+        self.state(titles={"7": "Redo search"})
+        line = next(line for line in self.listed() if "#7" in line)
+        self.assertRegex(line, r"^  [0-9a-f]{7} #7 Redo search  \[risk\]$")
+
+    def test_keeps_other_subjects_as_they_are(self):
+        self.commit("Redo search (#8)")
+        self.state(titles={"8": "Redo search"})
+        self.assertRegex("\n".join(self.listed()), r"(?m)^  [0-9a-f]{7} Redo search \(#8\)$")
+        self.assertNotLogged("/pulls/8")
+
+    def test_keeps_the_subject_when_the_title_cant_be_read(self):
+        self.commit("Merge pull request #7 from o/feat-search")
+        self.state()
+        result = self.script("promote", self.git("rev-parse", "HEAD"), stdin="n\n")
+        self.assertExit(result, 1, "Not promoted")
+        self.assertRegex(result.out, r"(?m)^  [0-9a-f]{7} Merge pull request #7 from o/feat-search$")
+
+
 if __name__ == "__main__":
     unittest.main()

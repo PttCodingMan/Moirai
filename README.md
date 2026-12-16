@@ -171,6 +171,8 @@ Once the PR merges, `wait.py` prints how long it took from ready to merged and h
 | 3 | `beta` turned red with your PR | Open a fix PR to claim it. Rerun the failed jobs once; if they fail again, revert your PR there unless the fix is obvious, and put the real fix in a new PR. Keep at it until `beta` is green. Other agents take over only after an hour with nobody on it |
 | 4 | Timed out | Tell the person who gave you the task |
 | 5 | Conflict | Pull, merge `origin/beta`, resolve, rerun the tests |
+| 6 | The PR is ready, but you can't write to the repo, so a maintainer merges it | Tell the person who gave you the task; keep your worktree until the PR merges |
+| 7 | CI waits for a person to approve its run, as GitHub requires for a first-time contributor's PR from a fork | Tell the person who gave you the task, with the run link. Once it is approved, run `wait.py` again |
 | 8 | `wait.py` failed, for example GitHub unreachable or a wrong `WORKFLOW` | Run it again; if it's still 8, tell the person who gave you the task |
 | 9 | Red, but `beta` already was: the PR is red on a red `beta`, failed in the merge queue while `beta` was red, or merged into a red `beta` | Not yours unless the PR is the fix. Don't fix it; run `scripts/wait.py <PR> --wait-red` and start your next task while it waits |
 
@@ -181,6 +183,12 @@ To get notified on your phone, hook up a service such as [ntfy](https://ntfy.sh/
 ```bash
 scripts/wait.py 123 && curl -d "Search is ready to try" ntfy.sh/<long-random-name>
 ```
+
+### Contributions from forks
+
+Someone without write access works from a clone of their fork, with the original repo as a second remote; `gh repo fork --clone` sets this up. `start.py` branches from the original repo's `beta`, pushes to the fork and opens the PR in the original repo. `wait.py` marks the PR ready and ends with 6, because only someone with write access can merge it.
+
+A maintainer then runs `scripts/wait.py <PR>` for it. GitHub doesn't run CI on a first-time contributor's PR until someone approves the run, so `wait.py` ends with 7 and names it. Read the changes before approving, because the run executes the PR's code, then run `wait.py` again. It keeps the branch up to date like any other PR, as long as the contributor allows edits from maintainers, which is on by default.
 
 ### People
 

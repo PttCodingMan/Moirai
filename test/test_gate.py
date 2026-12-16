@@ -86,6 +86,11 @@ class GitHubGateTest(GateTest):
         head = self.change("feat", {"bin/wait.py": "x\n"})
         self.assertExit(self.wait(head, env={"RISK_PATHS": "bin/"}), 10, "  bin/wait.py\n")
 
+    def test_leaves_a_draft_a_draft(self):
+        head = self.change("feat", {".gitlab-ci.yml": "x\n"})
+        self.assertExit(self.wait(head, pull=pr(head={"sha": head}, draft=True)), 10, "It is a draft and auto-merge is off")
+        self.assertNotLogged("pr ready 1")
+
     def test_stops_before_marking_the_pr_ready_or_turning_auto_merge_on(self):
         head = self.change("feat", {".gitlab-ci.yml": "x\n"})
         self.state(pull=pr(head={"sha": head}, draft=True, auto_merge=None), checks=[])

@@ -339,9 +339,10 @@ class Waiter:
             print(f"PR #{pr} merged before auto-merge was off, with risky changes no person approved:{files}")
             return pull
         # A draft leaves the update queue on both forges, so it doesn't hold up the PRs behind it
-        self.mark_draft()
+        if not pull["draft"]:
+            self.mark_draft()
         self.finish(Exit(10, f"PR #{pr} changes files a person has to approve before it merges:{files}\n"
-                             f"It is a draft again and auto-merge is off. To approve these changes, a person runs:\n"
+                             f"It is a draft and auto-merge is off. To approve these changes, a person runs:\n"
                              f"  {self.approve_command(digest)}\n"
                              f"Then run wait.py {pr} again"))
 

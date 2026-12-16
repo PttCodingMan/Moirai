@@ -1,6 +1,6 @@
 import unittest
 
-from listutil import chunk, dedupe
+from listutil import chunk, dedupe, flatten
 
 
 class ChunkTest(unittest.TestCase):
@@ -15,6 +15,11 @@ class ChunkTest(unittest.TestCase):
 class DedupeTest(unittest.TestCase):
     def test_keeps_the_first_occurrence_in_order(self):
         self.assertEqual(dedupe([3, 1, 3, 2, 1]), [3, 1, 2])
+
+
+class FlattenTest(unittest.TestCase):
+    def test_flattens_one_level(self):
+        self.assertEqual(flatten([1, [2, 3], [[4]]]), [1, 2, 3, [4]])
 
 
 if __name__ == "__main__":

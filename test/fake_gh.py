@@ -93,7 +93,8 @@ def fake_gh(a, stdin):
     elif path == "/rulesets":
         out = [{"id": i, "name": n} for i, n in enumerate(S.get("rulesets", []), 1)]
     elif path == "":
-        out = {"owner": {"type": S.get("owner_type", "Organization")}}
+        out = {"full_name": S.get("full_name", "o/r"), "owner": {"type": S.get("owner_type", "Organization")},
+               "permissions": {"push": S.get("can_push", True)}}
     elif path.startswith("/pulls?"):
         out = S["pulls"]
     elif path.startswith("/issues?"):
@@ -113,6 +114,8 @@ def fake_gh(a, stdin):
         out = {"behind_by": S.get("behind", 0)}
     elif path.startswith("/compare/"):
         out = {"status": "ahead" if path.endswith("new") else "behind"}
+    elif path.startswith("/actions/runs?head_sha="):
+        out = {"workflow_runs": S.get("approval_runs", [])}
     elif "/runs?" in path and "event=merge_group" in path:
         out = {"workflow_runs": S.get("group_runs", [])}
     elif "/runs?" in path:

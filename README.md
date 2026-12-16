@@ -91,7 +91,7 @@ The name comes from the three Fates of Greek myth, one for each stage:
 
 `setup.py` protects `beta` and `main`, turns on auto-merge, and makes GitHub delete a PR's branch after it merges. After that **nobody** can push to those two branches directly, you included. Branch deletion is a repo-wide setting: any unprotected long-lived branch that gets merged as the head of a PR is deleted too.
 
-To undo it, delete `moirai-base` and `moirai-prod` under Settings → Rules → Rulesets, and turn off "Automatically delete head branches" under Settings → General.
+To undo it, delete the rulesets `moirai-base: beta` and `moirai-prod: main` (older versions named them `moirai-base` and `moirai-prod`) under Settings → Rules → Rulesets, and turn off "Automatically delete head branches" under Settings → General.
 
 If your repo has the older bash scripts (`scripts/*.sh`), delete them, copy the new files from `bin/`, and paste `rules.md` again, because the commands now end in `.py`. If you use the watch workflow below, change `scripts/watch.sh` to `scripts/watch.py` in it.
 
@@ -135,9 +135,37 @@ GitHub's merge queue can take PRs into `beta` in place of `wait.py`'s updates. I
        branches: [beta]
    ```
 
-2. Run `scripts/setup.py --merge-queue`. It adds the queue to `moirai-base`, also on a repo you set up before. The queue merges with merge commits, up to 5 PRs at once.
+2. Run `scripts/setup.py --merge-queue`. It adds the queue to the `moirai-base` ruleset, also on a repo you set up before. The queue merges with merge commits, up to 5 PRs at once.
 
-`wait.py` notices the queue by itself. To stop using it, remove the merge queue rule from `moirai-base` under Settings → Rules → Rulesets.
+`wait.py` notices the queue by itself. To stop using it, remove the merge queue rule from the `moirai-base` ruleset under Settings → Rules → Rulesets.
+
+### On a feature branch (optional)
+
+Moirai can also run inside one feature, on any pair of branches. Use this when several agents build the same feature and `main` has to keep its own process, such as an approval for every PR. Agents' PRs go into `feat/search-beta`, you promote to `feat/search`, and that branch goes to `main` as one ordinary PR, under your team's usual rules.
+
+1. Create `feat/search` from `main` and commit what Moirai needs there:
+   - the scripts
+   - the rules, with the two lines under **Branches** changed to `feat/search-beta` and `feat/search`
+   - CI that runs on pull requests to both branches and on pushes to `feat/search-beta`
+2. Push it as both branches, and let CI finish on `feat/search-beta`. Don't name that one `feat/search/beta`: git can't have it next to `feat/search`.
+
+   ```bash
+   git push origin feat/search feat/search:feat/search-beta
+   ```
+
+3. Set both variables wherever you or an agent runs the scripts, then run the setup:
+
+   ```bash
+   export BASE=feat/search-beta PROD=feat/search
+   scripts/setup.py --dry-run
+   scripts/setup.py
+   ```
+
+Each pair of branches gets its own rulesets, so several features can do this in one repo. Auto-merge and "Automatically delete head branches" are still settings of the whole repo, so tell your team before you run it.
+
+To bring in changes from `main`, open a PR into `feat/search-beta` from a branch that merged `origin/main`, and don't squash it, or the same conflicts come back later.
+
+Before the PR to `main`, take out the rules, scripts and CI changes that `main` shouldn't get. After it merges, delete the two rulesets first and then the branches, because the rulesets block deleting them.
 
 ## Usage
 

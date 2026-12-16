@@ -13,7 +13,7 @@ A collaboration flow for several AI agents developing in the same repo at once.
 - **Everything meets on `beta`.** Every change is tested together with what's already there, so `beta` always holds all the agents' work combined.
 - **You review once, not once per PR.** With eight features in flight, the usual way is eight PR reviews plus one more check after they are combined. Here you try and review one version of `beta`, already merged and passing CI, and promote that exact commit to `main`.
 
-There is no service to install or deploy. Plyline uses GitHub's own branch rules and auto-merge, plus seven Python scripts and a rules file that live in your repo. Most of it also runs on [GitLab](#on-gitlab).
+There is no service to install or deploy. Plyline uses GitHub's own branch rules and auto-merge, plus seven Python scripts and a rules file that live in your repo. Most of it also runs on GitLab; see [Supported platforms](#supported-platforms).
 
 ## Why
 
@@ -62,6 +62,15 @@ The name comes from plying yarn: single strands are spun one by one, then twiste
 | **Spin** | Each single strand is spun on its own | Each agent opens a draft PR before writing code. The PR registers the work and states its scope and status |
 | **Ply** | The strands are twisted together, one turn at a time | The PR is brought up to date with `beta`, tested, and merged automatically, one at a time |
 | **Wind** | A finished length is wound off, ready for use | A person tries a chosen version and only then lets it into `main` |
+
+## Supported platforms
+
+| Platform | Scripts | Notes |
+|---|---|---|
+| GitHub | All | Private repos need GitHub Pro or higher for the branch rules |
+| GitLab, Free tier or higher, on gitlab.com or your own instance | `setup.py`, `start.py`, `pr-line.py`, `wait.py` | `promote.py`, `hotfix.py`, `watch.py` and merge requests from forks don't work there yet. See [On GitLab](#on-gitlab) |
+
+Other platforms, such as Azure DevOps and Bitbucket, aren't supported.
 
 ## Requirements
 

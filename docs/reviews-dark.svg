@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400" role="img" data-theme="dark" font-family='system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'>
+  <title>Review rounds with and without Moirai</title>
+  <desc>Review rounds a person does before a version reaches main, for 1 to 5 features developed at once. Without Moirai: 1, 3, 4, 5 and 6, one review per PR plus a check of the combined result. With Moirai: 1 each time. With one feature at a time there is no difference.</desc>
+  <style><![CDATA[
+    .canvas { fill: #1F1E1B; }
+    .grid { stroke: #34322D; stroke-width: 1; }
+    .axis { stroke: #45423B; stroke-width: 1.25; }
+    .without { fill: #5F8BC6; }
+    .moirai { fill: #D26A42; }
+    .title { fill: #E8E4D8; font-size: 16px; font-weight: 600; }
+    .value { fill: #E8E4D8; font-size: 14px; font-weight: 600; }
+    .label { fill: #E8E4D8; font-size: 13px; }
+    .tick, .note { fill: #8F8A7E; font-size: 12px; }
+  ]]></style>
+  <rect class="canvas" width="1000" height="400"/>
+  <text class="title" x="90" y="40">Review rounds before a version reaches main</text>
+  <rect class="without" x="670" y="58" width="14" height="14" rx="3"/>
+  <text class="label" x="692" y="70">Without Moirai</text>
+  <rect class="moirai" x="820" y="58" width="14" height="14" rx="3"/>
+  <text class="label" x="842" y="70">With Moirai</text>
+  <line class="grid" x1="90" x2="970" y1="250.0" y2="250.0"/>
+  <line class="grid" x1="90" x2="970" y1="180.0" y2="180.0"/>
+  <line class="grid" x1="90" x2="970" y1="110.0" y2="110.0"/>
+  <text class="tick" x="78" y="324.0" text-anchor="end">0</text>
+  <text class="tick" x="78" y="254.0" text-anchor="end">2</text>
+  <text class="tick" x="78" y="184.0" text-anchor="end">4</text>
+  <text class="tick" x="78" y="114.0" text-anchor="end">6</text>
+  <path class="without" d="M133.0,320 V289.0 Q133.0,285.0 137.0,285.0 H173.0 Q177.0,285.0 177.0,289.0 V320 Z"/>
+  <path class="moirai" d="M179.0,320 V289.0 Q179.0,285.0 183.0,285.0 H219.0 Q223.0,285.0 223.0,289.0 V320 Z"/>
+  <text class="value" x="155.0" y="277.0" text-anchor="middle">1</text>
+  <text class="value" x="201.0" y="277.0" text-anchor="middle">1</text>
+  <text class="label" x="178.0" y="344" text-anchor="middle">1</text>
+  <text class="note" x="178.0" y="236.0" text-anchor="middle">One at a time: no difference</text>
+  <path class="without" d="M309.0,320 V219.0 Q309.0,215.0 313.0,215.0 H349.0 Q353.0,215.0 353.0,219.0 V320 Z"/>
+  <path class="moirai" d="M355.0,320 V289.0 Q355.0,285.0 359.0,285.0 H395.0 Q399.0,285.0 399.0,289.0 V320 Z"/>
+  <text class="value" x="331.0" y="207.0" text-anchor="middle">3</text>
+  <text class="value" x="377.0" y="277.0" text-anchor="middle">1</text>
+  <text class="label" x="354.0" y="344" text-anchor="middle">2</text>
+  <path class="without" d="M485.0,320 V184.0 Q485.0,180.0 489.0,180.0 H525.0 Q529.0,180.0 529.0,184.0 V320 Z"/>
+  <path class="moirai" d="M531.0,320 V289.0 Q531.0,285.0 535.0,285.0 H571.0 Q575.0,285.0 575.0,289.0 V320 Z"/>
+  <text class="value" x="507.0" y="172.0" text-anchor="middle">4</text>
+  <text class="value" x="553.0" y="277.0" text-anchor="middle">1</text>
+  <text class="label" x="530.0" y="344" text-anchor="middle">3</text>
+  <path class="without" d="M661.0,320 V149.0 Q661.0,145.0 665.0,145.0 H701.0 Q705.0,145.0 705.0,149.0 V320 Z"/>
+  <path class="moirai" d="M707.0,320 V289.0 Q707.0,285.0 711.0,285.0 H747.0 Q751.0,285.0 751.0,289.0 V320 Z"/>
+  <text class="value" x="683.0" y="137.0" text-anchor="middle">5</text>
+  <text class="value" x="729.0" y="277.0" text-anchor="middle">1</text>
+  <text class="label" x="706.0" y="344" text-anchor="middle">4</text>
+  <path class="without" d="M837.0,320 V114.0 Q837.0,110.0 841.0,110.0 H877.0 Q881.0,110.0 881.0,114.0 V320 Z"/>
+  <path class="moirai" d="M883.0,320 V289.0 Q883.0,285.0 887.0,285.0 H923.0 Q927.0,285.0 927.0,289.0 V320 Z"/>
+  <text class="value" x="859.0" y="102.0" text-anchor="middle">6</text>
+  <text class="value" x="905.0" y="277.0" text-anchor="middle">1</text>
+  <text class="label" x="882.0" y="344" text-anchor="middle">5</text>
+  <line class="axis" x1="90" x2="970" y1="320" y2="320"/>
+  <text class="tick" x="530.0" y="374" text-anchor="middle">Features developed at once</text>
+</svg>

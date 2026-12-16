@@ -4,8 +4,7 @@ start.py <branch> "<title>" "<scope>"        start: a new worktree and branch, a
                                              while $BASE is red it branches from the last green run;
                                              a fix for a red $BASE starts from the tip with FROM_TIP=1
 HOTFIX=1 start.py hotfix/<name> "<title>" "<scope>"
-                                             a fix for $PROD: branched from $PROD, with its draft PR into $PROD;
-                                             GitHub only for now
+                                             a fix for $PROD: branched from $PROD, with its draft PR into $PROD
 """
 import json
 import math
@@ -160,8 +159,6 @@ def main(args):
             sys.exit(f"{what} required")
     branch, title, scope = args[:3]
     hotfix = bool(plyline.setting("HOTFIX", ""))
-    if hotfix:
-        plyline.github_only("HOTFIX=1 start.py")
     # CI lets a PR into $PROD skip $BASE only from a branch with this prefix
     if hotfix and not branch.startswith("hotfix/"):
         sys.exit("a hotfix branch must start with hotfix/")

@@ -6,9 +6,7 @@ import json
 import os
 import re
 import sys
-import time
 from difflib import SequenceMatcher
-from urllib.parse import quote
 
 sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
 import gitlab
@@ -32,8 +30,6 @@ SIMILAR = 0.75
 MERGED_PR = re.compile(r"Merge pull request #(\d+) from \S+")
 # GitLab names the merge request at the end of its merge commit's message
 MERGED_MR = re.compile(r"^See merge request \S*!(\d+)$", re.MULTILINE)
-# GitLab checks a new merge request in seconds; past this it is stuck, and running again is the way out
-CHECKING_S = 300
 
 
 def changed_files(commit, paths):
@@ -165,16 +161,6 @@ def with_prod(sha, prod):
         del os.environ["GIT_AUTHOR_DATE"], os.environ["GIT_COMMITTER_DATE"]
 
 
-def merge_when_checked(iid, head):
-    """gitlab.merge_when_green, once GitLab has checked whether the merge request can merge"""
-    every = int(plyline.setting("EVERY", "30"))
-    end = time.time() + CHECKING_S
-    # GitLab answers 405 while it checks a merge request it just opened or that just got a push
-    while "(HTTP 405)" in (merge := gitlab.merge_when_green(iid, head)) and time.time() < end:
-        time.sleep(every)
-    return merge
-
-
 def promote_on_gitlab(sha, base, prod):
     # A merge needs $PROD's tip in the merge request, by the merge method setup.py sets for the whole project,
     # and an earlier promotion left a merge commit on $PROD that $BASE lacks
@@ -185,10 +171,10 @@ def promote_on_gitlab(sha, base, prod):
     branch = f"promote/{sha[:7]}"
     # $PROD may have moved since an earlier run pushed this branch
     plyline.run("git", "push", "-q", "--force", "origin", f"{head}:refs/heads/{branch}")
-    found = gitlab.api(f"merge_requests?state=opened&source_branch={quote(branch, safe='')}&target_branch={prod}")
-    mr = found[0] if found else gitlab.create(branch, prod, f"Promote {base} {sha[:7]} to {prod}", f"Verified on {base} at {sha}.")
+    mr = (gitlab.open_pull_from(branch, prod)
+          or gitlab.create(branch, prod, f"Promote {base} {sha[:7]} to {prod}", f"Verified on {base} at {sha}."))
     print(mr["web_url"])
-    merge = merge_when_checked(mr["iid"], head)
+    merge = gitlab.merge_when_checked(mr["iid"], head)
     if merge == "merged":
         print(f"Merged into {prod}")
     elif merge == "on":

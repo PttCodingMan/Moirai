@@ -106,13 +106,6 @@ def forge():
     return name
 
 
-def github_only(script):
-    """Stops a script that doesn't work on GitLab yet before it calls gh"""
-    if forge() == "gitlab":
-        print(f"{script} doesn't support GitLab yet", file=sys.stderr)
-        raise CommandFailed(f"{script} on GitLab")
-
-
 def run_kind(workflow_run):
     """green, red or running; None for a run that tested nothing, such as a cancelled or skipped one"""
     result = workflow_run.get("conclusion") or workflow_run.get("status")

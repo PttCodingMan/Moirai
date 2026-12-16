@@ -44,8 +44,8 @@ jobs:
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         run: exit 1
-      # A PR into main must be a version of beta: gh pr create without --base aims at main, and main asks for no approval
-      - if: github.event_name == 'pull_request' && github.base_ref == 'main'
+      # A PR into main must be a version of beta, or a hotfix: gh pr create without --base aims at main, and main asks for no approval
+      - if: github.event_name == 'pull_request' && github.base_ref == 'main' && !startsWith(github.head_ref, 'hotfix/')
         run: |
           extra=$(gh api "repos/$GITHUB_REPOSITORY/compare/beta...$HEAD" --jq .ahead_by)
           echo "Commits in this PR that are not on beta: $extra"

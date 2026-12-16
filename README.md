@@ -229,6 +229,10 @@ Try a version of `beta`. If it passes, promote that commit:
 scripts/promote.py <commit>
 ```
 
+You can also ask an agent to do it. The rules have it show you the list of changes first and wait for your yes, which counts for that one commit. This is a rule the agent follows, not a lock: `promote.py` can't tell who typed the `y`.
+
+If `main` has commits that didn't come from `beta`, such as a PR opened straight into `main`, `promote.py` lists them above the changes. Nobody tried them together with this version. Bring them into `beta` with a PR and try that version instead, or go on if you know they are fine.
+
 Changes that reach `beta` while you are trying it stay out. `beta` is promoted as a whole and you can't pick items out of it, so if one item fails, wait until it is fixed or reverted and try the newer version.
 
 To see which changes touch paths you consider risky, set `RISK_PATHS`. `promote.py` marks those changes and lists the matching files under them:

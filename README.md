@@ -240,6 +240,10 @@ Try a version of `beta`. If it passes, promote that commit:
 scripts/promote.py <commit>
 ```
 
+You can also ask an agent to do it. The rules have it show you the list of changes first and wait for your yes, which counts for that one commit. This is a rule the agent follows, not a lock: `promote.py` can't tell who typed the `y`.
+
+If `main` has commits that didn't come from `beta`, such as a PR opened straight into `main`, `promote.py` lists them above the changes. Nobody tried them together with this version. Bring them into `beta` with a PR and try that version instead, or go on if you know they are fine.
+
 Changes that reach `beta` while you are trying it stay out. `beta` is promoted as a whole and you can't pick items out of it, so if one item fails, wait until it is fixed or reverted and try the newer version.
 
 `promote.py` marks the changes to read first and lists the files under them. These are changes under `.github/` and `scripts/`, and tests that lost lines: a PR is tested with the CI files and tests it brings, so an agent can turn its own PR green by changing them. New tests aren't marked, so a test that was only switched off with an added line isn't either.

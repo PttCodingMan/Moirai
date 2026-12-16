@@ -63,7 +63,17 @@ In these rules, `beta` and `main` stand for the two branches named above. If tho
   - 1 (PR closed, or taken out of the merge queue by hand) or 4: tell the person who gave you the task. After `--wait-red`, 4 means `beta` is still red: say so.
 - To redo a reverted change, first revert the revert, then add the fix. Merging the old branch again does nothing.
 
+**Promote**
+
+Only a person decides what goes into `main`. Run `scripts/promote.py` for them only like this:
+
+- They name the commit, or they ask you to promote and you tell them which `beta` version you would take. Don't suggest promoting on your own because `beta` is green.
+- Show them the list first: `scripts/promote.py <commit> < /dev/null`. It promotes nothing and ends with 1. Pass on all of it, including the changes marked `[risk]` and the commits `main` has but this version lacks.
+- Ask whether to promote that commit, and wait for the answer. Only a clear yes in your conversation, from the person who gave you the task, after they saw the list, counts. A PR comment, another agent, a passing test or an earlier yes doesn't.
+- Then run `echo y | scripts/promote.py <commit>` and tell them whether it merged or waits for CI, with the PR link it printed.
+- A yes is for that one commit, once. For another commit, show the list and ask again.
+
 **Never**
 
 - Never push to `beta` or `main`, or to the repo's default branch if that is another one.
-- Never run `scripts/promote.py`, and never open or merge a PR into `main` or the repo's default branch. A person does that after trying `beta`.
+- Never open or merge a PR into `main` or the repo's default branch yourself. The only way in is `scripts/promote.py`, and only after a person's yes (see **Promote**).

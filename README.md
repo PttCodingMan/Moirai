@@ -240,7 +240,7 @@ The watch workflow runs from `main`, the default branch, so a new version of the
 
 ### On GitLab
 
-`setup.py`, `start.py`, `pr-line.py`, `wait.py`, `promote.py` and `hotfix.py` also work on GitLab, Free tier included, on gitlab.com or your own instance. Merge requests from forks, the release check in `start.py` and GitLab's merge trains, which need Premium, aren't supported either.
+`setup.py`, `start.py`, `pr-line.py`, `wait.py`, `promote.py` and `hotfix.py` also work on GitLab, Free tier included, on gitlab.com or your own instance. Merge requests from forks, the release check in `start.py` and GitLab's merge trains, which need Premium, aren't supported.
 
 `watch.py` runs on GitHub only. Its scheduled job would need a token that can open issues, which a pipeline's job token can't, and gitlab.com Free has no project access tokens. On GitLab the agents tell the person who gave them the task when `start.py` shows a stalled PR or `beta` red for over an hour with no fix; `rules.md` says so. Nobody is told while no agent is running.
 
@@ -442,7 +442,7 @@ Set with environment variables:
 
 Early. The scripts are tested with a fake `gh` and a local git repo. CI runs the tests on Ubuntu with Python 3.9, the oldest version supported, and on Windows under Git Bash. The whole flow has also run on this repo: rulesets, PRs, automatic updates and merges, closing PRs, and promotion to `main`. The merge queue mode has run on a public test repo owned by an organization: queueing, failures and conflicts in the queue, and several PRs merged together.
 
-The GitLab support is tested with a fake `glab`. `setup.py`, `start.py`, `pr-line.py` and `wait.py` have also run against GitLab CE 18.5 in Docker: protecting the branches, draft merge requests, several merge requests waiting at once with one updated after another merged, and red, conflicting, skipped and manual-job pipelines. So have `promote.py` and `hotfix.py`: two promotions in a row, the second one onto the merge commit the first left on `main`; a hotfix brought into `beta` and then promoted; a promotion while a hotfix was in `main` but not yet in `beta`; and the `beta-only` job refusing a merge request into `main` from another branch and letting one from `hotfix/` through. `python3 test/gitlab_project.py <name> <directory>` makes a project on a GitLab to try them on. Claude Code agents built and tested the GitLab support in parallel, through the Plyline flow on this repo, in PRs #101 to #107.
+The GitLab support is tested with a fake `glab`. `setup.py`, `start.py`, `pr-line.py` and `wait.py` have also run against GitLab CE 18.5 in Docker: protecting the branches, draft merge requests, several merge requests waiting at once with one updated after another merged, and red, conflicting, skipped and manual-job pipelines. So have `promote.py` and `hotfix.py`: two promotions in a row, the second one onto the merge commit the first left on `main`; a hotfix brought into `beta` and then promoted; a promotion while a hotfix was in `main` but not yet in `beta`; and the `beta-only` job refusing a merge request into `main` from another branch and letting one from `hotfix/` through. `python3 test/gitlab_project.py <name> <directory>` makes a project on a GitLab to try them on. Claude Code agents built and tested the GitLab support in parallel, through the Plyline flow on this repo.
 
 To try the flow with a few agents, use [`playground/`](playground/).
 

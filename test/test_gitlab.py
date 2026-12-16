@@ -192,12 +192,14 @@ class NotOnGitLabYetTest(GitLabTest):
     """Scripts without GitLab support stop before calling gh, which would act on the wrong forge or not exist"""
 
     def test_each_script_says_it_does_not_support_gitlab_yet(self):
-        for name, args, code in (("promote", ["abc"], 1), ("hotfix", ["1"], 8),
-                                 ("watch", [], 1)):
-            self.state(pipelines=[], mrs=[])
-            r = self.script(name, *args, env=GITLAB)
-            self.assertExit(r, code, f"{name}.py doesn't support GitLab yet")
-            self.assertOnlyGlab()
+        self.state(pipelines=[], mrs=[])
+        self.assertExit(self.script("hotfix", "1", env=GITLAB), 8, "hotfix.py doesn't support GitLab yet")
+        self.assertOnlyGlab()
+
+    def test_watch_leaves_calling_a_person_to_the_agents(self):
+        self.state(pipelines=[], mrs=[])
+        self.assertExit(self.script("watch", env=GITLAB), 1, "agents tell a person what start.py shows")
+        self.assertOnlyGlab()
 
 
 if __name__ == "__main__":

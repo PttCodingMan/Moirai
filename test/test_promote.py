@@ -77,6 +77,101 @@ class PromoteTest(ScriptTest):
         self.assertExit(self.script("promote", "origin/main"), 0, "already in main")
 
 
+GITLAB = {"FORGE": "gitlab"}
+
+
+class GitLabPromoteTest(ScriptTest):
+    """On GitLab a merge needs main's tip in the merge request, as the merge method setup.py sets says"""
+
+    def setUp(self):
+        super().setUp()
+        self.verified = self.make_repo()
+        self.branch = f"promote/{self.verified[:7]}"
+
+    def promote(self, answer="y", commit=None):
+        return self.script("promote", commit or self.verified, env=GITLAB, stdin=f"{answer}\n")
+
+    def pushed(self):
+        return self.git("ls-remote", "origin", f"refs/heads/{self.branch}").split()[0]
+
+    def promote_earlier(self):
+        """main as promoting beta~1 leaves it, with a merge commit beta doesn't have; beta itself is to promote now"""
+        self.git("switch", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge branch 'promote/x' into 'main'", self.verified)
+        self.git("push", "-q", "origin", "main")
+        self.verified = self.git("rev-parse", "beta")
+        self.branch = f"promote/{self.verified[:7]}"
+
+    def test_promotes_the_commit_itself_when_main_is_part_of_it(self):
+        self.state(mrs=[])
+        self.assertExit(self.promote(), 0, "Will merge into main once CI passes")
+        self.assertEqual(self.pushed(), self.verified)
+        created = self.saved_state()["mrs"][0]
+        self.assertEqual((created["source_branch"], created["target_branch"], created["draft"]), (self.branch, "main", False))
+        self.assertEqual(created["title"], f"Promote beta {self.verified[:7]} to main")
+        self.assertTrue(created["merge_when_pipeline_succeeds"])
+        self.assertTrue(created["force_remove_source_branch"])
+
+    def test_after_an_earlier_promotion_merges_main_into_the_commit_first(self):
+        self.promote_earlier()
+        self.state(mrs=[])
+        self.assertExit(self.promote(), 0, "Will merge into main once CI passes")
+        head = self.pushed()
+        self.assertEqual(self.git("rev-parse", f"{head}^1", f"{head}^2").split(), [self.git("rev-parse", "main"), self.verified])
+        self.assertEqual(self.git("rev-parse", f"{head}^{{tree}}"), self.git("rev-parse", f"{self.verified}^{{tree}}"))
+
+    def test_running_again_reuses_the_merge_request_and_the_commit(self):
+        self.promote_earlier()
+        self.state(mrs=[])
+        self.promote()
+        first = self.pushed()
+        self.assertExit(self.promote(), 0, "Will merge into main once CI passes")
+        self.assertEqual(self.pushed(), first)
+        self.assertEqual(len(self.saved_state()["mrs"]), 1)
+
+    def test_merges_at_once_when_the_pipeline_already_passed(self):
+        green = {"iid": 5, "title": "Promote", "state": "opened", "source_branch": self.branch, "target_branch": "main",
+                 "sha": self.verified, "head_pipeline": {"status": "success"}, "merge_when_pipeline_succeeds": False,
+                 "web_url": "http://gl/o/r/-/merge_requests/5"}
+        self.state(mrs=[green])
+        self.assertExit(self.promote(), 0, "Merged into main")
+        self.assertNotLogged("POST projects/:id/merge_requests\n")
+
+    def test_waits_while_gitlab_still_checks_the_new_merge_request(self):
+        self.state(mrs=[], merge_refusals=["405 Method Not Allowed (HTTP 405)"] * 2)
+        self.assertExit(self.promote(), 0, "Will merge into main once CI passes")
+
+    def test_stops_when_gitlab_refuses_the_merge(self):
+        self.state(mrs=[], merge_refusals=["422 Branch cannot be merged (HTTP 422)"])
+        self.assertExit(self.promote(), 1, "422 Branch cannot be merged")
+
+    def test_stops_when_the_commit_conflicts_with_main(self):
+        for branch in ("main", "beta"):
+            self.git("switch", "-q", branch)
+            (self.cwd / "f").write_text(branch)
+            self.git("add", "f")
+            self.git("commit", "-q", "-m", f"f on {branch}")
+            self.git("push", "-q", "origin", branch)
+        self.state(mrs=[])
+        self.assertExit(self.promote(commit="beta"), 1, "conflicts with main")
+        self.assertEqual(self.git("ls-remote", "origin", "refs/heads/promote/*"), "")
+
+    def test_lists_a_merged_merge_request_by_its_title(self):
+        self.git("commit", "-q", "--allow-empty", "-m", "Merge branch 'feat-search' into 'beta'\n\nSearch\n\nSee merge request o/r!7")
+        self.git("push", "-q", "origin", "beta")
+        self.state(mrs=[{"iid": 7, "title": "Redo search"}])
+        out = self.script("promote", "beta", env=GITLAB, stdin="n\n").out
+        self.assertRegex(out, r"(?m)^  [0-9a-f]{7} #7 Redo search$")
+
+    def test_keeps_the_subject_when_the_merge_request_cant_be_read(self):
+        self.git("commit", "-q", "--allow-empty", "-m", "Merge branch 'feat-search' into 'beta'\n\nSee merge request o/r!7")
+        self.git("push", "-q", "origin", "beta")
+        self.state(mrs=[])
+        result = self.script("promote", "beta", env=GITLAB, stdin="n\n")
+        self.assertExit(result, 1, "Not promoted")
+        self.assertRegex(result.out, r"(?m)^  [0-9a-f]{7} Merge branch 'feat-search' into 'beta'$")
+
+
 class RiskPathsTest(ScriptTest):
     def setUp(self):
         super().setUp()

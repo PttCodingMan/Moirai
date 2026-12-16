@@ -58,15 +58,25 @@ def set_body(number, body):
     api(f"merge_requests/{number}", "-X", "PUT", "-f", f"description={body}")
 
 
+def title(number):
+    """A merge request's title, or None when GitLab can't show it"""
+    result = plyline.execute("glab", "api", f"{PROJECT}/merge_requests/{number}", quiet=True)
+    return DRAFT_PREFIX.sub("", json.loads(result.out)["title"]) if result.ok else None
+
+
+def create(source, target, title, body):
+    """Opens a merge request and returns it as GitLab does"""
+    return api("merge_requests", "-X", "POST", "-f", f"source_branch={source}", "-f", f"target_branch={target}",
+               "-f", f"title={title}", "-f", f"description={body}",
+               # The project's own setting only ticks the box in GitLab's web form; an MR made through the API keeps its
+               # branch after the merge unless it asks for this
+               "-F", "remove_source_branch=true")
+
+
 def create_draft(source, target, title, body):
     """Opens a draft merge request and returns its URL"""
     # GitLab ignores the draft parameter: only the title's prefix makes a merge request a draft
-    mr = api("merge_requests", "-X", "POST", "-f", f"source_branch={source}", "-f", f"target_branch={target}",
-             "-f", f"title=Draft: {title}", "-f", f"description={body}",
-             # The project's own setting only ticks the box in GitLab's web form; an MR made through the API keeps its
-             # branch after the merge unless it asks for this
-             "-F", "remove_source_branch=true")
-    return mr["web_url"]
+    return create(source, target, f"Draft: {title}", body)["web_url"]
 
 
 READY_NOTE = "marked this merge request as **ready**"

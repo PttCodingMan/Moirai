@@ -73,7 +73,7 @@
   <path class="edge" d="M184 392 H210"/>
   <g class="node" transform="translate(212,364)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">Behind, updated</text><text class="sub c" x="68" y="38">retested with A</text></g>
   <path class="edge" d="M348 392 H374"/>
-  <g class="node bad" transform="translate(376,364)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">Red, exit 2</text><text class="sub c" x="68" y="38">f is gone</text></g>
+  <g class="node bad" transform="translate(376,364)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">Red</text><text class="sub c" x="68" y="38">f is gone</text></g>
   <path class="edge" d="M512 392 H538"/>
   <g class="node" transform="translate(540,364)"><rect width="136" height="56" rx="8"/><text class="title c" x="68" y="20">B's agent fixes</text><text class="sub c" x="68" y="38">now calls g</text></g>
   <path class="edge" d="M676 392 H702"/>

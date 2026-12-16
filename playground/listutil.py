@@ -6,3 +6,7 @@ def chunk(items, size):
 
 def dedupe(items):
     return list(dict.fromkeys(items))
+
+
+def flatten(items):
+    return [x for item in items for x in (item if isinstance(item, list) else [item])]

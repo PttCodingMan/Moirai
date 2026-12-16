@@ -401,6 +401,10 @@ class Waiter:
             return False
         if "merge conflict" in update.err:
             return True
+        # Right after a push GitHub may still give the old head, and another wait.py may have updated the branch
+        # first; either fails the update, and the next look sees the new head
+        if "expected head sha" in update.err:
+            return False
         hint = ""
         if "permission to update head repository" in update.err:
             hint = (f". The PR comes from a fork that doesn't allow edits by maintainers: ask its author to turn on"

@@ -72,6 +72,7 @@ def create_mr(S, save, fields):
     mr = {"iid": iid, "title": fields["title"], "description": fields.get("description", ""),
           "draft": fields["title"].startswith("Draft: "), "source_branch": fields["source_branch"],
           "target_branch": fields["target_branch"], "source_project_id": 1, "target_project_id": 1,
+          "force_remove_source_branch": fields.get("remove_source_branch") == "true",
           "updated_at": now(), "web_url": f"http://gl/o/r/-/merge_requests/{iid}"}
     S["mrs"].append(mr)
     save()

@@ -17,6 +17,10 @@ jobs:
           python-version: "3.9"
       - run: python3 -m unittest discover -s test
       - run: python3 -m unittest discover -s playground
+      # The tests replace gh; this sends wait.py's queries to the real GitHub once, read-only
+      - run: python3 test/live_queries.py
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   # Windows users mostly run the scripts from Git Bash; run them there for real
   test-windows:

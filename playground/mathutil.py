@@ -29,3 +29,7 @@ def clamp(x, lo, hi):
 
 def sign(x):
     return (x > 0) - (x < 0)
+
+
+def cube(x):
+    return x ** 3

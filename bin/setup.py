@@ -76,9 +76,10 @@ GITLAB_MERGE_QUEUE = "Merge trains need GitLab Premium, and Moirai supports GitL
 
 def gitlab_pipeline_has_run(base):
     # Requiring a pipeline that never runs would keep every merge request from merging, so make sure one has run.
-    # A docs-only commit may have no pipeline, so look back a few commits.
+    # A docs-only commit may have no pipeline, so look back a few commits. A skipped pipeline ran nothing.
     recent = {commit["id"] for commit in gitlab.api(f"repository/commits?ref_name={base}&per_page=10")}
-    return any(pipeline["sha"] in recent for pipeline in gitlab.api(f"pipelines?ref={base}&per_page=100"))
+    return any(pipeline["sha"] in recent and pipeline["status"] != "skipped"
+               for pipeline in gitlab.api(f"pipelines?ref={base}&per_page=100"))
 
 
 def is_gitlab_protection(found):

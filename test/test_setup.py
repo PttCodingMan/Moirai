@@ -211,6 +211,11 @@ class GitLabSetupTest(GitLabTest):
         self.assertNotLogged("glab POST")
         self.assertNotLogged("glab PUT")
 
+    def test_a_skipped_pipeline_does_not_show_the_ci_runs(self):
+        # GitLab records one for a push with ci.skip, whatever the CI would have done
+        self.gitlab_state(pipelines=[pipeline("skipped", "c0000002")])
+        self.assertExit(self.script("setup", env=GITLAB), 1, "No recent beta commit has a pipeline")
+
     def test_a_failed_pipeline_still_shows_the_ci_runs(self):
         self.gitlab_state(pipelines=[pipeline("failed", "c0000002")])
         self.assertExit(self.script("setup", env=GITLAB), 0, "protected beta")

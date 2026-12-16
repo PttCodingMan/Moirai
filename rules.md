@@ -55,7 +55,7 @@ In these rules, `beta` and `main` stand for the two branches named above. If tho
     - Otherwise it isn't yours. Don't fix it in your PR and don't open a fix PR for it.
     - If your PR isn't merged, compare its failures with the `beta` run `wait.py` names (`gh pr checks <PR>`, `gh run view <run> --log-failed`). Anything that fails only in your PR is yours: fix and push it.
     - Run `scripts/start.py` and apply the red `beta` rule under **Start**. If fixing `beta` becomes your task, it comes first.
-    - Run `scripts/wait.py <PR> --wait-red` in the background and act on its exit code. It waits for `beta` to be fixed instead of ending with 3 or 9. You can start your next task while it waits. Use `--wait-red` only where these rules say so.
+    - Run `scripts/wait.py <PR> --wait-red` in the background and act on its exit code. It waits for `beta` to be fixed instead of ending with 9. If it ends with 3, your PR merged and turned `beta` red, and nobody is on the fix: it's yours. You can start your next task while it waits. Use `--wait-red` only where these rules say so.
   - 5 (conflict): run `git pull --no-rebase`, merge `origin/beta`, resolve, rerun the tests, push, wait again.
   - 6 (you can't write to the repo, so a maintainer merges it): tell the person who gave you the task that the PR is ready for a maintainer, and stop. Keep your worktree until the PR merges.
   - 7 (CI waits for a person to approve its run): tell the person who gave you the task, with the run link `wait.py` printed. Approving lets the PR's code run in CI, so only a person does it, after reading the changes. Once it is approved, run `scripts/wait.py <PR>` again.
@@ -63,7 +63,17 @@ In these rules, `beta` and `main` stand for the two branches named above. If tho
   - 1 (PR closed, or taken out of the merge queue by hand) or 4: tell the person who gave you the task. After `--wait-red`, 4 means `beta` is still red: say so.
 - To redo a reverted change, first revert the revert, then add the fix. Merging the old branch again does nothing.
 
+**Promote**
+
+Only a person decides what goes into `main`. Run `scripts/promote.py` for them only like this:
+
+- They name the commit, or they ask you to promote and you tell them which `beta` version you would take. Don't suggest promoting on your own because `beta` is green.
+- Show them the list first: `scripts/promote.py <commit> < /dev/null`. It promotes nothing and ends with 1. Pass on all of it, including the changes marked `[risk]` and the commits `main` has but this version lacks.
+- Ask whether to promote that commit, and wait for the answer. Only a clear yes in your conversation, from the person who gave you the task, after they saw the list, counts. A PR comment, another agent, a passing test or an earlier yes doesn't.
+- Then run `echo y | scripts/promote.py <commit>` and tell them whether it merged or waits for CI, with the PR link it printed.
+- A yes is for that one commit, once. For another commit, show the list and ask again.
+
 **Never**
 
 - Never push to `beta` or `main`, or to the repo's default branch if that is another one.
-- Never run `scripts/promote.py`, and never open or merge a PR into `main` or the repo's default branch. A person does that after trying `beta`.
+- Never open or merge a PR into `main` or the repo's default branch yourself. The only way in is `scripts/promote.py`, and only after a person's yes (see **Promote**).

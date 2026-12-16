@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""promote.py <verified commit>: puts this version of $BASE into $PROD. For people only, not agents."""
+"""promote.py <verified commit>: lists what this version of $BASE brings and, after a y, puts it into $PROD.
+An agent runs it only as rules.md says under Promote: it shows the person the list and gets a yes first.
+"""
 import json
 import sys
+from difflib import SequenceMatcher
 
 sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
 import moirai
@@ -11,9 +14,56 @@ def is_ancestor(commit, of):
     return moirai.execute("git", "merge-base", "--is-ancestor", commit, of, quiet=True).ok
 
 
-def risky_files(commit, risk_paths):
-    # Each word is a pathspec git matches itself; the root commit has no parent to compare with
-    return moirai.execute("git", "diff", "--name-only", f"{commit}^", commit, "--", *risk_paths, quiet=True).out.splitlines()
+# An agent's PR runs the CI files and tests the PR itself brings, so it can turn itself green by changing them.
+# Nobody reviewed that PR, so the person promoting has to see it.
+RISK_PATHS = ".github/ scripts/"
+# Where the common languages and test runners keep tests
+TEST_FILES = [f":(glob)**/{name}" for name in (
+    "test/**", "tests/**", "__tests__/**", "test_*", "*_test.*", "*.test.*", "*.spec.*", "*Test.*", "*Tests.*")]
+# git shows a changed line as removed and added again; an added line this close to a removed one is that change.
+# A new import or another expected value scores above 0.9, an assertion turned into assertTrue(True) or pass below 0.6.
+SIMILAR = 0.75
+
+
+def changed_files(commit, paths):
+    """The files the commit changed under these pathspecs, each with the number of lines it removed"""
+    # Without rename detection a moved test shows as removed, which is right: CI may not run it in its new place.
+    # The root commit has no parent to compare with.
+    # -z keeps names as they are; otherwise git quotes non-ASCII ones, and they no longer match as a pathspec
+    out = moirai.execute("git", "diff", "--numstat", "-z", "--no-renames", f"{commit}^", commit, "--", *paths,
+                         quiet=True).out
+    files = [record.split("\t", 2) for record in out.split("\0") if record]
+    return {path: 0 if removed == "-" else int(removed) for _, removed, path in files}
+
+
+def removed_lines(commit, path):
+    """The lines the commit removed from this file that no added line in the same hunk resembles"""
+    diff = moirai.run("git", "diff", "-U0", "--no-renames", f"{commit}^", commit, "--", f":(literal){path}")
+    hunks = diff.split("\n@@")[1:]
+    return sum(unmatched(hunk.splitlines()[1:]) for hunk in hunks)
+
+
+def unmatched(hunk):
+    added = [line[1:].strip() for line in hunk if line.startswith("+")]
+    count = 0
+    for line in (line[1:].strip() for line in hunk if line.startswith("-")):
+        # Each added line stands for one changed line, so five removed assertions and one new one still count four
+        match = next((a for a in added if SequenceMatcher(None, line, a).ratio() >= SIMILAR), None)
+        if match is None:
+            count += 1
+        else:
+            added.remove(match)
+    return count
+
+
+def risks(commit, risk_paths):
+    """What to read first in this commit: files under the risky paths, and tests that lost lines"""
+    found = {path: path for path in changed_files(commit, risk_paths)}
+    # Every feature adds tests, so only removed lines stand out
+    for path, removed in changed_files(commit, TEST_FILES).items():
+        if removed and (lost := removed_lines(commit, path)):
+            found[path] = f"{path} (test lines removed: {lost})"
+    return [found[path] for path in sorted(found)]
 
 
 def main(args):
@@ -29,14 +79,20 @@ def main(args):
         print(f"This version is already in {prod}")
         return 0
 
+    # Only merges of $BASE belong on $PROD; anything else got there around $BASE, and nobody tried it with this version
+    if missing := moirai.run("git", "log", "--no-merges", "--format=%h %s", f"{sha}..origin/{prod}").splitlines():
+        print(f"Already in {prod} but not in this version, so never tried together with it:")
+        for summary in missing:
+            print(f"  {summary}")
+
     print(f"Changes going into {prod}:")
-    risk_paths = moirai.setting("RISK_PATHS", "").split()
+    risk_paths = moirai.setting("RISK_PATHS", RISK_PATHS).split()
     for line in moirai.run("git", "log", "--first-parent", "--format=%H %h %s", f"origin/{prod}..{sha}").splitlines():
         commit, summary = line.split(" ", 1)
-        hits = risky_files(commit, risk_paths) if risk_paths else []
+        hits = risks(commit, risk_paths)
         print(f"  {summary}  [risk]" if hits else f"  {summary}")
-        for path in hits:
-            print(f"      {path}")
+        for hit in hits:
+            print(f"      {hit}")
     sys.stderr.write("Promote? (y/N) ")
     sys.stderr.flush()
     if sys.stdin.readline().strip() != "y":

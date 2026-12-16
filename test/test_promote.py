@@ -17,6 +17,33 @@ class PromoteTest(ScriptTest):
         self.assertExit(self.promote("n"), 1, "Not promoted")
         self.assertEqual(self.git("ls-remote", "origin", f"refs/heads/{self.branch}"), "")
 
+    def test_without_input_only_lists_the_changes(self):
+        self.state()
+        result = self.script("promote", self.verified)
+        self.assertExit(result, 1, "Not promoted")
+        self.assertIn(" A\n", result.out)
+        self.assertEqual(self.git("ls-remote", "origin", f"refs/heads/{self.branch}"), "")
+
+    def merge_into_main(self, branch):
+        self.git("switch", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", f"Merge {branch}", branch)
+        self.git("push", "-q", "origin", "main")
+
+    def test_lists_commits_that_reached_main_around_beta(self):
+        self.git("switch", "-q", "-c", "rogue", "main")
+        self.git("commit", "-q", "--allow-empty", "-m", "rogue change")
+        self.merge_into_main("rogue")
+        self.state()
+        out = self.promote("n").out
+        self.assertIn("Already in main but not in this version", out)
+        self.assertIn(" rogue change\n", out)
+
+    def test_an_earlier_promotion_is_not_listed_as_missing(self):
+        self.git("branch", "promoted", "beta~1")
+        self.merge_into_main("promoted")
+        self.state()
+        self.assertNotIn("Already in main", self.promote("n", "beta").out)
+
     def test_refuses_a_commit_not_on_beta(self):
         self.git("switch", "-q", "-c", "elsewhere", "main")
         self.git("commit", "-q", "--allow-empty", "-m", "elsewhere")
@@ -75,6 +102,56 @@ class RiskPathsTest(ScriptTest):
     def test_leaves_other_changes_unmarked(self):
         docs = next(line for line in self.listed("bin/ *.sql") if "change the docs" in line)
         self.assertNotIn("[risk]", docs)
+
+    def commit(self, path, text):
+        (self.cwd / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.cwd / path).write_text(text)
+        self.git("add", path)
+        self.git("commit", "-q", "-m", f"touch {path}")
+        self.git("push", "-q", "origin", "beta")
+
+    def test_marks_ci_and_script_changes_by_default(self):
+        for path in (".github/workflows/ci.yml", "scripts/wait.py"):
+            with self.subTest(path):
+                self.commit(path, "x")
+                self.assertIn(f"      {path}", self.listed())
+
+    def test_marks_tests_that_lost_lines_but_not_new_ones(self):
+        for path in ("test/a.py", "pkg/tests/b.py", "test_c.py", "src/d.test.ts", "src/e_test.go"):
+            with self.subTest(path):
+                self.commit(path, "1\n2\n3\n")
+                self.assertFalse(any(path in line for line in self.listed() if line.startswith("      ")))
+                self.commit(path, "1\n")
+                self.assertIn(f"      {path} (test lines removed: 2)", self.listed())
+
+    def test_leaves_a_test_with_changed_lines_unmarked(self):
+        self.commit("test/a.py", "from m import a, b\n\nassertEqual(a(1, 2), 3)\n")
+        self.commit("test/a.py", "from m import a, b, c\n\nassertEqual(a(1, 2), 4)\n")
+        self.assertFalse(any("test/a.py" in line for line in self.listed() if line.startswith("      ")))
+
+    def test_counts_only_removed_lines_that_no_added_line_resembles(self):
+        self.commit("test/a.py", "".join(f"assertEqual(f({n}), {n})\n" for n in range(1, 6)))
+        self.commit("test/a.py", "assertEqual(f(1), 0)\n")
+        self.assertIn("      test/a.py (test lines removed: 4)", self.listed())
+
+    def test_marks_tests_with_non_ascii_names(self):
+        self.commit("test/測試.py", "1\n2\n")
+        self.commit("test/測試.py", "1\n")
+        self.assertIn("      test/測試.py (test lines removed: 1)", self.listed())
+
+    def test_marks_a_test_moved_to_another_file(self):
+        self.commit("test/a.py", "assertEqual(f(1), 1)\nassertEqual(f(2), 2)\n")
+        self.git("mv", "test/a.py", "test/b.py")
+        self.git("commit", "-q", "-m", "move a test")
+        self.git("push", "-q", "origin", "beta")
+        self.assertIn("      test/a.py (test lines removed: 2)", self.listed())
+
+    def test_marks_removed_tests_whatever_the_risky_paths(self):
+        self.commit("test/a.py", "1\n2\n")
+        self.git("rm", "-q", "test/a.py")
+        self.git("commit", "-q", "-m", "drop a test")
+        self.git("push", "-q", "origin", "beta")
+        self.assertIn("      test/a.py (test lines removed: 2)", self.listed("*.sql"))
 
     def test_marks_nothing_without_risky_paths(self):
         out = "\n".join(self.listed())

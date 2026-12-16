@@ -98,6 +98,13 @@ def body_line(body, key):
     return None
 
 
+def is_fix(pull, base):
+    """Whether an open PR claims the fix for a red integration branch"""
+    # rules.md has a fix for a red $BASE scoped "$BASE red at ..."; a stalled fix still counts, as someone claimed it.
+    # Only the Scope line counts: titles and statuses may mention the same words.
+    return any(line.startswith(f"Scope: {base} red at ") for line in (pull["body"] or "").split("\n"))
+
+
 def setup_output():
     # Agents read this output as UTF-8 lines while the script still runs, often from a pipe or a file.
     # Python would otherwise buffer it until exit, and on Windows write it in the code page with \r\n.

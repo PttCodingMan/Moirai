@@ -144,8 +144,9 @@ class OpenTest(ScriptTest):
         upstream, fork = self.dir / "o" / "r.git", self.dir / "f" / "r.git"
         self.git("clone", "-q", "--bare", str(self.dir / "o.git"), str(fork), cwd=self.dir)
         self.git("init", "-q", "--bare", "-b", "main", str(upstream), cwd=self.dir)
-        self.git("remote", "set-url", "origin", str(fork))
-        self.git("remote", "add", "upstream", str(upstream))
+        # Forward slashes even on Windows, as in the GitHub URLs the remotes have for real
+        self.git("remote", "set-url", "origin", fork.as_posix())
+        self.git("remote", "add", "upstream", upstream.as_posix())
         # The fork's beta stays where it was forked; upstream's has moved on
         self.git("commit", "-q", "--allow-empty", "-m", "C")
         self.git("push", "-q", "upstream", "beta")

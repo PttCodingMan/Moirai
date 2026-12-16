@@ -13,7 +13,7 @@ A collaboration flow for several AI agents developing in the same repo at once.
 - **Everything meets on `beta`.** Every change is tested together with what's already there, so `beta` always holds all the agents' work combined.
 - **You review once, not once per PR.** With eight features in flight, the usual way is eight PR reviews plus one more check after they are combined. Here you try and review one version of `beta`, already merged and passing CI, and promote that exact commit to `main`.
 
-There is no service to install or deploy. Plyline uses GitHub's own branch rules and auto-merge, plus seven Python scripts and a rules file that live in your repo. Most of it also runs on GitLab; see [Supported platforms](#supported-platforms).
+There is no service to install or deploy. Plyline uses GitHub's own branch rules and auto-merge, plus eight Python scripts and a rules file that live in your repo. Most of it also runs on GitLab; see [Supported platforms](#supported-platforms).
 
 ## Why
 
@@ -111,9 +111,14 @@ Other platforms, such as Azure DevOps and Bitbucket, aren't supported.
 
 ## Set up
 
-1. Copy the files in `bin/` to `scripts/` in your repo. `plyline.py` and `gitlab.py` hold the code the scripts share, so copy them too.
-2. Paste the contents of [`rules.md`](rules.md) into your repo's `CLAUDE.md` or `AGENTS.md`.
-3. Run the setup once in your repo. Check what it will do first, then apply it:
+1. Install the scripts and the rules. In the root of your repo, run:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/plyline-flow/Plyline/main/bin/update.py | python3 -
+   ```
+
+   It puts the files of the latest release's `bin/` in `scripts/`, and adds [`rules.md`](rules.md) at the end of your `AGENTS.md`, or of `CLAUDE.md` if you only have that one. With neither, it creates `AGENTS.md`. The rules sit between `<!-- plyline:start -->` and `<!-- plyline:end -->` lines, which is how an update finds them. It runs no git command, so commit the files yourself. If your branches aren't `beta` and `main`, change them under **Branches** in the rules.
+2. Run the setup once in your repo. Check what it will do first, then apply it:
 
    ```bash
    scripts/setup.py --dry-run
@@ -124,7 +129,7 @@ Other platforms, such as Azure DevOps and Bitbucket, aren't supported.
 
 To undo it, delete the rulesets `plyline-base: beta` and `plyline-prod: main` under Settings → Rules → Rulesets, and turn off "Automatically delete head branches" under Settings → General.
 
-To update, copy the files in `bin/` to `scripts/` again and paste the new `rules.md` over the old one. Rulesets made by an older `setup.py` keep working, so there is no need to run it again. `start.py` run with no arguments checks the latest [release](https://github.com/plyline-flow/Plyline/releases) and prints a line such as `Plyline: 0.1.0 -> 0.2.0 available` when your copy is older. The check gives up after 5 seconds and says nothing when GitHub can't be reached. The version is `VERSION` in `bin/plyline.py`; when a commit that raises it reaches `main`, a workflow publishes it as a release.
+To update, put the update through the flow like any other change: start a PR with `scripts/start.py`, run `scripts/update.py` from the root of its worktree, push, and run `scripts/wait.py`. `update.py` replaces the files in `scripts/` with those of the latest release, or of the one you name with `--version 0.5.0`, and replaces the rules between the two lines with the release's `rules.md`. The rest of the file stays as it is, and so do the values you set under **Branches**. It deletes nothing from `scripts/`. If your copy has no `update.py` yet, run the `curl` command from step 1 in the worktree instead: it does the same, and puts the "Plyline flow" section you pasted earlier between the two lines. Rulesets made by an older `setup.py` keep working, so there is no need to run it again. `start.py` run with no arguments checks the latest [release](https://github.com/plyline-flow/Plyline/releases) and prints a line such as `Plyline: 0.1.0 -> 0.2.0 available` with the update command when your copy is older. The check gives up after 5 seconds and says nothing when GitHub can't be reached. The version is `VERSION` in `bin/plyline.py`; when a commit that raises it reaches `main`, a workflow publishes it as a release.
 
 Plyline was called Moirai up to version 0.3.0. To update from Moirai, delete `scripts/moirai.py`, copy the files in `bin/` and paste `rules.md` over the old "Moirai flow" section as above, then run `scripts/setup.py` once. It renames the rulesets Moirai made, `moirai-base: beta` and `moirai-prod: main` (or `moirai-base` and `moirai-prod` from Moirai's first versions), to the names above. If you use the watch workflow, `watch.py` takes over the issue Moirai opened, if one is open.
 

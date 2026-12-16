@@ -101,7 +101,8 @@ def newer_release():
     release = json.loads(result.out)
     if not is_newer(release["tag_name"], plyline.VERSION):
         return None
-    return f"Plyline: {plyline.VERSION} -> {release['tag_name'].lstrip('v')} available, see {release['html_url']}"
+    return (f"Plyline: {plyline.VERSION} -> {release['tag_name'].lstrip('v')} available, see {release['html_url']}. "
+            "To update: scripts/update.py")
 
 
 def repo_of(url):

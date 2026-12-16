@@ -112,6 +112,10 @@ class ListTest(ScriptTest):
         self.state(pulls=[], runs=[], release={"tag_name": "v99.0.0", "html_url": "https://example.com/v99"})
         self.assertExit(self.script("start"), 0, f"Plyline: {VERSION} -> 99.0.0 available, see https://example.com/v99")
 
+    def test_tells_how_to_update_plyline(self):
+        self.state(pulls=[], runs=[], release={"tag_name": "v99.0.0", "html_url": "https://example.com/v99"})
+        self.assertExit(self.script("start"), 0, "available, see https://example.com/v99. To update: scripts/update.py\n")
+
     def test_says_nothing_when_plyline_is_up_to_date(self):
         self.state(pulls=[], runs=[], release={"tag_name": f"v{VERSION}", "html_url": "https://example.com/same"})
         r = self.script("start")

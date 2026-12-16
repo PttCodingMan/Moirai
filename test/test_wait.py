@@ -93,7 +93,10 @@ class BaseVerdictTest(unittest.TestCase):
         self.assertIsNone(self.verdict(RN, IN))
 
     def test_wait_red_waits_for_beta_to_be_fixed(self):
-        self.assertIsNone(self.verdict(RN, GO, wait_red=True))
+        self.assertIsNone(self.verdict(RN, RO, wait_red=True))
+
+    def test_wait_red_still_tells_when_this_pr_turned_beta_red(self):
+        self.assertVerdict(self.verdict(RN, GO, wait_red=True), 3, "beta is red")
 
     def test_wait_red_ends_when_beta_is_fixed(self):
         self.assertVerdict(self.verdict(GN, RN, RO, wait_red=True), 0, "is ready to try")
@@ -102,11 +105,12 @@ class BaseVerdictTest(unittest.TestCase):
         self.assertVerdict(self.verdict(RO), 9, "already was")
 
 
-def node(number, ahead, rollup, hours, **changes):
-    """An open PR in the update queue, as the GraphQL query returns it"""
+def node(number, ahead, rollup, hours, *, enabled=0.0, parents=1, **changes):
+    """An open PR in the update queue, as the GraphQL query returns it; its auto-merge went on `enabled` hours ago"""
     return {"number": number, "isDraft": False, "isCrossRepository": False, "mergeable": "MERGEABLE",
-            "autoMergeRequest": {"enabledAt": "x"}, "headRef": {"compare": {"aheadBy": ahead}},
-            "commits": {"nodes": [{"commit": {"committedDate": ago(hours), "statusCheckRollup": rollup}}]}, **changes}
+            "autoMergeRequest": {"enabledAt": ago(enabled)}, "headRef": {"compare": {"aheadBy": ahead}},
+            "commits": {"nodes": [{"commit": {"committedDate": ago(hours), "parents": {"totalCount": parents},
+                                              "statusCheckRollup": rollup}}]}, **changes}
 
 
 PENDING = {"state": "PENDING"}
@@ -115,14 +119,27 @@ PENDING = {"state": "PENDING"}
 class QueueTurnTest(unittest.TestCase):
     """Whose branch PR #5 updates: a number, or None while a PR ahead is being tested"""
 
-    def turn(self, *nodes):
-        return wait.queue_turn(list(nodes), 5, time.time())
+    def turn(self, *nodes, moved=5.0):
+        return wait.queue_turn(list(nodes), 5, time.time(), ago(moved), 30)
 
     def test_waits_while_a_pr_ahead_is_being_tested(self):
         self.assertIsNone(self.turn(node(7, 0, PENDING, 1)))
 
     def test_a_pr_just_updated_counts_as_tested_before_ci_shows_up(self):
         self.assertIsNone(self.turn(node(7, 0, None, 0)))
+
+    def test_a_pr_whose_ci_hangs_loses_its_turn(self):
+        self.assertEqual(self.turn(node(7, 0, PENDING, 4, enabled=4)), 5)
+
+    def test_a_pr_that_keeps_pushing_loses_its_turn(self):
+        self.assertEqual(self.turn(node(7, 0, PENDING, 0, enabled=4)), 5)
+
+    def test_a_turn_starts_when_beta_moves(self):
+        self.assertIsNone(self.turn(node(7, 0, PENDING, 4, enabled=4), moved=0.1))
+
+    def test_a_turn_starts_when_the_branch_is_updated(self):
+        # Otherwise every PR that waited long would be updated at once, and all but one retested for nothing
+        self.assertIsNone(self.turn(node(7, 0, PENDING, 0.1, enabled=4, parents=2)))
 
     def test_a_tested_pr_that_didnt_merge_doesnt_hold_its_place(self):
         self.assertEqual(self.turn(node(7, 0, {"state": "SUCCESS"}, 1)), 5)
@@ -369,6 +386,19 @@ class AfterMergeTest(ScriptTest):
     def test_wait_red_waits_until_beta_is_fixed(self):
         self.state(pull=MERGED, runs=[RN, RO], runs_then=[[GN, RN, RO]])
         self.assertExit(self.script("wait", "1", "--wait-red"), 0, "is ready to try")
+
+    def test_wait_red_reports_a_red_of_your_own_that_nobody_fixes(self):
+        self.state(pull=MERGED, runs=[RN, GO], pulls=[{"body": "Scope: search\nStatus: beta red at abc"}])
+        self.assertExit(self.script("wait", "1", "--wait-red"), 3, "beta is red")
+
+    def test_wait_red_waits_while_a_pr_claims_the_fix(self):
+        self.state(pull=MERGED, runs=[RN, GO], runs_then=[[RN, GO], [GN, RN, GO]],
+                   pulls=[{"body": "Scope: beta red at abc after #1\nStatus: started"}])
+        self.assertExit(self.script("wait", "1", "--wait-red"), 0, "is ready to try")
+
+    def test_wait_red_gives_a_merged_fix_time_to_show_its_ci(self):
+        self.state(pull=MERGED, runs=[RN, GO], runs_then=[[GN, RN, GO]], pulls=[])
+        self.assertExit(self.script("wait", "1", "--wait-red", env={"GRACE_MIN": "5"}), 0, "is ready to try")
 
     def test_reports_the_time_from_ready_to_merged_and_the_updates(self):
         events = [{"event": "labeled", "created_at": "2026-12-15T06:05:00Z"},

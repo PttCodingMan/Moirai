@@ -12,16 +12,10 @@ import start
 MARK = "<!-- moirai-watch: "
 
 
-def is_fix(pull, base):
-    # rules.md has a fix for a red $BASE scoped "$BASE red at ..."; a stalled fix still counts, as someone claimed it.
-    # Only the Scope line counts: titles and statuses may mention the same words.
-    return any(line.startswith(f"Scope: {base} red at ") for line in (pull["body"] or "").split("\n"))
-
-
 def findings(found, base):
     """What needs a person: (key, report) pairs"""
     needs = []
-    if found.base.kind == "red" and found.base.red_hours >= 1 and not any(is_fix(p, base) for p in found.pulls):
+    if found.base.kind == "red" and found.base.red_hours >= 1 and not any(moirai.is_fix(p, base) for p in found.pulls):
         needs.append(("red", f"{base}: {found.base.text}, and no open PR is fixing it"))
     needs += [(f"#{pr.number}", pr.text) for pr in found.prs if pr.label.startswith("[stalled ")]
     return needs

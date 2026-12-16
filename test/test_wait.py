@@ -155,6 +155,17 @@ class BeforeMergeTest(ScriptTest):
         self.state(pull=pr(), behind=2, update_conflict=True, checks=[])
         self.assertExit(self.script("wait", "1"), 5, "conflicts with beta")
 
+    def test_stops_when_it_may_not_update_a_fork_branch(self):
+        self.state(pull=pr(), behind=2, checks=[],
+                   update_error="gh: user doesn't have permission to update head repository (HTTP 403)")
+        r = self.script("wait", "1", env=WAIT0)
+        self.assertExit(r, 8, "user doesn't have permission to update head repository")
+        self.assertIn("Allow edits by maintainers", r.out)
+
+    def test_stops_when_updating_the_branch_fails(self):
+        self.state(pull=pr(), behind=2, checks=[], update_error="gh: Validation Failed (HTTP 422)")
+        self.assertExit(self.script("wait", "1", env=WAIT0), 8, "Validation Failed (HTTP 422)")
+
     def test_an_old_conflict_state_isnt_trusted_when_not_behind(self):
         self.state(pull=pr(mergeable_state="dirty"), checks=[])
         self.assertExit(self.script("wait", "1", env=WAIT0), 4, "Timed out")

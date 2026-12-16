@@ -96,13 +96,102 @@ class GitLabSurveyTest(GitLabTest):
         self.assertExit(self.script("start", env={"FORGE": "bitbucket"}), 1, "FORGE must be github or gitlab")
 
 
+class GitLabStartTest(GitLabTest):
+    """start.py <branch> <title> <scope> on GitLab: a worktree and branch as on GitHub, and a draft merge request"""
+
+    def setUp(self):
+        super().setUp()
+        self.green_commit = self.make_repo()
+        self.tip = self.git("rev-parse", "origin/beta")
+
+    def worktree(self, branch):
+        return self.dir / "w-worktrees" / branch
+
+    def test_opens_a_worktree_branch_and_draft_merge_request(self):
+        self.state(pipelines=[pipeline("success", self.tip)], mrs=[])
+        r = self.script("start", "feat/y", "New feature", "wiki", env=GITLAB)
+        self.assertExit(r, 0, f"http://gl/o/r/-/merge_requests/100\nWorktree: {self.worktree('feat-y')}")
+        self.assertEqual(self.git("branch", "--show-current", cwd=self.worktree("feat-y")), "feat/y")
+        self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("feat-y")), self.tip)
+        self.assertEqual(self.git("log", "-1", "--format=%s", cwd=self.worktree("feat-y")), "Start: New feature")
+        self.assertIn("feat/y", self.git("ls-remote", "--heads", "origin", "feat/y"))
+        self.assertLogged("glab POST projects/:id/merge_requests")
+        [created] = self.saved_state()["mrs"]
+        self.assertEqual((created["source_branch"], created["target_branch"], created["title"], created["description"]),
+                         ("feat/y", "beta", "Draft: New feature", "Scope: wiki\nStatus: started"))
+        self.assertOnlyGlab()
+
+    def test_branches_from_the_last_green_pipeline_while_beta_is_red(self):
+        self.state(pipelines=[pipeline("failed", self.tip, 2), pipeline("success", self.green_commit, 1, hours=1)], mrs=[])
+        r = self.script("start", "feat/g", "g", "g", env=GITLAB)
+        self.assertExit(r, 0, f"branching from last green {self.green_commit[:7]}")
+        self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("feat-g")), self.green_commit)
+
+    def test_from_tip_branches_from_the_tip_while_beta_is_red(self):
+        self.state(pipelines=[pipeline("failed", self.tip, 2), pipeline("success", self.green_commit, 1, hours=1)], mrs=[])
+        self.assertExit(self.script("start", "feat/t", "t", "t", env={**GITLAB, "FROM_TIP": "1"}), 0, "Worktree: ")
+        self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("feat-t")), self.tip)
+
+    def test_a_hotfix_is_not_supported_yet(self):
+        self.state(pipelines=[], mrs=[])
+        r = self.script("start", "hotfix/crash", "c", "c", env={**GITLAB, "HOTFIX": "1"})
+        self.assertExit(r, 1, "HOTFIX=1 start.py doesn't support GitLab yet")
+        self.assertFalse(self.worktree("hotfix-crash").exists())
+        self.assertNotLogged("POST")
+
+    def test_a_fork_is_not_supported_yet(self):
+        self.git("remote", "add", "upstream", "http://gitlab.example.com/other/r.git")
+        self.state(pipelines=[], mrs=[])
+        r = self.script("start", "feat/x", "x", "x", env=GITLAB)
+        self.assertExit(r, 1, "merge requests from a fork")
+        self.assertIn("upstream", r.out)
+        self.assertFalse(self.worktree("feat-x").exists())
+        self.assertEqual(self.git("ls-remote", "--heads", "origin", "feat/x"), "")
+        self.assertNotLogged("POST")
+
+    def test_another_remote_for_the_same_project_is_not_a_fork(self):
+        self.git("remote", "add", "mirror", self.git("remote", "get-url", "origin"))
+        self.state(pipelines=[], mrs=[])
+        self.assertExit(self.script("start", "feat/m", "m", "m", env=GITLAB), 0, "Worktree: ")
+
+    def test_a_user_starts_updates_the_status_and_sees_the_merge_request_in_progress(self):
+        self.state(pipelines=[pipeline("success", self.tip)], mrs=[], next_mr=7)
+        self.assertExit(self.script("start", "feat/s", "Search", "search page", env=GITLAB), 0,
+                        "http://gl/o/r/-/merge_requests/7")
+        self.assertExit(self.script("pr-line", "7", "Status", "寫測試中", env=GITLAB), 0, "PR #7 Status: 寫測試中")
+        r = self.script("start", env=GITLAB)
+        self.assertExit(r, 0, "1 in progress\n[in progress] #7 Search | search page | 寫測試中 | ")
+        self.assertOnlyGlab()
+
+
+class GitLabPrLineTest(GitLabTest):
+    """pr-line.py on GitLab rewrites one line of the merge request's description"""
+
+    def test_rewrites_the_line_and_keeps_the_rest(self):
+        self.state(mrs=[mr(4, "Login", description="Scope: login\nStatus: started\nnotes")])
+        self.assertExit(self.script("pr-line", "4", "Scope", "login, signup", env=GITLAB), 0,
+                        "PR #4 Scope: login, signup")
+        self.assertEqual(self.saved_state()["mrs"][0]["description"], "Scope: login, signup\nStatus: started\nnotes")
+        self.assertLogged("glab PUT projects/:id/merge_requests/4")
+        self.assertOnlyGlab()
+
+    def test_adds_the_line_to_an_empty_description(self):
+        self.state(mrs=[{**mr(4, "Login"), "description": None}])
+        self.assertExit(self.script("pr-line", "4", "Status", "waiting", env=GITLAB), 0)
+        self.assertEqual(self.saved_state()["mrs"][0]["description"], "Status: waiting")
+
+    def test_a_missing_merge_request_stops(self):
+        self.state(mrs=[])
+        self.assertExit(self.script("pr-line", "4", "Status", "x", env=GITLAB), 1)
+        self.assertNotLogged("PUT")
+
+
 class NotOnGitLabYetTest(GitLabTest):
     """Scripts without GitLab support stop before calling gh, which would act on the wrong forge or not exist"""
 
     def test_each_script_says_it_does_not_support_gitlab_yet(self):
-        for name, args, code in (("wait", ["1"], 8), ("setup", [], 1), ("pr-line", ["1", "Status", "x"], 1),
-                                 ("promote", ["abc"], 1), ("hotfix", ["1"], 8), ("watch", [], 1),
-                                 ("start", ["b", "t", "s"], 1)):
+        for name, args, code in (("wait", ["1"], 8), ("setup", [], 1), ("promote", ["abc"], 1),
+                                 ("hotfix", ["1"], 8), ("watch", [], 1)):
             self.state(pipelines=[], mrs=[])
             r = self.script(name, *args, env=GITLAB)
             self.assertExit(r, code, f"{name}.py doesn't support GitLab yet")

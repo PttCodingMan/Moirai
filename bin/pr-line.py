@@ -5,6 +5,7 @@ gh pr edit --body replaces the whole body, so using it directly easily loses the
 import sys
 
 sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
+import gitlab
 import moirai
 
 
@@ -26,14 +27,16 @@ def replace_line(body, key, value):
 
 
 def main(args):
-    moirai.github_only("pr-line.py")
     if not args or not args[0]:
         sys.exit("PR number required")
     pr, key, value = (args + ["", ""])[:3]
     if key not in ("Scope", "Status"):
         sys.exit("The second argument must be Scope or Status")
-    body = moirai.api(f"pulls/{pr}")["body"]
-    moirai.api(f"pulls/{pr}", "-X", "PATCH", "-f", f"body={replace_line(body, key, value)}", "--silent")
+    if moirai.forge() == "gitlab":
+        gitlab.set_body(pr, replace_line(gitlab.pull(pr)["body"], key, value))
+    else:
+        body = moirai.api(f"pulls/{pr}")["body"]
+        moirai.api(f"pulls/{pr}", "-X", "PATCH", "-f", f"body={replace_line(body, key, value)}", "--silent")
     print(f"PR #{pr} {as_line(key, value)}")
     return 0
 

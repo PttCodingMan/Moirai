@@ -416,7 +416,7 @@ Set with environment variables:
 
 Early. The scripts are tested with a fake `gh` and a local git repo. CI runs the tests on Ubuntu with Python 3.9, the oldest version supported, and on Windows under Git Bash. The whole flow has also run on this repo: rulesets, PRs, automatic updates and merges, closing PRs, and promotion to `main`. The merge queue mode has run on a public test repo owned by an organization: queueing, failures and conflicts in the queue, and several PRs merged together.
 
-The GitLab support is tested with a fake `glab`. `setup.py`, `start.py`, `pr-line.py` and `wait.py` have also run against GitLab CE 18.5 in Docker: protecting the branches, draft merge requests, several merge requests waiting at once with one updated after another merged, and red, conflicting, skipped and manual-job pipelines. `python3 test/gitlab_project.py <name> <directory>` makes a project on a GitLab to try them on.
+The GitLab support is tested with a fake `glab`. `setup.py`, `start.py`, `pr-line.py` and `wait.py` have also run against GitLab CE 18.5 in Docker: protecting the branches, draft merge requests, several merge requests waiting at once with one updated after another merged, and red, conflicting, skipped and manual-job pipelines. `python3 test/gitlab_project.py <name> <directory>` makes a project on a GitLab to try them on. Claude Code agents built and tested the GitLab support in parallel, through the Plyline flow on this repo, in PRs #101 to #107.
 
 To try the flow with a few agents, use [`playground/`](playground/).
 

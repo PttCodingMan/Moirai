@@ -49,6 +49,8 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
     - Run `scripts/start.py` and apply the red `beta` rule under **Start**. If fixing `beta` becomes your task, it comes first.
     - Run `scripts/wait.py <PR> --wait-red` in the background and act on its exit code. It waits for `beta` to be fixed instead of ending with 3 or 9. You can start your next task while it waits. Use `--wait-red` only where these rules say so.
   - 5 (conflict): run `git pull --no-rebase`, merge `origin/beta`, resolve, rerun the tests, push, wait again.
+  - 6 (you can't write to the repo, so a maintainer merges it): tell the person who gave you the task that the PR is ready for a maintainer, and stop. Keep your worktree until the PR merges.
+  - 7 (CI waits for a person to approve its run): tell the person who gave you the task, with the run link `wait.py` printed. Approving lets the PR's code run in CI, so only a person does it, after reading the changes. Once it is approved, run `scripts/wait.py <PR>` again.
   - 8 (`wait.py` failed): run it again once. If it fails again, tell the person who gave you the task and include its output.
   - 1 (PR closed, or taken out of the merge queue by hand) or 4: tell the person who gave you the task. After `--wait-red`, 4 means `beta` is still red: say so.
 - To redo a reverted change, first revert the revert, then add the fix. Merging the old branch again does nothing.

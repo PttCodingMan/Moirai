@@ -5,7 +5,8 @@
   With GitHub's merge queue on $BASE, it puts the PR in the queue once green and leaves the updating to the queue.
   --wait-red: while $BASE is red, wait for the fix instead of ending with 3 or 9
 Exit codes: 0 ready to try  1 PR closed  2 PR red while $BASE is green  3 this PR turned $BASE red  4 timed out
-            5 conflict  8 wait.py failed (GitHub unreachable, for example), so the PR's state is unknown
+            5 conflict  6 ready, but you can't write to the repo, so a maintainer merges it
+            7 CI waits for a person to approve its run  8 wait.py failed (GitHub unreachable, for example), so the PR's state is unknown
             9 red, but $BASE was red before this PR
 """
 import json
@@ -168,6 +169,8 @@ class Waiter:
         self.grace_min = int(moirai.setting("GRACE_MIN", "5"))
         self.handled_removal = None  # the queue's latest removal this wait has dealt with
         self.red_removal = None  # a removal while $BASE was red, queued again with --wait-red once it is fixed
+        # A contributor from a fork can't turn on auto-merge, update other PRs or merge
+        self.can_push = moirai.repo()["permissions"]["push"]
 
     def tick(self, why):
         if time.time() >= self.end:
@@ -196,6 +199,8 @@ class Waiter:
             if pull["draft"]:
                 print(f"PR #{pr} is a draft; marking it ready")
                 moirai.run("gh", "pr", "ready", str(pr))
+            if not self.can_push:
+                self.finish(Exit(6, f"PR #{pr} is ready; you can't write to this repo, so a maintainer merges it"))
             why = step(pull)
             if why:
                 self.tick(why)
@@ -225,6 +230,7 @@ class Waiter:
             red = first_red_check(checks)
             if red == "skipped":
                 return self.stop_skipped(pull)
+            self.stop_unapproved(checks, head)
             if red:
                 # Not behind, the PR contains $BASE's latest commit and its CI tests the same base as $BASE's CI;
                 # when $BASE is red too, the red may not be this PR's
@@ -262,6 +268,7 @@ class Waiter:
             return self.stop_skipped(pull)
         if red:
             return self.red_pr()
+        self.stop_unapproved(checks, head)
         # Queued only once green: the queue takes a PR whose check was skipped as passing and would merge it
         if not any(c["conclusion"] == "success" for c in checks):
             return f"PR #{pr}: waiting for {self.check} before queueing it"
@@ -324,6 +331,16 @@ class Waiter:
             if moirai.api(f"pulls/{self.pr}")["merged"]:
                 return None
         self.finish(Exit(2, f"PR #{self.pr}: {self.skipped_check()}"))
+
+    def stop_unapproved(self, checks, head):
+        """Ends the wait when CI hasn't run because its run waits for a person to approve it"""
+        # GitHub holds CI for a first-time contributor's PR from a fork; without this the wait only times out
+        if any(c["conclusion"] for c in checks):
+            return
+        held = moirai.api(f"actions/runs?head_sha={head}&status=action_required")["workflow_runs"]
+        if held:
+            self.finish(Exit(7, f"PR #{self.pr}: CI waits for a person to approve run {held[0]['id']}"
+                                f" ({held[0]['html_url']}); read the PR's changes before approving, then wait again"))
 
     def red_pr(self):
         """Ends the wait for a red PR, unless $BASE may be red too; then returns why the wait goes on"""

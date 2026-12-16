@@ -123,12 +123,17 @@ def main(args):
     return promote_on_gitlab(sha, base, prod) if plyline.forge() == "gitlab" else promote_on_github(sha, base, prod)
 
 
+def promotion_body(sha, base, prod):
+    return plyline.with_note(f"Verified on {base} at {sha}.",
+                             f"a person tried this commit on {base}, where CI passed, and is promoting it to {prod}.")
+
+
 def promote_on_github(sha, base, prod):
     branch = f"promote/{sha[:7]}"
     plyline.run("git", "push", "-q", "origin", f"{sha}:refs/heads/{branch}")
     if not json.loads(plyline.run("gh", "pr", "list", "--head", branch, "--base", prod, "--state", "open", "--json", "number")):
         print(plyline.run("gh", "pr", "create", "--base", prod, "--head", branch, "--title", f"Promote {base} {sha[:7]} to {prod}",
-                         "--body", f"Verified on {base} at {sha}."), end="")
+                         "--body", promotion_body(sha, base, prod)), end="")
     # Tested on $BASE already, the PR can often merge the moment it opens, and then GitHub refuses auto-merge: merge it directly.
     # A direct merge goes through the ruleset too and skips no check.
     if plyline.execute("gh", "pr", "merge", branch, "--auto", "--merge", "--match-head-commit", sha, quiet=True).ok:
@@ -172,7 +177,7 @@ def promote_on_gitlab(sha, base, prod):
     # $PROD may have moved since an earlier run pushed this branch
     plyline.run("git", "push", "-q", "--force", "origin", f"{head}:refs/heads/{branch}")
     mr = (gitlab.open_pull_from(branch, prod)
-          or gitlab.create(branch, prod, f"Promote {base} {sha[:7]} to {prod}", f"Verified on {base} at {sha}."))
+          or gitlab.create(branch, prod, f"Promote {base} {sha[:7]} to {prod}", promotion_body(sha, base, prod)))
     print(mr["web_url"])
     merge = gitlab.merge_when_checked(mr["iid"], head)
     if merge == "merged":

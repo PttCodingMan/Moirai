@@ -1,6 +1,6 @@
 import unittest
 
-from support import ScriptTest, ago, load
+from support import MERGES_INTO_BETA, ScriptTest, ago, load
 
 plyline = load("plyline")
 
@@ -118,7 +118,7 @@ class GitLabStartTest(GitLabTest):
         self.assertLogged("glab POST projects/:id/merge_requests")
         [created] = self.saved_state()["mrs"]
         self.assertEqual((created["source_branch"], created["target_branch"], created["title"], created["description"]),
-                         ("feat/y", "beta", "Draft: New feature", "Scope: wiki\nStatus: started"))
+                         ("feat/y", "beta", "Draft: New feature", "Scope: wiki\nStatus: started\n\n" + MERGES_INTO_BETA))
         # rules.md expects the remote branch gone after the merge, as on GitHub
         self.assertTrue(created["force_remove_source_branch"])
         self.assertOnlyGlab()

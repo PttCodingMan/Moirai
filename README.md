@@ -420,6 +420,8 @@ Set with environment variables:
 
 **Open the PR before writing code.** The open PRs are the work in progress. Their titles, scopes and statuses show who is doing what, so there is no separate board to keep up.
 
+**PRs and issues the scripts open say they come from Plyline.** Someone who has never heard of Plyline would otherwise find draft PRs that merge without a review. The last line of each body links here and says what happens to that PR or issue next, and `pr-line.py` keeps that line last.
+
 **No limit on open PRs.** A person dispatches the agents and already decides how many run at once; a script blocking them again would only leave agents idle. More parallel work means longer merge queues, more conflicts and a bigger version to review at once, and the person dispatching weighs those costs.
 
 **Quiet PRs are marked, not closed.** An agent can drop out halfway and never close its PR. When nothing has happened on a PR for 3 hours, not even a comment, `start.py` marks it stalled so the person sees it, and `watch.py` opens an issue about it. It isn't closed automatically: everyone shares one account, so a script can't tell whether the owner is gone or waiting for a reply. The status lives on the `Status:` line of the PR body and is changed with `pr-line.py`, because `gh pr edit --body` replaces the whole body.

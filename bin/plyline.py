@@ -131,6 +131,21 @@ def body_line(body, key):
     return None
 
 
+# Someone who never heard of Plyline learns from this last line of a body what it is and what happens next
+OPENED_WITH = "Opened with [Plyline](https://github.com/plyline-flow/Plyline): "
+
+
+def with_note(body, note):
+    """A PR or issue body ending with Plyline's line, which says what happens to that PR or issue"""
+    return f"{body}\n\n{OPENED_WITH}{note}"
+
+
+def merges_by_itself(base, prod):
+    """The note for a PR into $BASE"""
+    return (f"this PR merges into {base} by itself once its CI passes on top of the latest {base}. "
+            f"A person tries {base} as a whole before it goes into {prod}.")
+
+
 def is_fix(pull, base):
     """Whether an open PR claims the fix for a red integration branch"""
     # rules.md has a fix for a red $BASE scoped "$BASE red at ..."; a stalled fix still counts, as someone claimed it.

@@ -127,7 +127,9 @@ def open_sync(pr, prod, base):
     tip = plyline.run("git", "rev-parse", f"origin/{prod}").strip()
     branch = f"sync/{tip[:7]}"
     plyline.run("git", "push", "-q", "origin", f"{tip}:refs/heads/{branch}")
-    title, body = f"Sync {prod} {tip[:7]} into {base}", f"Scope: bring hotfix #{pr} from {prod} into {base}\nStatus: waiting to merge"
+    title = f"Sync {prod} {tip[:7]} into {base}"
+    body = plyline.with_note(f"Scope: bring hotfix #{pr} from {prod} into {base}\nStatus: waiting to merge",
+                             plyline.merges_by_itself(base, prod))
     if on_gitlab():
         return (gitlab.open_pull_from(branch, base) or gitlab.create(branch, base, title, body))["iid"]
     found = json.loads(plyline.run("gh", "pr", "list", "--head", branch, "--base", base, "--state", "open", "--json", "number"))

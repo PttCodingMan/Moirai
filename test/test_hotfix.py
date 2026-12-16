@@ -1,6 +1,6 @@
 import unittest
 
-from support import ScriptTest
+from support import MERGES_INTO_BETA, ScriptTest
 
 
 class HotfixTest(ScriptTest):
@@ -53,6 +53,7 @@ class HotfixTest(ScriptTest):
         self.assertLogged(f"pr merge 5 --auto --merge --match-head-commit {self.head}")
         self.assertIn(self.main, self.git("ls-remote", "origin", f"refs/heads/{self.sync}"))
         self.assertLogged(f"pr create --base beta --head {self.sync}")
+        self.assertLogged("Status: waiting to merge\n\n" + MERGES_INTO_BETA)
 
     def test_merges_directly_when_the_pr_can_merge_at_once(self):
         self.state(pull=self.pull(), checks=["success"], merge_fails="auto", then=self.MERGED)
@@ -149,6 +150,7 @@ class GitLabHotfixTest(HotfixTest):
         self.assertIn(self.main, self.git("ls-remote", "origin", f"refs/heads/{self.sync}"))
         created = self.saved_state()["mrs"][0]
         self.assertEqual((created["source_branch"], created["target_branch"], created["draft"]), (self.sync, "beta", False))
+        self.assertTrue(created["description"].endswith("Status: waiting to merge\n\n" + MERGES_INTO_BETA))
 
     def test_merges_directly_when_the_pr_can_merge_at_once(self):
         self.gitlab(self.mr(draft=False, head_pipeline=pipeline("success", self.head)), then=self.MERGED)

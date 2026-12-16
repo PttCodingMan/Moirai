@@ -1,12 +1,11 @@
 import unittest
 
-from support import ScriptTest, pull, run
+from support import OPENED_WITH, ScriptTest, pull, run
 
 GREEN = run("success", "g0000001", 10, hours=3)
 RED_RECENTLY = [run("failure", "r0000002", 52, hours=0.5), GREEN]
 RED_2H = [run("failure", "r0000002", 52, hours=0.5), run("timed_out", "r0000001", 50, hours=2.5), GREEN]
 QUIET = pull(10, "Quiet", hours=3.05)
-ALMOST = pull(11, "Almost", hours=2.95)
 FIX = pull(12, "Fix red beta", body="Scope: beta red at r000000 after #8\nStatus: started", hours=0.1)
 TITLE = "Plyline: beta needs a person"
 
@@ -28,7 +27,8 @@ class WatchTest(ScriptTest):
     def test_beta_red_over_an_hour_with_nobody_fixing_it_opens_an_issue(self):
         self.watch(runs=RED_2H)
         self.assertLogged(f"issue create --title {TITLE}")
-        self.assertLogged("beta: red for 2h (r000000, run 52), and no open PR is fixing it")
+        self.assertLogged("beta: red for 2h (r000000, run 52), and no open PR is fixing it\n\n" + OPENED_WITH +
+                          "it checks beta and its open PRs on a schedule and closes this issue once nothing needs a person.")
 
     def test_an_open_fix_pr_means_nobody_is_called(self):
         self.watch(pulls=[FIX], runs=RED_2H)
@@ -40,7 +40,8 @@ class WatchTest(ScriptTest):
         self.assertLogged("issue create")
 
     def test_a_stalled_pr_opens_an_issue_listing_it(self):
-        self.watch(pulls=[QUIET, ALMOST])
+        # Made here, not at import: by the time a slow runner gets to this test, 3 minutes may have passed
+        self.watch(pulls=[QUIET, pull(11, "Almost", hours=2.95)])
         self.assertLogged("issue create")
         self.assertLogged("[stalled 3h] #10 Quiet")
         self.assertNotLogged("#11")

@@ -22,8 +22,18 @@ def replace_line(body, key, value):
             lines[i] = line
             found = True
     if not found:
-        lines.append(line)
+        lines.insert(end_of_lines(lines), line)
     return "\n".join(lines)
+
+
+def end_of_lines(lines):
+    """Where a new line goes: above Plyline's line and the blank lines before it, or else at the end"""
+    end = next((i for i, line in enumerate(lines) if line.startswith(plyline.OPENED_WITH)), None)
+    if end is None:
+        return len(lines)
+    while end and not lines[end - 1].strip():
+        end -= 1
+    return end
 
 
 def main(args):

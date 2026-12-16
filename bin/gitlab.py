@@ -62,5 +62,8 @@ def create_draft(source, target, title, body):
     """Opens a draft merge request and returns its URL"""
     # GitLab ignores the draft parameter: only the title's prefix makes a merge request a draft
     mr = api("merge_requests", "-X", "POST", "-f", f"source_branch={source}", "-f", f"target_branch={target}",
-             "-f", f"title=Draft: {title}", "-f", f"description={body}")
+             "-f", f"title=Draft: {title}", "-f", f"description={body}",
+             # The project's own setting only ticks the box in GitLab's web form; an MR made through the API keeps its
+             # branch after the merge unless it asks for this
+             "-F", "remove_source_branch=true")
     return mr["web_url"]

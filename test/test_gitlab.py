@@ -119,6 +119,8 @@ class GitLabStartTest(GitLabTest):
         [created] = self.saved_state()["mrs"]
         self.assertEqual((created["source_branch"], created["target_branch"], created["title"], created["description"]),
                          ("feat/y", "beta", "Draft: New feature", "Scope: wiki\nStatus: started"))
+        # rules.md expects the remote branch gone after the merge, as on GitHub
+        self.assertTrue(created["force_remove_source_branch"])
         self.assertOnlyGlab()
 
     def test_branches_from_the_last_green_pipeline_while_beta_is_red(self):

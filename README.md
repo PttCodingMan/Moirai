@@ -281,6 +281,7 @@ Set with environment variables:
 - **Agents using your account can still touch `main`.** GitHub only checks the account. To really block them, give agents their own account or a GitHub App.
 - **Problems without tests go unnoticed.** When another agent breaks your feature, only a test catches it, so every feature ships with tests.
 - **Numbered files such as database migrations collide.** Give such tasks to one agent at a time.
+- **One account runs about 10 agents at the default `EVERY`.** GitHub allows each account 5,000 REST API calls an hour, and each `wait.py` makes 3 or 4 calls per check, about 480 an hour at 30 seconds. Past the limit GitHub refuses calls and `wait.py` stops with an error. For more agents on one account, set `EVERY` to about 4 seconds per agent, such as `80` for 20.
 
 ## Status
 

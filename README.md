@@ -1,11 +1,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
-    <img src="docs/logo-light.svg" width="120" alt="Moirai logo: a lowercase m drawn as two threads that join into one">
+    <img src="docs/logo-light.svg" width="120" alt="Plyline logo: a lowercase p whose bowl is two threads that join into one">
   </picture>
 </p>
 
-# Moirai
+# Plyline
 
 A collaboration flow for several AI agents developing in the same repo at once.
 
@@ -13,20 +13,20 @@ A collaboration flow for several AI agents developing in the same repo at once.
 - **Everything meets on `beta`.** Every change is tested together with what's already there, so `beta` always holds all the agents' work combined.
 - **You review once, not once per PR.** With eight features in flight, the usual way is eight PR reviews plus one more check after they are combined. Here you try and review one version of `beta`, already merged and passing CI, and promote that exact commit to `main`.
 
-There is no service to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus seven Python scripts and a rules file that live in your repo. Most of it also runs on [GitLab](#on-gitlab).
+There is no service to install or deploy. Plyline uses GitHub's own branch rules and auto-merge, plus seven Python scripts and a rules file that live in your repo. Most of it also runs on [GitLab](#on-gitlab).
 
 ## Why
 
-Two PRs can each be green and still break when combined. Without Moirai both merge, and every agent after that builds on a broken `main`. With Moirai the second PR is retested on top of the first before it merges:
+Two PRs can each be green and still break when combined. Without Plyline both merge, and every agent after that builds on a broken `main`. With Plyline the second PR is retested on top of the first before it merges:
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/compare-dark.svg">
-    <img src="docs/compare-light.svg" width="1000" alt="Without Moirai: PR A renames f to g, PR B still calls f, both are green and both merge into main; main breaks, every agent builds on it, and nobody owns the fix. With Moirai: A merges into beta, B falls behind, wait.py updates and retests it, it turns red, B's agent fixes it, and a person promotes a tried version of beta to main">
+    <img src="docs/compare-light.svg" width="1000" alt="Without Plyline: PR A renames f to g, PR B still calls f, both are green and both merge into main; main breaks, every agent builds on it, and nobody owns the fix. With Plyline: A merges into beta, B falls behind, wait.py updates and retests it, it turns red, B's agent fixes it, and a person promotes a tried version of beta to main">
   </picture>
 </p>
 
-| | Without Moirai | With Moirai |
+| | Without Plyline | With Plyline |
 |---|---|---|
 | Who is doing what | Agents work blind and often pick the same task | A draft PR comes first; `start.py` lists scopes and statuses and marks stalled PRs |
 | Integration | Each PR merges once it is green on its own; together they may break | A PR must be up to date with `beta` and pass there, one at a time |
@@ -35,33 +35,33 @@ Two PRs can each be green and still break when combined. Without Moirai both mer
 | Human review of N features | N PR reviews, plus a check of the combined result | One review of the combined version, after CI passes |
 | What reaches `main` | Whatever merged last | The commit a person tried and promoted |
 
-Without Moirai, a person reviews each PR and then checks the combined result once more. With Moirai, a person reviews only the combined version:
+Without Plyline, a person reviews each PR and then checks the combined result once more. With Plyline, a person reviews only the combined version:
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/reviews-dark.svg">
-    <img src="docs/reviews-light.svg" width="1000" alt="Review rounds before a version reaches main, for 1 to 5 features developed at once. Without Moirai: 1, 3, 4, 5 and 6. With Moirai: 1 each time. With one feature at a time there is no difference">
+    <img src="docs/reviews-light.svg" width="1000" alt="Review rounds before a version reaches main, for 1 to 5 features developed at once. Without Plyline: 1, 3, 4, 5 and 6. With Plyline: 1 each time. With one feature at a time there is no difference">
   </picture>
 </p>
 
-With one feature at a time there is nothing to combine, so Moirai saves no review and you don't need it. Fewer rounds still leave the same amount of code to read; see [Limits](#limits).
+With one feature at a time there is nothing to combine, so Plyline saves no review and you don't need it. Fewer rounds still leave the same amount of code to read; see [Limits](#limits).
 
 ## Model
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/model-dark.svg">
-    <img src="docs/model-light.svg" width="1000" alt="Moirai flow: an agent opens a draft PR before writing code, on a branch from the latest green beta; when done, the waiting PRs are brought up to date with beta one at a time and each merges automatically once CI passes; if beta turns red after a merge, the agent opens a fix PR, reruns the failed jobs once and reverts if they fail again; a person tries it and promotes it to main">
+    <img src="docs/model-light.svg" width="1000" alt="Plyline flow: an agent opens a draft PR before writing code, on a branch from the latest green beta; when done, the waiting PRs are brought up to date with beta one at a time and each merges automatically once CI passes; if beta turns red after a merge, the agent opens a fix PR, reruns the failed jobs once and reverts if they fail again; a person tries it and promotes it to main">
   </picture>
 </p>
 
-The name comes from the three Fates of Greek myth, one for each stage:
+The name comes from plying yarn: single strands are spun one by one, then twisted together into one yarn that is stronger than any of them. Each stage has its counterpart:
 
-| Stage | In the myth | Here |
+| Stage | In yarn | Here |
 |---|---|---|
-| **Clotho** | Spins each thread | Each agent opens a draft PR before writing code. The PR registers the work and states its scope and status |
-| **Lachesis** | Measures each thread | The PR is brought up to date with `beta`, tested, and merged automatically, one at a time |
-| **Atropos** | Cuts the thread for good | A person tries a chosen version and only then lets it into `main` |
+| **Spin** | Each single strand is spun on its own | Each agent opens a draft PR before writing code. The PR registers the work and states its scope and status |
+| **Ply** | The strands are twisted together, one turn at a time | The PR is brought up to date with `beta`, tested, and merged automatically, one at a time |
+| **Wind** | A finished length is wound off, ready for use | A person tries a chosen version and only then lets it into `main` |
 
 ## Requirements
 
@@ -95,14 +95,14 @@ The name comes from the three Fates of Greek myth, one for each stage:
           HEAD: ${{ github.event.pull_request.head.sha }}
   ```
 
-  The second step keeps a PR that skipped `beta` out of `main`, unless it comes from a `hotfix/` branch (see [Hotfix](#hotfix)); change the two names in it if your branches are called something else. Leave it out when you [run Moirai on a feature branch](#on-a-feature-branch-optional), where `main` keeps its own process. With an [`rc` branch before `main`](#with-an-rc-branch-before-main-optional), use the version shown there.
+  The second step keeps a PR that skipped `beta` out of `main`, unless it comes from a `hotfix/` branch (see [Hotfix](#hotfix)); change the two names in it if your branches are called something else. Leave it out when you [run Plyline on a feature branch](#on-a-feature-branch-optional), where `main` keeps its own process. With an [`rc` branch before `main`](#with-an-rc-branch-before-main-optional), use the version shown there.
 
 > [!IMPORTANT]
 > Branch protection uses GitHub rulesets. They are free for public repos; **private repos need GitHub Pro or higher**. Without them a red PR can still merge, and `setup.py` and `wait.py` stop with a message that says the plan is the cause.
 
 ## Set up
 
-1. Copy the files in `bin/` to `scripts/` in your repo. `moirai.py` and `gitlab.py` hold the code the scripts share, so copy them too.
+1. Copy the files in `bin/` to `scripts/` in your repo. `plyline.py` and `gitlab.py` hold the code the scripts share, so copy them too.
 2. Paste the contents of [`rules.md`](rules.md) into your repo's `CLAUDE.md` or `AGENTS.md`.
 3. Run the setup once in your repo. Check what it will do first, then apply it:
 
@@ -113,9 +113,11 @@ The name comes from the three Fates of Greek myth, one for each stage:
 
 `setup.py` protects `beta` and `main`, turns on auto-merge, and makes GitHub delete a PR's branch after it merges. After that **nobody** can push to those two branches directly, you included. Branch deletion is a repo-wide setting: any unprotected long-lived branch that gets merged as the head of a PR is deleted too.
 
-To undo it, delete the rulesets `moirai-base: beta` and `moirai-prod: main` (older versions named them `moirai-base` and `moirai-prod`) under Settings → Rules → Rulesets, and turn off "Automatically delete head branches" under Settings → General.
+To undo it, delete the rulesets `plyline-base: beta` and `plyline-prod: main` under Settings → Rules → Rulesets, and turn off "Automatically delete head branches" under Settings → General.
 
-To update, copy the files in `bin/` to `scripts/` again and paste the new `rules.md` over the old one. Rulesets made by an older `setup.py` keep working, so there is no need to run it again. `start.py` run with no arguments checks the latest [release](https://github.com/moirai-flow/Moirai/releases) and prints a line such as `Moirai: 0.1.0 -> 0.2.0 available` when your copy is older. The check gives up after 5 seconds and says nothing when GitHub can't be reached. The version is `VERSION` in `bin/moirai.py`; when a commit that raises it reaches `main`, a workflow publishes it as a release.
+To update, copy the files in `bin/` to `scripts/` again and paste the new `rules.md` over the old one. Rulesets made by an older `setup.py` keep working, so there is no need to run it again. `start.py` run with no arguments checks the latest [release](https://github.com/plyline-flow/Plyline/releases) and prints a line such as `Plyline: 0.1.0 -> 0.2.0 available` when your copy is older. The check gives up after 5 seconds and says nothing when GitHub can't be reached. The version is `VERSION` in `bin/plyline.py`; when a commit that raises it reaches `main`, a workflow publishes it as a release.
+
+Plyline was called Moirai up to version 0.3.0. To update from Moirai, delete `scripts/moirai.py`, copy the files in `bin/` and paste `rules.md` over the old "Moirai flow" section as above, then run `scripts/setup.py` once. It renames the rulesets Moirai made, `moirai-base: beta` and `moirai-prod: main` (or `moirai-base` and `moirai-prod` from Moirai's first versions), to the names above. If you use the watch workflow, `watch.py` takes over the issue Moirai opened, if one is open.
 
 If your repo has the older bash scripts (`scripts/*.sh`), delete them, copy the new files from `bin/`, and paste `rules.md` again, because the commands now end in `.py`. If you use the watch workflow below, change `scripts/watch.sh` to `scripts/watch.py` in it.
 
@@ -159,15 +161,15 @@ GitHub's merge queue can take PRs into `beta` in place of `wait.py`'s updates. I
        branches: [beta]
    ```
 
-2. Run `scripts/setup.py --merge-queue`. It adds the queue to the `moirai-base` ruleset, also on a repo you set up before. The queue merges with merge commits, up to 5 PRs at once.
+2. Run `scripts/setup.py --merge-queue`. It adds the queue to the `plyline-base` ruleset, also on a repo you set up before. The queue merges with merge commits, up to 5 PRs at once.
 
-`wait.py` notices the queue by itself. To stop using it, remove the merge queue rule from the `moirai-base` ruleset under Settings → Rules → Rulesets.
+`wait.py` notices the queue by itself. To stop using it, remove the merge queue rule from the `plyline-base` ruleset under Settings → Rules → Rulesets.
 
 ### On a feature branch (optional)
 
-Moirai can also run inside one feature branch. Use this when several agents build parts of one feature and `main` keeps its own process: a team that approves every PR, or someone else's project that you send the feature to from your fork. The feature branch takes the place of `beta`: agents' PRs merge into it one at a time, and `main` stays as it is. When the feature is done, a person opens one ordinary PR from it to `main`, and that PR takes the place of the promotion.
+Plyline can also run inside one feature branch. Use this when several agents build parts of one feature and `main` keeps its own process: a team that approves every PR, or someone else's project that you send the feature to from your fork. The feature branch takes the place of `beta`: agents' PRs merge into it one at a time, and `main` stays as it is. When the feature is done, a person opens one ordinary PR from it to `main`, and that PR takes the place of the promotion.
 
-1. Create `feat/search` from `main` and add one commit with what Moirai needs:
+1. Create `feat/search` from `main` and add one commit with what Plyline needs:
    - the scripts
    - the rules, added after what the project's `CLAUDE.md` or `AGENTS.md` already holds, with the integration branch under **Branches** changed to `feat/search`
    - the CI changes, if CI doesn't run yet on pull requests to `feat/search` and on pushes to it, or has no single check like `tests-passed` (see [Requirements](#requirements)). Projects that test a matrix of versions often have none.
@@ -187,13 +189,13 @@ Each feature branch gets its own ruleset, so several features can run in one rep
 
 To bring in changes from `main`, open a PR into `feat/search` from a branch that merged `origin/main`, and don't squash it, or the same conflicts come back later.
 
-When every part has merged, create a branch from `feat/search`, revert the setup commit on it, and open the PR to `main` from that branch. After the PR merges, delete the `moirai-base: feat/search` ruleset first and then the branches, because the ruleset blocks deleting them.
+When every part has merged, create a branch from `feat/search`, revert the setup commit on it, and open the PR to `main` from that branch. After the PR merges, delete the `plyline-base: feat/search` ruleset first and then the branches, because the ruleset blocks deleting them.
 
 To do this in a fork, you need admin rights there. A fork of a public repo is public, so its rulesets are free. GitHub turns Actions off in a new fork; turn them on in the fork's Actions tab. If your clone also has the original repo as a remote, run `gh repo set-default <you>/<fork>` before anything else. Otherwise `gh`, and the scripts with it, work on the original repo, and `start.py` opens agents' PRs there as described under [Contributions from forks](#contributions-from-forks). Pushing changes under `.github/workflows` needs SSH or a token with the `workflow` scope.
 
 ### With an rc branch before main (optional)
 
-Use this when people should make the last step into `main` themselves. Agents' PRs go into `beta` as usual, and `promote.py` puts a version of `beta` that a person tried into `rc`, the release candidate. When `rc` is ready, a person opens an ordinary PR from `rc` to `main`. Moirai runs on `beta` and `rc`, and `main` keeps a process of your own.
+Use this when people should make the last step into `main` themselves. Agents' PRs go into `beta` as usual, and `promote.py` puts a version of `beta` that a person tried into `rc`, the release candidate. When `rc` is ready, a person opens an ordinary PR from `rc` to `main`. Plyline runs on `beta` and `rc`, and `main` keeps a process of your own.
 
 1. Create `rc` from `main`: `git push origin main:rc`
 2. In the rules, change the production branch under **Branches** to `rc`. Set `BASE` and `PROD` wherever you or an agent runs the scripts, and run the setup with both. It protects `beta` and `rc` and leaves `main` alone:
@@ -391,7 +393,7 @@ Set with environment variables:
 
 **Only merge commits from `beta` to `main`.** A squash makes the two branches diverge, and the next promotion conflicts.
 
-**GitHub's merge queue is optional; without it, `wait.py` only decides whose branch is updated next.** The queue tests several PRs at once, but GitHub offers it only to repos owned by an organization, so Moirai works without it. GitHub auto-merge plus "must be up to date" already lets one PR in at a time. If every waiting PR updated itself each time `beta` moved, all of them would retest and all but one would fall behind again. So the lowest-numbered waiting PR is updated, and the rest wait until it merges or turns red. A PR counts as waiting when it has auto-merge on, isn't red and has no conflict. Nothing stores the order: each `wait.py` works it out from the open PRs, and any of them can update the PR whose turn it is, so a PR whose agent dropped out doesn't hold up the others. The cost is that a PR further back learns late that it conflicts with one ahead of it.
+**GitHub's merge queue is optional; without it, `wait.py` only decides whose branch is updated next.** The queue tests several PRs at once, but GitHub offers it only to repos owned by an organization, so Plyline works without it. GitHub auto-merge plus "must be up to date" already lets one PR in at a time. If every waiting PR updated itself each time `beta` moved, all of them would retest and all but one would fall behind again. So the lowest-numbered waiting PR is updated, and the rest wait until it merges or turns red. A PR counts as waiting when it has auto-merge on, isn't red and has no conflict. Nothing stores the order: each `wait.py` works it out from the open PRs, and any of them can update the PR whose turn it is, so a PR whose agent dropped out doesn't hold up the others. The cost is that a PR further back learns late that it conflicts with one ahead of it.
 
 ## Limits
 

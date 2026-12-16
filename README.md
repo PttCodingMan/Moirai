@@ -35,6 +35,17 @@ Two PRs can each be green and still break when combined. Without Moirai both mer
 | Human review of N features | N PR reviews, plus a check of the combined result | One review of the combined version, after CI passes |
 | What reaches `main` | Whatever merged last | The commit a person tried and promoted |
 
+Without Moirai, a person reviews each PR and then checks the combined result once more. With Moirai, a person reviews only the combined version:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/reviews-dark.svg">
+    <img src="docs/reviews-light.svg" width="1000" alt="Review rounds before a version reaches main, for 1 to 5 features developed at once. Without Moirai: 1, 3, 4, 5 and 6. With Moirai: 1 each time. With one feature at a time there is no difference">
+  </picture>
+</p>
+
+With one feature at a time there is nothing to combine, so Moirai saves no review and you don't need it. Fewer rounds still leave the same amount of code to read; see [Limits](#limits).
+
 ## Model
 
 <p align="center">

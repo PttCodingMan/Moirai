@@ -6,7 +6,7 @@ import sys
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 REPO = "repos/{owner}/{repo}/"  # gh fills in the placeholders from the current repo
 

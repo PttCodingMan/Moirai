@@ -18,6 +18,7 @@ In these rules, `beta` and `main` stand for the two branches named above. If tho
 - A PR marked `[stalled Nh]` still means someone took that feature. Pick another task or tell the person who gave you the task. Never take it over or close it.
 - Your PR is the one for the branch checked out in your worktree (`gh pr view` there). If you already have one open, finish it first; a red PR comes before new work. The exception is a PR `wait.py` ended with 9: while `wait.py --wait-red` waits on it, you can start your next task.
 - Check the `beta:` line `start.py` prints. A red `beta` belongs to the agent whose PR it came from (see exit code 3 below). Only if it has been red for over an hour and no open PR fixes it is fixing it your next task: follow the steps under exit code 3. A stalled fix PR still counts as a fix; leave it to the person who gave you the task.
+- If the person who gave you the task still has to confirm what to build, wait for their answer before you start the PR. Other agents read your scope to see what you took, so settle it first.
 - Run `scripts/start.py <branch> "<title>" "<scope>"` before writing code. It creates a worktree branched from `beta`, or from its last green commit while `beta` is red, opens a draft PR and prints the worktree path. Work only in that worktree. A fix for a red `beta` needs the broken code: start it with `FROM_TIP=1 scripts/start.py ...`.
 - Then run `scripts/start.py` again. If an older open PR covers the same work, including a fix for a red `beta`, close yours (see **Closing a PR**) and pick another task. If the fix PR you closed was for a `beta` your own PR turned red, also run `scripts/wait.py <your merged PR> --wait-red` and act on its exit code.
 
@@ -64,6 +65,7 @@ In these rules, `beta` and `main` stand for the two branches named above. If tho
   - 8 (`wait.py` failed): run it again once. If it fails again, tell the person who gave you the task and include its output. If it says the plan has no rulesets, don't run it again; tell them right away.
   - 1 (PR closed, or taken out of the merge queue by hand) or 4: tell the person who gave you the task. After `--wait-red`, 4 means `beta` is still red: say so.
 - To redo a reverted change, first revert the revert, then add the fix. Merging the old branch again does nothing.
+- To change something after your PR merged, such as a reviewer's request, start a new PR with `scripts/start.py`. The merge deleted the branch, and a merged PR takes no new commits.
 
 **Promote**
 

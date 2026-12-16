@@ -17,7 +17,7 @@ def main():
         n["autoMergeRequest"] = n["autoMergeRequest"] or {"enabledAt": None}
         started = wait.turn_started(n, n["commits"]["nodes"][0]["commit"], base_moved)
         print(f"#{n['number']}: turn started {(now - started) / 60:.0f}m ago")
-    print(f"next to update: {wait.queue_turn(nodes, 0, now, base_moved, 30)}")
+    print(f"next to update: {wait.queue_turn(wait.github_queue(nodes, base_moved), 0, now, 30)}")
 
     # An open PR may not exist, so ask about the latest one in any state
     latest = moirai.api("pulls?state=all&per_page=1")[0]["number"]

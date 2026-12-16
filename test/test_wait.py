@@ -120,7 +120,7 @@ class QueueTurnTest(unittest.TestCase):
     """Whose branch PR #5 updates: a number, or None while a PR ahead is being tested"""
 
     def turn(self, *nodes, moved=5.0):
-        return wait.queue_turn(list(nodes), 5, time.time(), ago(moved), 30)
+        return wait.queue_turn(wait.github_queue(list(nodes), ago(moved)), 5, time.time(), 30)
 
     def test_waits_while_a_pr_ahead_is_being_tested(self):
         self.assertIsNone(self.turn(node(7, 0, PENDING, 1)))

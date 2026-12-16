@@ -67,3 +67,94 @@ def create_draft(source, target, title, body):
              # branch after the merge unless it asks for this
              "-F", "remove_source_branch=true")
     return mr["web_url"]
+
+
+# The lowest access level that may push branches and merge into the integration branch as setup.py protects it
+DEVELOPER = 30
+READY_NOTE = "marked this merge request as **ready**"
+CONFLICT = "conflict"
+
+
+def repo():
+    """The current project as a repo, with whether the caller may push and merge in its permissions"""
+    project = api("")  # the path of the project itself
+    levels = [access["access_level"] for access in project["permissions"].values() if access]
+    return {"permissions": {"push": max(levels, default=0) >= DEVELOPER}}
+
+
+def pull_state(iid):
+    """One merge request as a pull request with its merge state, and its head pipeline as a run, or None while its head has none"""
+    mr = api(f"merge_requests/{iid}")
+    pipeline = mr["head_pipeline"]
+    found = as_pull(mr)
+    found["head"].update(sha=mr["sha"], ref=mr["source_branch"])
+    # locked: GitLab is merging it right now
+    return {**found, "merged": mr["state"] == "merged", "state": "open" if mr["state"] in ("opened", "locked") else "closed",
+            "auto_merge": {"merge_method": "merge"} if mr["merge_when_pipeline_succeeds"] else None,
+            "mergeable": not mr["has_conflicts"],
+            "pipeline": as_run(pipeline) if pipeline and pipeline["sha"] == mr["sha"] else None,
+            "created_at": mr["created_at"], "merged_at": mr["merged_at"], "merge_commit_sha": mr["merge_commit_sha"]}
+
+
+def tip(base):
+    """The integration branch's latest commit: its sha and when it was made"""
+    commit = api(f"repository/branches/{base}")["commit"]
+    return commit["id"], commit["committed_date"]
+
+
+def contains(sha, commit):
+    """Whether the commit sha has commit in its history"""
+    return api(f"repository/merge_base?refs[]={sha}&refs[]={commit}")["id"] == commit
+
+
+def marked_ready(iid, *, latest):
+    """When the merge request was first or last marked ready, or None if it never was a draft"""
+    notes = api(f"merge_requests/{iid}/notes?sort={'desc' if latest else 'asc'}&order_by=created_at&per_page=100")
+    return next((n["created_at"] for n in notes if n["system"] and n["body"] == READY_NOTE), None)
+
+
+def merge_when_green(iid, sha):
+    """Turns on auto-merge for that head; returns "merged" when GitLab merged at once, "on", or why GitLab refused"""
+    result = moirai.execute("glab", "api", "-X", "PUT", f"{PROJECT}/merge_requests/{iid}/merge",
+                            "-f", "auto_merge=true", "-f", f"sha={sha}", quiet=True)
+    # 405 while GitLab still checks the merge request after a push; the others when it moved meanwhile
+    if not result.ok and re.search(r"\(HTTP (405|406|409|422)\)", result.err):
+        return result.err.strip()
+    if not result.ok:
+        sys.stderr.write(result.err)
+        raise moirai.CommandFailed(f"glab api merge_requests/{iid}/merge exited with {result.code}")
+    return "merged" if json.loads(result.out)["state"] == "merged" else "on"
+
+
+def cancel_auto_merge(iid):
+    moirai.execute("glab", "api", "-X", "POST", f"{PROJECT}/merge_requests/{iid}/cancel_merge_when_pipeline_succeeds",
+                   quiet=True)
+
+
+def update_branch(branch, head, base):
+    """Merges the integration branch into a merge request's branch with a merge commit and pushes it, without
+    touching any worktree. Returns None when it worked, CONFLICT, or git's error.
+
+    GitLab's API only rebases, which rewrites the branch under the agents' git pull --no-rebase.
+    """
+    listed = moirai.execute("git", "ls-remote", "origin", f"refs/heads/{base}", quiet=True)
+    if not listed.ok or not listed.out.strip():
+        return listed.err.strip() or f"origin has no {base}"
+    base_sha = listed.out.split()[0]
+    # Only the objects: worktrees share their refs, and another wait.py may be fetching at the same moment
+    fetched = moirai.execute("git", "fetch", "-q", "--no-write-fetch-head", "--refmap=", "origin",
+                             f"refs/heads/{base}", f"refs/heads/{branch}", quiet=True)
+    if not fetched.ok:
+        return fetched.err.strip()
+    tree = moirai.execute("git", "merge-tree", "--write-tree", head, base_sha, quiet=True)
+    if tree.code == 1:
+        return CONFLICT
+    if not tree.ok:
+        return (tree.err or tree.out).strip()
+    commit = moirai.execute("git", "commit-tree", tree.out.split()[0], "-p", head, "-p", base_sha,
+                            "-m", f"Merge branch '{base}' into {branch}", quiet=True)
+    if not commit.ok:
+        return commit.err.strip()
+    pushed = moirai.execute("git", "push", "-q", "origin", f"{commit.out.strip()}:refs/heads/{branch}",
+                            f"--force-with-lease=refs/heads/{branch}:{head}", quiet=True)
+    return None if pushed.ok else pushed.err.strip()

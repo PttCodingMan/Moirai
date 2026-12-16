@@ -402,7 +402,10 @@ class Waiter:
         ready = next((e["created_at"] for e in events if e["event"] == "ready_for_review"), pull["created_at"])
         took = int((moirai.parse_time(pull["merged_at"]) - moirai.parse_time(ready)) // 60)
         commits = moirai.api(f"pulls/{self.pr}/commits?per_page=100")
-        updates = sum(len(c["parents"]) > 1 for c in commits)
+        # A branch may start with merge commits, as a sync PR from hotfix.py starts with $PROD's; those were no update
+        opened = moirai.parse_time(pull["created_at"])
+        updates = sum(len(c["parents"]) > 1 and moirai.parse_time(c["commit"]["committer"]["date"]) >= opened
+                      for c in commits)
         print(f"PR #{self.pr} merged {took}m after it was ready; updates from {self.base}: {updates}")
 
     def fix_is_open(self):

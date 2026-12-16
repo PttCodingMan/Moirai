@@ -403,13 +403,24 @@ class AfterMergeTest(ScriptTest):
     def test_reports_the_time_from_ready_to_merged_and_the_updates(self):
         events = [{"event": "labeled", "created_at": "2026-12-15T06:05:00Z"},
                   {"event": "ready_for_review", "created_at": "2026-12-15T06:10:00Z"}]
-        commits = [{"parents": [1]}, {"parents": [1, 2]}, {"parents": [1, 2]}]
+        commits = [commit("06:01", 1), commit("06:20", 2), commit("06:30", 2)]
         self.state(pull=MERGED, events=events, commits=commits, runs=[GN])
         self.assertExit(self.script("wait", "1"), 0, "PR #1 merged 32m after it was ready; updates from beta: 2")
+
+    def test_leaves_out_merge_commits_the_branch_had_before_its_pr(self):
+        # A sync PR's branch starts with the production branch's merge commits
+        commits = [commit("05:00", 2), commit("05:30", 2), commit("06:20", 2)]
+        self.state(pull=MERGED, commits=commits, runs=[GN])
+        self.assertExit(self.script("wait", "1"), 0, "updates from beta: 1")
 
     def test_counts_from_the_pr_opening_when_it_never_was_a_draft(self):
         self.state(pull=MERGED, runs=[GN])
         self.assertExit(self.script("wait", "1"), 0, "PR #1 merged 42m after it was ready; updates from beta: 0")
+
+
+def commit(time, parents):
+    """A commit of the PR as GitHub lists it, committed at that time on the day the test PR opened"""
+    return {"parents": [{}] * parents, "commit": {"committer": {"date": f"2026-12-15T{time}:00Z"}}}
 
 
 def removal(reason, removal_id="r1"):

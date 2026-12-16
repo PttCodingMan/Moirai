@@ -13,6 +13,11 @@ REPO = "repos/{owner}/{repo}/"  # gh fills in the placeholders from the current 
 RED = ("failure", "timed_out", "startup_failure")
 RUNNING = ("queued", "in_progress", "requested", "waiting", "pending")
 
+# GitHub's answer to every ruleset call in a private repo on GitHub Free
+PLAN_ERROR = "Upgrade to GitHub Pro or make this repository public"
+PLAN_HINT = ("Moirai needs GitHub rulesets, and private repos get them only on GitHub Pro or higher. "
+             "Make the repo public or upgrade the plan; running this again won't help.")
+
 
 class CommandFailed(Exception):
     pass
@@ -55,8 +60,13 @@ def run(*args, stdin=None):
 
 def api(path, *args, stdin=None):
     """Calls the GitHub REST API for the current repo and returns the parsed JSON, or None for an empty reply"""
-    out = run("gh", "api", REPO + path, *args, stdin=stdin)
-    return json.loads(out) if out.strip() else None
+    result = execute("gh", "api", REPO + path, *args, stdin=stdin, quiet=True)
+    if not result.ok:
+        sys.stderr.write(result.err)
+        if PLAN_ERROR in result.err:
+            print(PLAN_HINT, file=sys.stderr)
+        raise CommandFailed(f"gh api {path} exited with {result.code}")
+    return json.loads(result.out) if result.out.strip() else None
 
 
 def repo():

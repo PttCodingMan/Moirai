@@ -3,8 +3,24 @@ import unittest
 
 from support import ScriptTest
 
+PLAN_ERROR = "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)"
+
 
 class SetupTest(ScriptTest):
+    def test_explains_that_the_plan_has_no_rulesets(self):
+        self.state(branches=["main", "beta"], checks=["success"], rules_error=PLAN_ERROR)
+        r = self.script("setup")
+        self.assertExit(r, 1, PLAN_ERROR)
+        self.assertIn("private repos get them only on GitHub Pro or higher", r.out)
+        self.assertNotIn("Traceback", r.out)
+
+    def test_adds_nothing_to_another_ruleset_error(self):
+        self.state(branches=["main", "beta"], checks=["success"],
+                   rules_error="gh: Must have admin rights to Repository. (HTTP 403)")
+        r = self.script("setup")
+        self.assertExit(r, 1, "Must have admin rights")
+        self.assertNotIn("GitHub Pro", r.out)
+
     def test_needs_both_branches(self):
         self.state(branches=["main"], checks=["success"])
         self.assertExit(self.script("setup"), 1, "No beta branch")

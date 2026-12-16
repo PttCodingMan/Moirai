@@ -258,6 +258,13 @@ class BeforeMergeTest(ScriptTest):
         self.state(pull=NOAUTO, checks=[], merge_fails="all")
         self.assertExit(self.script("wait", "1"), 8, "wait.py failed")
 
+    def test_explains_that_the_plan_has_no_rulesets(self):
+        self.state(pull=pr(), checks=[],
+                   rules_error="gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)")
+        r = self.script("wait", "1")
+        self.assertExit(r, 8, "private repos get them only on GitHub Pro or higher")
+        self.assertNotIn("Traceback", r.out)
+
     def test_fails_when_the_pr_cant_be_read(self):
         self.state()
         self.assertExit(self.script("wait", "1"), 8, "wait.py failed")

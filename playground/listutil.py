@@ -10,3 +10,7 @@ def dedupe(items):
 
 def flatten(items):
     return [x for item in items for x in (item if isinstance(item, list) else [item])]
+
+
+def interleave(a, b):
+    return [x for pair in zip(a, b) for x in pair]

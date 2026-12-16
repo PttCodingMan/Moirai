@@ -13,7 +13,7 @@ A collaboration flow for several AI agents developing in the same repo at once.
 - **Everything meets on `beta`.** Every change is tested together with what's already there, so `beta` always holds all the agents' work combined.
 - **You review once, not once per PR.** With eight features in flight, the usual way is eight PR reviews plus one more check after they are combined. Here you try and review one version of `beta`, already merged and passing CI, and promote that exact commit to `main`.
 
-There is no service to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus six Python scripts and a rules file that live in your repo.
+There is no service to install or deploy. Moirai uses GitHub's own branch rules and auto-merge, plus seven Python scripts and a rules file that live in your repo.
 
 ## Why
 
@@ -73,8 +73,8 @@ The name comes from the three Fates of Greek myth, one for each stage:
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         run: exit 1
-      # A PR into main must be a version of beta: gh pr create without --base aims at main, and main asks for no approval
-      - if: github.event_name == 'pull_request' && github.base_ref == 'main'
+      # A PR into main must be a version of beta, or a hotfix: gh pr create without --base aims at main, and main asks for no approval
+      - if: github.event_name == 'pull_request' && github.base_ref == 'main' && !startsWith(github.head_ref, 'hotfix/')
         run: |
           extra=$(gh api "repos/$GITHUB_REPOSITORY/compare/beta...$HEAD" --jq .ahead_by)
           echo "Commits in this PR that are not on beta: $extra"
@@ -84,7 +84,7 @@ The name comes from the three Fates of Greek myth, one for each stage:
           HEAD: ${{ github.event.pull_request.head.sha }}
   ```
 
-  The second step keeps a PR that skipped `beta` out of `main`; change the two names in it if your branches are called something else. Leave it out when you [run Moirai on a feature branch](#on-a-feature-branch-optional), where `main` keeps its own process. With an [`rc` branch before `main`](#with-an-rc-branch-before-main-optional), use the version shown there.
+  The second step keeps a PR that skipped `beta` out of `main`, unless it comes from a `hotfix/` branch (see [Hotfix](#hotfix)); change the two names in it if your branches are called something else. Leave it out when you [run Moirai on a feature branch](#on-a-feature-branch-optional), where `main` keeps its own process. With an [`rc` branch before `main`](#with-an-rc-branch-before-main-optional), use the version shown there.
 
 > [!IMPORTANT]
 > Branch protection uses GitHub rulesets. They are free for public repos; **private repos need GitHub Pro or higher**. Without them a red PR can still merge, and the whole flow is only a convention.
@@ -193,11 +193,11 @@ Use this when people should make the last step into `main` themselves. Agents' P
    scripts/setup.py
    ```
 
-3. Make CI run on pull requests to `rc` as well, and use this step in `tests-passed` in place of the one that checks PRs into `main`. It refuses a PR into `rc` that isn't on `beta`, and a PR into `main` that isn't on `rc`:
+3. Make CI run on pull requests to `rc` as well, and use this step in `tests-passed` in place of the one that checks PRs into `main`. It refuses a PR into `rc` that isn't on `beta` and doesn't come from a `hotfix/` branch, and a PR into `main` that isn't on `rc`:
 
    ```yaml
-      # A PR into rc must be a version of beta, and a PR into main a version of rc
-      - if: github.event_name == 'pull_request' && (github.base_ref == 'rc' || github.base_ref == 'main')
+      # A PR into rc must be a version of beta or a hotfix, and a PR into main a version of rc
+      - if: github.event_name == 'pull_request' && (github.base_ref == 'rc' && !startsWith(github.head_ref, 'hotfix/') || github.base_ref == 'main')
         run: |
           from=$([ "$GITHUB_BASE_REF" = rc ] && echo beta || echo rc)
           extra=$(gh api "repos/$GITHUB_REPOSITORY/compare/$from...$HEAD" --jq .ahead_by)
@@ -212,7 +212,7 @@ Use this when people should make the last step into `main` themselves. Agents' P
 
 To release, open a PR from `rc` to `main` and merge it with a merge commit. A squash makes the two branches diverge, and the next release conflicts. Keep `rc` after the merge; its ruleset stops GitHub from deleting it with the other merged branches.
 
-An urgent fix takes the same way through `beta` and `rc`, because the CI step refuses a PR into `main` from anywhere else.
+An urgent fix goes through `beta` and `rc`, or as a [hotfix](#hotfix) into `rc`, because the CI step refuses a PR into `main` from anywhere else.
 
 The watch workflow runs from `main`, the default branch, so a new version of the scripts reaches it only with the next release.
 
@@ -282,7 +282,7 @@ If `main` has commits that didn't come from `beta`, such as a PR opened straight
 
 Changes that reach `beta` while you are trying it stay out. `beta` is promoted as a whole and you can't pick items out of it, so if one item fails, wait until it is fixed or reverted and try the newer version.
 
-`promote.py` marks the changes to read first and lists the files under them. These are changes under `.github/` and `scripts/`, and tests that lost lines: a PR is tested with the CI files and tests it brings, so an agent can turn its own PR green by changing them. New tests aren't marked, and a changed line, such as a new import or another expected value, doesn't count as lost. So a test switched off with an added line isn't marked, and neither is one rewritten into a similar test.
+`promote.py` lists each merged PR by its number and title, marks the changes to read first and lists the files under them. These are changes under `.github/` and `scripts/`, and tests that lost lines: a PR is tested with the CI files and tests it brings, so an agent can turn its own PR green by changing them. New tests aren't marked, and a changed line, such as a new import or another expected value, doesn't count as lost. So a test switched off with an added line isn't marked, and neither is one rewritten into a similar test.
 
 To mark other paths instead of `.github/` and `scripts/`, set `RISK_PATHS`. Tests that lost lines are marked either way:
 
@@ -292,12 +292,37 @@ RISK_PATHS='.github/ bin/ *.sql' scripts/promote.py <commit>
 
 ```
 Changes going into main:
-  a1b2c3d change a script  [risk]
+  a1b2c3d #12 Change a script  [risk]
       bin/s
-  b2c3d4e redo the search  [risk]
+  b2c3d4e #13 Redo the search  [risk]
       test/test_search.py (test lines removed: 12)
-  d4e5f6a change the docs
+  d4e5f6a #14 Change the docs
 ```
+
+### Hotfix
+
+When `main` breaks while `beta` holds changes nobody has tried yet, promoting `beta` would bring those changes along with the fix. A hotfix goes into `main` on its own and comes back into `beta` afterwards. When `beta` has nothing untried, fix it the usual way and promote.
+
+```bash
+HOTFIX=1 scripts/start.py hotfix/crash "Fix the crash" "login crash"   # branched from main, draft PR into main
+cd ../<repo>-worktrees/hotfix-crash
+
+# ... code, test, push ...
+scripts/hotfix.py 123     # lists the changes, asks, and merges after a y
+scripts/wait.py 124       # the PR hotfix.py opened, which brings main into beta
+```
+
+`hotfix.py` asks before it merges, as `promote.py` does, and the rules have an agent show you the list and wait for your yes. It merges only the commit it listed. If the branch changes after the yes or the PR turns red, it turns auto-merge off and stops, and the next attempt needs another yes. Once the PR merges, it pushes `main` to a `sync/<commit>` branch and opens a PR from it into `beta`. If that PR never merges, `promote.py` lists the hotfix among the commits `main` has but the version lacks.
+
+With an [`rc` branch](#with-an-rc-branch-before-main-optional), the hotfix goes into `rc`, the branch set as `PROD`, and reaches `main` with the next PR from `rc`.
+
+| Exit code | Meaning | Next |
+|---|---|---|
+| 0 | In `main`; the PR into `beta` is open | Run `wait.py` on the PR it names |
+| 1 | Not merged: no `y`, not a PR from `hotfix/` into `main`, closed, or changed after the `y` | Tell the person who gave you the task |
+| 2 | PR is red | Fix, push, and run `hotfix.py` again; it asks again |
+| 4 | Timed out | Tell the person who gave you the task |
+| 8 | `hotfix.py` failed, for example GitHub unreachable | Run it again; if it's still 8, tell the person who gave you the task |
 
 ## Settings
 
@@ -311,9 +336,10 @@ Set with environment variables:
 | `CHECK` | `tests-passed` | The required check |
 | `WORKFLOW` | `ci.yml` | Workflow `start.py`, `wait.py` and `watch.py` read to judge `beta` |
 | `FROM_TIP` | unset | `1` makes `start.py` branch from the tip of `beta` even when it is red, for a fix PR |
+| `HOTFIX` | unset | `1` makes `start.py` branch from `PROD` and open the draft PR into it, for a [hotfix](#hotfix) |
 | `RISK_PATHS` | `.github/ scripts/` | Git pathspecs separated by spaces, such as `'.github/ bin/ *.sql'`. `promote.py` marks changes that touch them |
-| `WAIT_MIN` | `90` | Minutes `wait.py` waits at most |
-| `EVERY` | `30` | Seconds between `wait.py`'s checks |
+| `WAIT_MIN` | `90` | Minutes `wait.py` and `hotfix.py` wait at most |
+| `EVERY` | `30` | Seconds between the checks of `wait.py` and `hotfix.py` |
 | `GRACE_MIN` | `5` | Minutes `wait.py` gives `beta`'s CI to start after a merge; with no run by then, the change counts as one that triggered no CI |
 | `TURN_MIN` | `30` | Minutes a PR may keep the others waiting while it is tested. Set it above the time your CI takes |
 
@@ -334,7 +360,7 @@ Set with environment variables:
 ## Limits
 
 - **One review means fewer rounds, not less code.** The combined diff is as long as the separate ones together. What you save is switching between PRs, waiting, and checking again after they are combined. If you read every line, promote more often to keep each version small, and start with the changes `promote.py` marks. If one feature fails, you review a newer version once it is fixed or reverted.
-- **Agents using your account can still touch `main`.** GitHub only checks the account. The CI step that refuses PRs from outside `beta` stops mistakes, not an agent that changes the step in the same PR. To really block them, give agents their own account or a GitHub App with write access but not admin, and add a ruleset on `main` with "Restrict updates" that only you can bypass. Their own account alone isn't enough, because `main` asks for no approval.
+- **Agents using your account can still touch `main`.** GitHub only checks the account. The CI step that refuses PRs from outside `beta` stops mistakes, not an agent that changes the step in the same PR or names its branch `hotfix/`. To really block them, give agents their own account or a GitHub App with write access but not admin, and add a ruleset on `main` with "Restrict updates" that only you can bypass. Their own account alone isn't enough, because `main` asks for no approval.
 - **Problems without tests go unnoticed.** When another agent breaks your feature, only a test catches it, so every feature ships with tests.
 - **Numbered files such as database migrations collide.** Give such tasks to one agent at a time.
 - **One account runs about 10 agents at the default `EVERY`.** GitHub allows each account 5,000 REST API calls an hour, and each `wait.py` makes 3 or 4 calls per check, about 480 an hour at 30 seconds. Past the limit GitHub refuses calls and `wait.py` stops with an error. For more agents on one account, set `EVERY` to about 4 seconds per agent, such as `80` for 20.

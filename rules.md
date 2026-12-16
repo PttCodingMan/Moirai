@@ -73,7 +73,20 @@ Only a person decides what goes into `main`. Run `scripts/promote.py` for them o
 - Then run `echo y | scripts/promote.py <commit>` and tell them whether it merged or waits for CI, with the PR link it printed.
 - A yes is for that one commit, once. For another commit, show the list and ask again.
 
+**Hotfix**
+
+A hotfix brings a fix into `main` without the untried changes on `beta`. Make one only when the person who gave you the task asks for a fix in `main` and `beta` holds changes not yet promoted; otherwise fix it through `beta` as usual.
+
+- Start it with `HOTFIX=1 scripts/start.py hotfix/<name> "<title>" "<scope>"`. It branches from `main` and opens the draft PR into `main`. Work and test as usual. Never run `scripts/wait.py` on this PR.
+- When done, show them the list: `scripts/hotfix.py <PR> < /dev/null`. It merges nothing and ends with 1. Pass on all of it.
+- Ask whether to merge it into `main`, and wait. As under **Promote**, only their clear yes in your conversation, after they saw the list, counts, and it is for that commit once.
+- Then run `echo y | scripts/hotfix.py <PR>` and act on its exit code:
+  - 0: run `scripts/wait.py` on the PR it names, which brings `main` into `beta`, and act on that exit code as under **Merge**. Then tell the person once, with both PRs, and remove your worktree as in 0 under **Merge**.
+  - 2 (PR is red): `git pull --no-rebase`, fix, push, then show the list and ask again.
+  - 1: if it says the PR changed after the yes, show the new list and ask again; otherwise tell the person.
+  - 4: tell the person. 8: run it again once; if it fails again, tell the person and include its output.
+
 **Never**
 
 - Never push to `beta` or `main`, or to the repo's default branch if that is another one.
-- Never open or merge a PR into `main` or the repo's default branch yourself. The only way in is `scripts/promote.py`, and only after a person's yes (see **Promote**).
+- Never open or merge a PR into `main` or the repo's default branch yourself. The only ways in are `scripts/promote.py`, and `HOTFIX=1 scripts/start.py` with `scripts/hotfix.py`; both merge only after a person's yes (see **Promote** and **Hotfix**).

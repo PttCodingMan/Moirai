@@ -203,6 +203,19 @@ class OpenTest(ScriptTest):
         self.assertIn("feat/x", self.git("ls-remote", "--heads", "origin", "feat/x"))
         self.assertLogged("pr create --draft --base beta --head f:feat/x")
 
+    def test_a_hotfix_branches_from_main_and_opens_the_pr_into_main(self):
+        self.state(pulls=[], runs=[RED, run("success", self.green_commit, 10, hours=3)])
+        self.assertExit(self.script("start", "hotfix/crash", "Fix the crash", "crash", env={"HOTFIX": "1"}), 0, "Worktree: ")
+        self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("hotfix-crash")), self.git("rev-parse", "origin/main"))
+        self.assertLogged("pr create --draft --base main --head hotfix/crash --title Fix the crash")
+
+    def test_a_hotfix_needs_a_branch_under_hotfix(self):
+        self.state(pulls=[], runs=[GREEN])
+        self.assertExit(self.script("start", "feat/crash", "c", "c", env={"HOTFIX": "1"}), 1, "hotfix/")
+        self.assertFalse(self.worktree("feat-crash").exists())
+        self.assertEqual(self.git("ls-remote", "--heads", "origin", "feat/crash"), "")
+        self.assertNotLogged("pr create")
+
     def test_needs_a_title_and_scope(self):
         self.state(pulls=[], runs=[GREEN])
         self.assertExit(self.script("start", "feat/m"), 1, "title required")

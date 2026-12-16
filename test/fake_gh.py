@@ -37,6 +37,8 @@ def fake_gh(a, stdin, timeout=None):
         log(*a)
         if a[:2] == ["pr", "list"]:
             return S.get("prs", [])
+        if a[:2] == ["pr", "create"]:
+            return f"https://github.com/o/r/pull/{S.get('next_pr', 100)}\n"
         # merge_fails: "auto" fails only turning on auto-merge (the PR can already merge), "all" fails merging too
         if a[:2] == ["pr", "merge"] and (S.get("merge_fails") == "all" or (S.get("merge_fails") == "auto" and "--auto" in a)):
             raise Fail("GraphQL: Pull request is in clean status")
@@ -115,6 +117,9 @@ def fake_gh(a, stdin, timeout=None):
         out = S["pulls"]
     elif path.startswith("/issues?"):
         out = S.get("issues", [])
+    elif re.fullmatch(r"/pulls/\d+", path) and "titles" in S:
+        # titles: the title of each merged PR promote.py looks up; a PR missing from it doesn't exist
+        out = {"title": S["titles"][path.split("/")[-1]]}
     elif re.fullmatch(r"/pulls/\d+/commits\?.*", path):
         out = S.get("commits", [])
     elif re.fullmatch(r"/issues/\d+/events\?.*", path):
@@ -164,7 +169,8 @@ def main():
                 sys.stderr.write(f"{e}\n")
                 return 1, b"", b""
             return 1, b"", f"{e}\n".encode("utf-8")
-        text = "" if out is None else json.dumps(out, ensure_ascii=False) + "\n"
+        # A string is gh's plain output, such as the URL pr create prints; anything else is an API reply
+        text = "" if out is None else out if isinstance(out, str) else json.dumps(out, ensure_ascii=False) + "\n"
         return 0, text.encode("utf-8"), b""
 
     moirai._spawn = spawn_with_fake_gh

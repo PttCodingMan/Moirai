@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 
 REPO = "repos/{owner}/{repo}/"  # gh fills in the placeholders from the current repo
 

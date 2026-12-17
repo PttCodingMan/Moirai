@@ -245,12 +245,10 @@ class UpdateFromInstallTest(UpdateTest):
         self.assertDone(self.update())
         self.assertIn("- Paths to read first (`RISK_PATHS`): `.github/ tools/`", self.text("AGENTS.md"))
 
-    def test_replaces_the_risky_paths_an_install_kept_from_the_old_default(self):
-        self.assertDone(self.update())
-        agents = self.repo / "AGENTS.md"
-        agents.write_text(self.text("AGENTS.md").replace("`.github/ plyline/`", "`.github/ plyline/ .gitlab-ci.yml`"))
+    def test_the_first_update_of_an_install_without_risky_paths_brings_the_release_default(self):
+        # Releases up to 0.4.0 have no Risky paths line, so their installs take whatever default the release has
         self.release("1.2.0", RULES_2.replace("`.github/ plyline/`", "`.github/ plyline/ conftest.py`"), latest=True)
-        self.assertDone(self.update())
+        self.assertDone(self.update(), "1.0.0 -> 1.2.0")
         self.assertIn("- Paths to read first (`RISK_PATHS`): `.github/ plyline/ conftest.py`\n", self.text("AGENTS.md"))
 
     def test_keeps_windows_line_endings(self):

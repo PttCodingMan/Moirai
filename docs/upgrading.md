@@ -10,7 +10,3 @@ Plyline was called Moirai up to version 0.3.0, and before 0.1.0 its scripts were
 4. Run `plyline/setup.py` once. It renames the rulesets Moirai made, `moirai-base: beta` and `moirai-prod: main` (or `moirai-base` and `moirai-prod` from Moirai's first versions), to `plyline-base: beta` and `plyline-prod: main`.
 
 If you use the [watch workflow](watch.md), change `scripts/watch.py` or `scripts/watch.sh` in it to `plyline/watch.py`. `watch.py` takes over the issue Moirai opened, if one is open.
-
-## Risky paths from 0.4.0 or earlier
-
-Up to 0.4.0 the default risky paths were `.github/ plyline/ .gitlab-ci.yml`. Later releases also cover the test runner config files `conftest.py`, `pytest.ini`, `jest.config.*` and `vitest.config.*` (see [Settings](settings.md)). An update keeps the values under **Risky paths**, and replaces this old default with the new one only when the `update.py` that runs comes from a later release. So after you update from 0.4.0 or earlier, the line still reads `.github/ plyline/ .gitlab-ci.yml`: replace it with the new default from [`rules.md`](../rules.md), or leave it for your next update to change. If you set other paths there, they stay.

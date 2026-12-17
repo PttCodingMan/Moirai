@@ -76,6 +76,10 @@ class GitLabWaitTest(ScriptTest):
 
 
 class BeforeMergeTest(GitLabWaitTest):
+    def setUp(self):
+        super().setUp()
+        self.git("push", "-q", "origin", "beta:refs/heads/b1")
+
     def test_marks_a_draft_ready_and_waits(self):
         self.state(mr=mr(draft=True, title="Draft: Search"))
         self.assertExit(self.wait(env=WAIT0), 4, "Timed out")
@@ -87,10 +91,20 @@ class BeforeMergeTest(GitLabWaitTest):
         self.assertExit(self.wait(env=WAIT0), 2, "PR #1 changes nothing yet")
         self.assertNotLogged("--ready")
 
-    def test_a_push_the_merge_request_doesnt_show_yet_still_counts_as_a_change(self):
+    def test_waits_until_the_merge_request_shows_the_latest_push(self):
         # GitLab moves the merge request's sha only moments after a push; until then it is the start commit's
-        self.state(mr=mr(draft=True, title="Draft: Search", sha="start", head_pipeline=pipeline("skipped", "start")),
-                   diffs={"start": []}, pushed={"b1": "h2"})
+        self.git("branch", "start", "beta")
+        self.git("switch", "-q", "-c", "work", "beta")
+        self.git("commit", "-q", "--allow-empty", "-m", "work")
+        pushed = self.git("rev-parse", "HEAD")
+        self.git("push", "-q", "origin", "HEAD:b1")
+        self.git("switch", "-q", "beta")
+        draft = {"draft": True, "title": "Draft: Search"}
+        self.state(mr=mr(sha="start", head_pipeline=pipeline("skipped", "start"), **draft),
+                   diffs={"start": []}, pushed={"b1": pushed})
+        self.assertExit(self.wait(env=WAIT0), 4, "PR #1: waiting for GitLab to show the latest push")
+        self.assertNotLogged("--ready")
+        self.state(mr=mr(sha=pushed, head_pipeline=pipeline("running", pushed), **draft))
         self.assertExit(self.wait(env=WAIT0), 4, "Timed out")
         self.assertLogged("glab mr update 1 --ready")
 
@@ -225,10 +239,10 @@ class UpdateTest(GitLabWaitTest):
         self.assertExit(self.wait(), 5, "PR #1 conflicts with beta; resolve it first")
         self.assertEqual(self.remote_parents("b1"), [self.git("rev-parse", "b1~1")])
 
-    def test_a_branch_that_moved_since_gitlab_was_read_fails(self):
+    def test_waits_for_gitlab_to_show_a_branch_that_moved(self):
         head = self.branch("b1")
         self.state(mr=mr(sha=self.git("rev-parse", "b1~1")), behind=[self.git("rev-parse", "b1~1")], mrs=[])
-        self.assertExit(self.wait(), 8, "PR #1: updating its branch failed")
+        self.assertExit(self.wait(env=WAIT0), 4, "PR #1: waiting for GitLab to show the latest push")
         self.assertEqual(self.remote_parents("b1"), [self.git("rev-parse", "b1~1")])
         self.assertEqual(self.git("rev-parse", "origin/b1"), head)
 
@@ -240,6 +254,7 @@ class UpdateTest(GitLabWaitTest):
         self.assertExit(self.wait(env=WAIT0), 4, "Timed out")
 
     def test_a_merge_request_from_a_fork_isnt_updated_here(self):
+        self.git("push", "-q", "origin", "h:refs/merge-requests/1/head")
         self.state(mr=mr(source_project_id=9), behind=["h"], mrs=[])
         self.assertExit(self.wait(), 8, "comes from a fork")
 
@@ -299,8 +314,8 @@ class UpdateTest(GitLabWaitTest):
         self.state(mr=mr(draft=True, title="Draft: Search", sha=head, merge_when_pipeline_succeeds=False,
                          head_pipeline=pipeline("success", head)),
                    behind=[head], tip=self.tip, mrs=[],
-                   then=[{"sha": "u", "head_pipeline": pipeline("running", "u")}, {},
-                         {"state": "merged", "head_pipeline": pipeline("success", "u")}],
+                   then=[{"sha": "pushed", "head_pipeline": pipeline("running", "pushed")}, {},
+                         {"state": "merged"}],
                    notes={"1": [note("06:10", "marked this merge request as **ready**")]},
                    merge_commits=[commit("06:01", 1), commit("06:20", 2)],
                    pipelines=[GN])

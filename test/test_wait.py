@@ -15,8 +15,8 @@ DONE = {"merged": True, "state": "closed"}
 def pr(**changes):
     """The PR wait.py waits on, as GitHub returns it: open, auto-merge on, not behind"""
     return {"state": "open", "merged": False, "draft": False, "auto_merge": {"merge_method": "merge"},
-            "mergeable": True, "mergeable_state": "blocked", "merge_commit_sha": "m", "head": {"sha": "h", "label": "o:b"},
-            "created_at": "2026-12-15T06:00:00Z", "merged_at": "2026-12-15T06:42:00Z", **changes}
+            "mergeable": True, "mergeable_state": "blocked", "merge_commit_sha": "m", "head": {"sha": "h", "ref": "b", "label": "o:b"},
+            "body": "", "created_at": "2026-12-15T06:00:00Z", "merged_at": "2026-12-15T06:42:00Z", **changes}
 
 
 NOAUTO = pr(auto_merge=None)
@@ -163,11 +163,11 @@ class QueueTurnTest(unittest.TestCase):
 
 
 class WaitTest(ScriptTest):
-    """The fake PR's head, h or stale, is a branch at beta's tip: wait.py compares it with beta in git"""
+    """The fake PR's head, h or stale, and its branch b are at beta's tip: wait.py compares them in git"""
 
     def setUp(self):
         super().setUp()
-        self.make_pr_repo("h", "stale")
+        self.make_pr_repo("h", "stale", branches=["b"])
 
 
 class BeforeMergeTest(WaitTest):
@@ -205,7 +205,7 @@ class BeforeMergeTest(WaitTest):
 
     def test_looks_again_when_the_head_moved_before_the_update(self):
         # The first read returns the head from before the latest push, as GitHub can for a few seconds
-        self.state(pull=pr(head={"sha": "stale"}), behind=2, checks=[], then=[{"head": {"sha": "h"}}, {}, {}, DONE],
+        self.state(pull=pr(head={"sha": "stale", "ref": "b"}), behind=2, checks=[], then=[{"head": {"sha": "h", "ref": "b"}}, {}, {}, DONE],
                    runs=[GN])
         r = self.script("wait", "1")
         self.assertExit(r, 0, "is ready to try")

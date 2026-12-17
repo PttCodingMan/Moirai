@@ -24,16 +24,21 @@ MERGED_MR = re.compile(r"^See merge request \S*!(\d+)$", re.MULTILINE)
 
 
 def described(commit, subject):
-    """A merged PR's commit subject with the PR's title in place of its branch; other subjects as they are"""
+    """A merged PR's commit subject with the PR's title in place of its branch, and the reason on its Risk line;
+    other subjects as they are, with no reason"""
     # Only the list reads better with the title, so a PR the forge can't show now keeps the subject and promoting goes on
     if plyline.forge() == "gitlab":
         found = MERGED_MR.search(plyline.run("git", "show", "-s", "--format=%b", commit))
-        title = found and gitlab.title(found[1])
+        pull = found and gitlab.titled(found[1])
     else:
         found = MERGED_PR.fullmatch(subject)
-        pull = found and plyline.execute("gh", "api", f"{plyline.REPO}pulls/{found[1]}", quiet=True)
-        title = pull and pull.ok and json.loads(pull.out)["title"]
-    return f"#{found[1]} {title}" if title else subject
+        result = found and plyline.execute("gh", "api", f"{plyline.REPO}pulls/{found[1]}", quiet=True)
+        pull = result and result.ok and json.loads(result.out)
+    if not pull:
+        return subject, None
+    # The Risk line starts with the hash wait.py asked for, which tells the person nothing
+    reason = (plyline.body_line(pull["body"], "Risk") or "").partition(" ")[2].strip()
+    return f"#{found[1]} {pull['title']}", reason or None
 
 
 def main(args):
@@ -58,9 +63,11 @@ def main(args):
     print(f"Changes going into {prod}:")
     for line in plyline.run("git", "log", "--first-parent", "--format=%H %h %s", f"origin/{prod}..{sha}").splitlines():
         commit, short, subject = line.split(" ", 2)
-        summary = f"{short} {described(commit, subject)}"
-        hits = risk.described(risk.hits(f"{commit}^", commit, risk.paths()))
-        print(f"  {summary}  [risk]" if hits else f"  {summary}")
+        title, reason = described(commit, subject)
+        hits = risk.record(f"{commit}^", commit).values()
+        print(f"  {short} {title}  [risk]" if hits else f"  {short} {title}")
+        if hits and reason:
+            print(f"      Risk: {reason}")
         for hit in hits:
             print(f"      {hit}")
     sys.stderr.write("Promote? (y/N) ")

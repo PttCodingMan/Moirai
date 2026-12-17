@@ -45,11 +45,11 @@ def listed_commit(pull, prod):
         print(f"  {line}")
     print("Files:")
     old = plyline.run("git", "merge-base", f"origin/{prod}", head).strip()
-    found = risk.hits(old, head, risk.paths())
-    # --no-renames, as risk.hits: a moved test shows under its old name, where it lost its lines
+    found = risk.record(old, head)
+    # --no-renames, as risk.record: a moved test shows under its old name, where it lost its lines
     for path in plyline.run("git", "diff", "--name-only", "-z", "--no-renames", old, head).split("\0"):
         if path:
-            print(f"  {risk.described({path: found[path]})[0]}  [risk]" if path in found else f"  {path}")
+            print(f"  {found[path]}  [risk]" if path in found else f"  {path}")
     return head
 
 

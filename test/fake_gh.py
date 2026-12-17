@@ -127,8 +127,9 @@ def fake_gh(a, stdin, timeout=None):
     elif path.startswith("/issues?"):
         out = S.get("issues", [])
     elif re.fullmatch(r"/pulls/\d+", path) and "titles" in S:
-        # titles: the title of each merged PR promote.py looks up; a PR missing from it doesn't exist
-        out = {"title": S["titles"][path.split("/")[-1]]}
+        # titles: the title of each merged PR promote.py looks up; a PR missing from it doesn't exist. bodies: their bodies
+        number = path.split("/")[-1]
+        out = {"title": S["titles"][number], "body": S.get("bodies", {}).get(number)}
     elif re.fullmatch(r"/pulls/\d+/commits\?.*", path):
         out = S.get("commits", [])
     elif m := re.fullmatch(r"/issues/\d+/comments\?.*page=(\d+)", path):

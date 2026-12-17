@@ -62,10 +62,13 @@ def set_body(number, body):
     api(f"merge_requests/{number}", "-X", "PUT", "-f", f"description={body}")
 
 
-def title(number):
-    """A merge request's title, or None when GitLab can't show it"""
+def titled(number):
+    """A merge request's title and description as a pull request's title and body, or None when GitLab can't show it"""
     result = plyline.execute("glab", "api", f"{PROJECT}/merge_requests/{number}", quiet=True)
-    return DRAFT_PREFIX.sub("", json.loads(result.out)["title"]) if result.ok else None
+    if not result.ok:
+        return None
+    mr = json.loads(result.out)
+    return {"title": DRAFT_PREFIX.sub("", mr["title"]), "body": mr.get("description")}
 
 
 def create(source, target, title, body):

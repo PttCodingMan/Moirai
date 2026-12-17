@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""pr-line.py <PR number> <Scope|Status> "<value>": rewrites that line of the PR body and leaves the rest alone
+"""pr-line.py <PR number> <Scope|Status|Risk> "<value>": rewrites that line of the PR body and leaves the rest alone
 gh pr edit --body replaces the whole body, so using it directly easily loses the other line; this is the one way to change them
 """
 import sys
@@ -40,8 +40,8 @@ def main(args):
     if not args or not args[0]:
         sys.exit("PR number required")
     pr, key, value = (args + ["", ""])[:3]
-    if key not in ("Scope", "Status"):
-        sys.exit("The second argument must be Scope or Status")
+    if key not in ("Scope", "Status", "Risk"):
+        sys.exit("The second argument must be Scope, Status or Risk")
     if plyline.forge() == "gitlab":
         gitlab.set_body(pr, replace_line(gitlab.pull(pr)["body"], key, value))
     else:

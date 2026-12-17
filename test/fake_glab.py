@@ -10,7 +10,9 @@ the integration branch whose sha starts with "new" contain the merge commit. com
 returns it, by sha. notes: each merge request's notes by iid. merge_commits: the merge request's commits.
 merge_refusals: GitLab's errors at the next merge calls. access: the caller's access level.
 members: the access level of each project member, by user id. diffs: what each ref or sha changes next to the
-integration branch, one file unless set. pushed: branches whose latest commit the merge request doesn't show yet, by name.
+integration branch, one file unless set. pushed: branches whose latest commit the merge request doesn't show yet,
+by name. The sha "pushed" stands for the source branch's latest commit on the test's origin when the merge request
+is read.
 """
 import json
 import re
@@ -65,6 +67,12 @@ def fake_glab(a, stdin, S, save, log):
             mr.update(fields, updated_at=now())
             save()
             return mr
+        if mr.get("sha") == "pushed":
+            # The source branch's latest commit on the test's origin, as GitLab shows it once it noticed the push
+            mr["sha"] = pushed_sha(mr["source_branch"])
+            if (mr.get("head_pipeline") or {}).get("sha") == "pushed":
+                mr["head_pipeline"]["sha"] = mr["sha"]
+            save()
         out = dict(mr)
         if mr is S.get("mr") and S.get("then"):
             nxt = S["then"].pop(0)

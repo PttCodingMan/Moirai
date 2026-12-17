@@ -1,0 +1,31 @@
+name: macos
+# Mac users run the scripts with the Python the Command Line Tools ship, which no other job uses.
+# macOS runners can keep a job queued for ten minutes, so these tests live outside ci.yml: tests-passed doesn't need
+# them, and wait.py and start.py judge beta by ci.yml's runs alone. A red run here blocks nothing; read it before a release
+on:
+  pull_request:
+    branches: [beta, main]
+    paths-ignore: [README.md, "docs/**", playground/README.md]
+  push:
+    branches: [beta]
+    paths-ignore: [README.md, "docs/**", playground/README.md]
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test-macos:
+    runs-on: macos-latest
+    # Starting git is slow on macOS too: the tests take over 4 minutes in one job.
+    # Two shares halve that without taking more of the few macOS runners an account may use at once
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2]
+    steps:
+      - uses: actions/checkout@v5
+      # The tests start the scripts as python3 from PATH, which on the runner is Homebrew's newer Python
+      - run: echo /usr/bin > "$GITHUB_PATH"
+      - run: python3 --version
+      - run: python3 test/shard.py ${{ matrix.share }} 2

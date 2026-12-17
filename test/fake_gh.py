@@ -134,7 +134,7 @@ def fake_gh(a, stdin, timeout=None):
     elif re.fullmatch(r"/issues/\d+/events\?.*", path):
         out = S.get("events", [])
     elif path.startswith("/pulls/"):
-        out = dict(S["pull"])
+        out = {"changed_files": 1, **S["pull"]}
         if S.get("then"):  # the state at the next query; "top" holds state outside the PR
             nxt = S["then"].pop(0)
             S.update(nxt.pop("top", {}))

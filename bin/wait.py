@@ -240,6 +240,10 @@ class Waiter:
     def mark_ready(self):
         plyline.run("gh", "pr", "ready", str(self.pr))
 
+    @staticmethod
+    def changes_nothing(pull):
+        return pull["changed_files"] == 0
+
     def is_behind(self, head):
         # mergeable_state doesn't always say behind (it may say only blocked), so compare the commits
         return plyline.api(f"compare/{self.base}...{head}")["behind_by"] != 0
@@ -272,6 +276,10 @@ class Waiter:
             if pull["state"] != "open":
                 self.finish(Exit(1, f"PR #{pr} was closed without merging"))
             if pull["draft"]:
+                if self.changes_nothing(pull):
+                    # Its head is the start commit CI skips, so no check would ever come
+                    self.finish(Exit(2, f"PR #{pr} changes nothing yet, so CI has nothing to test;"
+                                        " push your work, then wait again"))
                 print(f"PR #{pr} is a draft; marking it ready")
                 self.mark_ready()
             if not self.may_merge(pull):
@@ -524,6 +532,9 @@ class GitLabWaiter(Waiter):
 
     def mark_ready(self):
         plyline.run("glab", "mr", "update", str(self.pr), "--ready")
+
+    def changes_nothing(self, pull):
+        return not gitlab.api(f"repository/compare?from={self.base}&to={pull['head']['sha']}&straight=false")["diffs"]
 
     def is_behind(self, head):
         return not gitlab.contains(head, gitlab.tip(self.base)[0])

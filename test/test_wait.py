@@ -168,6 +168,12 @@ class BeforeMergeTest(ScriptTest):
         self.assertExit(self.script("wait", "1", env=WAIT0), 4, "Timed out")
         self.assertLogged("pr ready 1")
 
+    def test_a_pr_that_changes_nothing_stops_before_it_is_marked_ready(self):
+        self.state(pull=pr(draft=True, changed_files=0), checks=[])
+        r = self.script("wait", "1", env=WAIT0)
+        self.assertExit(r, 2, "PR #1 changes nothing yet")
+        self.assertNotLogged("pr ready")
+
     def test_conflict(self):
         self.state(pull=pr(), behind=2, update_conflict=True, checks=[])
         self.assertExit(self.script("wait", "1"), 5, "conflicts with beta")

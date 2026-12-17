@@ -300,6 +300,9 @@ class BeforeMergeTest(WaitTest):
     def test_needs_a_pr_number(self):
         self.assertExit(self.script("wait"), 8, "wait.py <PR number>")
 
+    def test_rejects_a_pr_number_python_cant_read(self):
+        self.assertExit(self.script("wait", "²"), 8, "usage")
+
     def test_rejects_unknown_arguments(self):
         self.assertExit(self.script("wait", "1", "--bogus"), 8, "usage")
 

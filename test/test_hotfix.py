@@ -29,6 +29,11 @@ class HotfixTest(ScriptTest):
 
     MERGED = [{"merged": True, "state": "closed"}]
 
+    def test_rejects_a_pr_number_python_cant_read(self):
+        result = self.script("hotfix", "²")
+        self.assertExit(result, 8, "usage")
+        self.assertNotIn("Traceback", result.out)
+
     def test_does_nothing_without_a_yes(self):
         self.state(pull=self.pull(), checks=["success"])
         result = self.hotfix("n")

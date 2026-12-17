@@ -83,12 +83,18 @@ jobs:
     needs: changes
     if: needs.changes.outputs.flow == 'true'
     runs-on: macos-latest
+    # Starting git is slow on macOS too: the tests take over 4 minutes in one job, longer than any Windows share.
+    # Two shares keep it under them without taking more of the few macOS runners an account may use at once
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2]
     steps:
       - uses: actions/checkout@v5
       # The tests start the scripts as python3 from PATH, which on the runner is Homebrew's newer Python
       - run: echo /usr/bin > "$GITHUB_PATH"
       - run: python3 --version
-      - run: python3 -m unittest discover -s test
+      - run: python3 test/shard.py ${{ matrix.share }} 2
 
   tests-passed:
     # If this job were skipped after an upstream failure, GitHub would count it as passing

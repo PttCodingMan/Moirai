@@ -15,7 +15,7 @@ DONE = {"merged": True, "state": "closed"}
 def pr(**changes):
     """The PR wait.py waits on, as GitHub returns it: open, auto-merge on, not behind"""
     return {"state": "open", "merged": False, "draft": False, "auto_merge": {"merge_method": "merge"},
-            "mergeable": True, "mergeable_state": "blocked", "merge_commit_sha": "m", "head": {"sha": "h"},
+            "mergeable": True, "mergeable_state": "blocked", "merge_commit_sha": "m", "head": {"sha": "h", "label": "o:b"},
             "created_at": "2026-12-15T06:00:00Z", "merged_at": "2026-12-15T06:42:00Z", **changes}
 
 
@@ -169,10 +169,16 @@ class BeforeMergeTest(ScriptTest):
         self.assertLogged("pr ready 1")
 
     def test_a_pr_that_changes_nothing_stops_before_it_is_marked_ready(self):
-        self.state(pull=pr(draft=True, changed_files=0), checks=[])
+        self.state(pull=pr(draft=True), files={"o:b": []}, checks=[])
         r = self.script("wait", "1", env=WAIT0)
         self.assertExit(r, 2, "PR #1 changes nothing yet")
         self.assertNotLogged("pr ready")
+
+    def test_a_push_the_pr_doesnt_show_yet_still_counts_as_a_change(self):
+        # GitHub shows a push on the PR only moments later; the PR still counts only the start commit
+        self.state(pull=pr(draft=True, changed_files=0), checks=[])
+        self.assertExit(self.script("wait", "1", env=WAIT0), 4, "Timed out")
+        self.assertLogged("pr ready 1")
 
     def test_conflict(self):
         self.state(pull=pr(), behind=2, update_conflict=True, checks=[])

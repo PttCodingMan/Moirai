@@ -8,8 +8,9 @@ wait.py's merge request is mr, with then: its changes at each later read, "top" 
 tip: the integration branch's latest commit, moved: when it was made, behind: the commits that lack it. Commits on
 the integration branch whose sha starts with "new" contain the merge commit. commits_by_sha: a commit as GitLab
 returns it, by sha. notes: each merge request's notes by iid. merge_commits: the merge request's commits.
-merge_refusals: GitLab's errors at the next merge calls. access: the caller's access level. diffs: what the merge request
-changes next to the integration branch, one file unless set.
+merge_refusals: GitLab's errors at the next merge calls. access: the caller's access level. diffs: what each ref or sha
+changes next to the integration branch, one file unless set. pushed: branches whose latest commit the merge
+request doesn't show yet, by name.
 """
 import json
 import re
@@ -93,7 +94,7 @@ def fake_glab(a, stdin, S, save, log):
     if m := re.fullmatch(r"projects/:id/repository/branches/([^/?]+)", path):
         if "branches" in S and unquote(m[1]) not in S["branches"]:
             raise Fail("404 Branch Not Found")
-        return {"name": unquote(m[1]), "commit": {"id": S.get("tip", "tip"),
+        return {"name": unquote(m[1]), "commit": {"id": branch_tip(S, unquote(m[1])),
                                                   "committed_date": S.get("moved", "2026-12-15T06:00:00.000+00:00")}}
     if m := re.fullmatch(r"projects/:id/repository/commits/(\w+)", path):
         return S.get("commits_by_sha", {}).get(m[1], {"committed_date": "2026-12-15T06:00:00.000+00:00",
@@ -105,7 +106,8 @@ def fake_glab(a, stdin, S, save, log):
     if path == "projects/:id/merge_requests" and method == "POST":
         return create_mr(S, save, fields)
     if re.fullmatch(r"projects/:id/repository/compare\?.*", path):
-        return {"diffs": S.get("diffs", [{"new_path": "f"}])}
+        to = unquote(re.search(r"[?&]to=([^&]+)", path)[1])
+        return {"diffs": S.get("diffs", {}).get(to, [{"new_path": "f"}])}
     if re.fullmatch(r"projects/:id/repository/commits\?.*", path):
         return [{"id": sha} for sha in S["commits"]]
     if re.fullmatch(r"projects/:id/protected_branches(\?.*)?", path) and method == "GET":
@@ -123,6 +125,15 @@ def fake_glab(a, stdin, S, save, log):
         return {**S.get("project", {}), "permissions": {"project_access": {"access_level": S.get("access", 30)},
                                                         "group_access": None}}
     raise Fail(f"fake glab doesn't know {path}")
+
+
+def branch_tip(S, name):
+    """A branch's latest commit: the merge request's sha for its source branch, unless pushed names a newer one"""
+    if name in S.get("pushed", {}):
+        return S["pushed"][name]
+    if S.get("mr", {}).get("source_branch") == name:
+        return S["mr"]["sha"]
+    return S.get("tip", "tip")
 
 
 def now():

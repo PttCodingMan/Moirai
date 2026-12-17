@@ -106,6 +106,14 @@ Other platforms, such as Azure DevOps and Bitbucket, aren't supported.
 
   The second step keeps a PR that skipped `beta` out of `main`, unless it comes from a `hotfix/` branch (see [Hotfix](#hotfix)); change the two names in it if your branches are called something else. Leave it out when you [run Plyline on a feature branch](#on-a-feature-branch-optional), where `main` keeps its own process. With an [`rc` branch before `main`](#with-an-rc-branch-before-main-optional), use the version shown there.
 
+  Optionally, cancel a PR's running tests when a newer push to it makes them moot. Don't cancel runs on `beta`: `start.py` and `wait.py` judge `beta` by its runs, and a cancelled one tells them nothing about its commit. At the top level of the workflow:
+
+  ```yaml
+  concurrency:
+    group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || github.run_id }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  ```
+
 > [!IMPORTANT]
 > Branch protection uses GitHub rulesets. They are free for public repos; **private repos need GitHub Pro or higher**. Without them a red PR can still merge, and `setup.py` and `wait.py` stop with a message that says the plan is the cause.
 
@@ -308,7 +316,7 @@ scripts/pr-line.py 123 Status "writing tests"        # update the status, at lea
 scripts/wait.py 123                                  # done: mark ready, queue the merge, wait until it can be tried
 ```
 
-`start.py` creates a new working directory under `<repo>-worktrees/`, next to the main repo, and leaves your current directory alone.
+`start.py` creates a new working directory under `<repo>-worktrees/`, next to the main repo, and leaves your current directory alone. The branch's first commit is empty, and `[skip ci]` in its message keeps CI from retesting what `beta`'s CI already tested; CI runs from the first push that changes something. Until then, `wait.py` ends with 2.
 
 While `beta` is red, `start.py` branches from its last green commit, so the broken code stays out of your worktree; `wait.py` brings the branch up to date before it merges. A fix for the red `beta` needs the broken code, so start it with `FROM_TIP=1`.
 
@@ -322,7 +330,7 @@ Once the PR merges, `wait.py` prints how long it took from ready to merged and h
 |---|---|---|
 | 0 | In `beta`, ready to try | Tell the person who gave you the task; remove your worktree and local branch |
 | 1 | PR closed, or taken out of the merge queue by hand | Tell the person who gave you the task |
-| 2 | PR is red and `beta` is green, or it failed in the merge queue, or the queue got no `tests-passed` in time | Yours. Pull, fix, wait again. A failure in the queue may come from the PRs ahead of yours: merge `origin/beta` before fixing. If `tests-passed` was skipped, fix the CI config too, and if the queue got no `tests-passed`, make CI run on `merge_group`. If the fix needs a person's decision, set the status, ask in a comment, tell the person and stop |
+| 2 | PR is red and `beta` is green, or it failed in the merge queue, or the queue got no `tests-passed` in time, or the PR changes nothing yet | Yours. Pull, fix, wait again. If it changes nothing yet, push your work first. A failure in the queue may come from the PRs ahead of yours: merge `origin/beta` before fixing. If `tests-passed` was skipped, fix the CI config too, and if the queue got no `tests-passed`, make CI run on `merge_group`. If the fix needs a person's decision, set the status, ask in a comment, tell the person and stop |
 | 3 | `beta` turned red with your PR | Open a fix PR to claim it. Rerun the failed jobs once; if they fail again, revert your PR there unless the fix is obvious, and put the real fix in a new PR. Keep at it until `beta` is green. Other agents take over only after an hour with nobody on it |
 | 4 | Timed out | Tell the person who gave you the task |
 | 5 | Conflict | Pull, merge `origin/beta`, resolve, rerun the tests |

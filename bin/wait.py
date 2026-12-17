@@ -758,7 +758,7 @@ class GitLabWaiter(Waiter):
 
 
 def main(args):
-    if not args or not args[0].isdigit() or args[1:] not in ([], ["--wait-red"]):
+    if not args or not args[0].isdecimal() or args[1:] not in ([], ["--wait-red"]):
         print(USAGE, file=sys.stderr)
         return 8
     pr = int(args[0])

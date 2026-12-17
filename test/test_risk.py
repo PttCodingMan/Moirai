@@ -134,5 +134,24 @@ class MarkerTest(unittest.TestCase):
                 self.assertFalse(risk.marker(path, line))
 
 
+class HunksTest(unittest.TestCase):
+    def test_reads_the_names_git_quotes(self):
+        # git quotes a name with ", \ or a control character even with core.quotepath=off, and writes the bytes it
+        # has no letter escape for in octal
+        for header, path in (('"a/tests/test_\\"x\\".py"', 'tests/test_"x".py'),
+                             ('"a/tests/test_\\\\x.py"', "tests/test_\\x.py"),
+                             ('"a/tests/test_\\tx\\001.py"', "tests/test_\tx\x01.py"),
+                             ('"a/tests/caf\\303\\251.py"', "tests/café.py")):
+            diff = (f"diff --git {header} {header}\ndeleted file mode 100644\nindex 1234567..0000000\n"
+                    f"--- {header}\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-def test_a():\n-    pass\n")
+            with self.subTest(header):
+                self.assertEqual(list(risk.hunks(diff)), [(path, ["-def test_a():", "-    pass", ""])])
+
+    def test_reads_plain_names_as_they_are(self):
+        diff = ("diff --git a/tests/test x.py b/tests/test x.py\n--- a/tests/test x.py\t\n+++ b/tests/test x.py\t\n"
+                "@@ -0,0 +1 @@\n+def test_a():\n")
+        self.assertEqual(list(risk.hunks(diff)), [("tests/test x.py", ["+def test_a():", ""])])
+
+
 if __name__ == "__main__":
     unittest.main()

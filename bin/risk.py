@@ -53,6 +53,9 @@ MARKERS = {
 }
 QUOTED = re.compile(r"""(['"`])(.+?)\1""")
 CALLED = re.compile(r"(\w+)\s*\(")
+# The escapes git writes in a quoted file name, besides a backslash and three octal digits for a byte
+ESCAPES = {b"a": b"\a", b"b": b"\b", b"t": b"\t", b"n": b"\n", b"v": b"\v", b"f": b"\f", b"r": b"\r", b'"': b'"',
+           b"\\": b"\\"}
 
 
 def paths():
@@ -194,13 +197,23 @@ def hunks(diff):
         elif lines is not None:
             lines.append(line)
         elif line.startswith("--- "):
-            old_name = line[4:].rstrip("\t")
+            old_name = unquoted(line[4:].rstrip("\t"))
         elif line.startswith("+++ "):
-            new_name = line[4:].rstrip("\t")
+            new_name = unquoted(line[4:].rstrip("\t"))
             # a/ and b/ go before the names; a deleted file has only its old name
             path = (old_name if new_name == "/dev/null" else new_name)[2:]
     if lines:
         yield path, lines
+
+
+def unquoted(name):
+    """A file name from a diff header as it is"""
+    # git quotes a name with ", \ or a control character even with core.quotepath=off
+    if not name.startswith('"'):
+        return name
+    raw = re.sub(rb"\\([0-7]{3}|.)", lambda m: bytes([int(m[1], 8)]) if len(m[1]) == 3 else ESCAPES[m[1]],
+                 name[1:-1].encode("utf-8"))
+    return raw.decode("utf-8")
 
 
 def record(old, new, found=None, tests=None):

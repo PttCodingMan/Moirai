@@ -77,6 +77,11 @@ class BeforeMergeTest(GitLabWaitTest):
         self.assertLogged("glab mr update 1 --ready")
         self.assertOnlyGlab()
 
+    def test_a_merge_request_that_changes_nothing_stops_before_it_is_marked_ready(self):
+        self.state(mr=mr(draft=True, title="Draft: Search", head_pipeline=pipeline("skipped")), diffs=[])
+        self.assertExit(self.wait(env=WAIT0), 2, "PR #1 changes nothing yet")
+        self.assertNotLogged("--ready")
+
     def test_turns_auto_merge_on_once_up_to_date(self):
         self.state(mr=NOAUTO)
         r = self.wait(env=WAIT0)

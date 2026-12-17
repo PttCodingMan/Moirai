@@ -31,7 +31,7 @@ LANGUAGES = {"py": "python", "go": "go", "rs": "rust", "rb": "ruby", "java": "jv
 DECLARATIONS = {
     "python": [r"(?:async\s+)?def\s+(test\w*)\s*\("],
     # Not it.skip, it.todo, xit and the like, which declare a test that doesn't run
-    "js": [r"(?:it|test)(?:\.each)?\s*[(`]"],
+    "js": [r"(?:it|test)(?:\.concurrent)?(?:\.each)?\s*[(`]"],
     "go": [r"func\s+(Test\w*)\s*\("],
     "jvm": [r"@(?:Test|ParameterizedTest)\b"],
     "rust": [r"#\[(?:\w+::)*test\b"],
@@ -39,9 +39,13 @@ DECLARATIONS = {
 }
 # Annotations name the function on the next line; the others name the test in their first quoted text
 ANNOTATED = ("jvm", "rust")
+# A call that skips from inside a test often follows a condition on its line, so it counts anywhere but in a comment
 MARKERS = {
-    "python": r"@(?:pytest\.mark\.(?:skip|xfail)|unittest\.skip)",
-    "js": r"(?:(?:it|test|describe)\.skip|x(?:it|test|describe))\b|[\w.]+\.only\s*\(",
+    "python": r"@(?:pytest\.mark\.(?:skip|xfail)|(?:unittest\.)?skip(?:If|Unless)?\b)"
+              r"|pytestmark\s*=.*\bmark\.(?:skip|xfail)"
+              r"|(?!#)(?:.*[^\w.])?(?:self\.skipTest|pytest\.skip)\s*\(",
+    "js": r"(?:(?:test\.describe|it|test|describe)(?:\.concurrent)?\.(?:skip|skipIf|runIf)|x(?:it|test|describe))\b"
+          r"|[\w.]+\.only\s*\(|(?!//)(?:.*[^\w.])?this\.skip\s*\(",
     "go": r"\w+\.Skip(?:f|Now)?\s*\(",
     "jvm": r"@(?:Disabled|Ignore)\b",
     "rust": r"#\[ignore\b",

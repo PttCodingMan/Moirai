@@ -19,6 +19,7 @@ import sys
 import time
 import traceback
 from typing import NamedTuple, Optional
+from urllib.parse import quote
 
 sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
 import gitlab
@@ -267,9 +268,9 @@ class Waiter:
     def approve_command(self, digest):
         return f'gh pr comment {self.pr} --body "{risk.APPROVED} {digest}"'
 
-    @staticmethod
-    def changes_nothing(pull):
-        return pull["changed_files"] == 0
+    # Both forges compare the branch itself: a PR shows a push only moments later, and wait.py often runs right after one
+    def changes_nothing(self, pull):
+        return not plyline.api(f"compare/{self.base}...{pull['head']['label']}")["files"]
 
     def is_behind(self, head):
         # mergeable_state doesn't always say behind (it may say only blocked), so compare the commits
@@ -633,7 +634,8 @@ class GitLabWaiter(Waiter):
         return f'glab mr note {self.pr} -m "{risk.APPROVED} {digest}"'
 
     def changes_nothing(self, pull):
-        return not gitlab.api(f"repository/compare?from={self.base}&to={pull['head']['sha']}&straight=false")["diffs"]
+        branch = quote(pull["head"]["ref"], safe="")
+        return not gitlab.api(f"repository/compare?from={self.base}&to={branch}&straight=false")["diffs"]
 
     def is_behind(self, head):
         return not gitlab.contains(head, gitlab.tip(self.base)[0])
@@ -685,6 +687,9 @@ class GitLabWaiter(Waiter):
         pr, run = self.pr, pull["pipeline"]
         status = run and run["status"]
         if status == "skipped":
+            # Right after a push the merge request still shows the start commit, whose pipeline is skipped on purpose
+            if gitlab.tip(pull["head"]["ref"])[0] != pull["head"]["sha"]:
+                return f"PR #{pr}: waiting for GitLab to show the latest push"
             return self.stop_skipped(pull)
         if status == "manual":
             self.finish(Exit(7, f"PR #{pr}: CI waits for a person to start a manual job of pipeline {run['id']}"

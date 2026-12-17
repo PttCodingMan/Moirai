@@ -231,7 +231,7 @@ def main(args):
     # Everything is downloaded and checked before the first file changes
     FOLDER.mkdir(exist_ok=True)
     for name, data in scripts.items():
-        replace(FOLDER / name, data, 0o755)
+        replace(FOLDER / name, data, 0o755 if name.endswith(".py") else 0o644)
     for name in deleted:
         (FOLDER / name).unlink()
     for name in moved:

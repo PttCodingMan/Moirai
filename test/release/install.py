@@ -64,7 +64,7 @@ def upgrade_problems(releases, repo, rules_before):
     problems += [f"plyline/{name} differs from the release's" for name in sorted(expected)
                  if (folder / name).is_file() and (folder / name).read_bytes() != expected[name]]
     problems += [f"plyline/{name} isn't executable" for name in sorted(expected)
-                 if (folder / name).is_file() and not os.access(folder / name, os.X_OK)]
+                 if name.endswith(".py") and (folder / name).is_file() and not os.access(folder / name, os.X_OK)]
     old = releases.scripts(releases.previous)
     left = [name for name in sorted(old) if (repo / "scripts" / name).is_file()]
     if left:

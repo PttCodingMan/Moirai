@@ -62,10 +62,13 @@ def set_body(number, body):
     api(f"merge_requests/{number}", "-X", "PUT", "-f", f"description={body}")
 
 
-def title(number):
-    """A merge request's title, or None when GitLab can't show it"""
+def titled(number):
+    """A merge request's title and description as a pull request's title and body, or None when GitLab can't show it"""
     result = plyline.execute("glab", "api", f"{PROJECT}/merge_requests/{number}", quiet=True)
-    return DRAFT_PREFIX.sub("", json.loads(result.out)["title"]) if result.ok else None
+    if not result.ok:
+        return None
+    mr = json.loads(result.out)
+    return {"title": DRAFT_PREFIX.sub("", mr["title"]), "body": mr.get("description")}
 
 
 def create(source, target, title, body):
@@ -91,6 +94,8 @@ def create_draft(source, target, title, body):
 
 READY_NOTE = "marked this merge request as **ready**"
 CONFLICT = "conflict"
+# The lowest role setup.py lets merge into the protected branches
+DEVELOPER = 30
 
 
 
@@ -126,6 +131,23 @@ def marked_ready(iid, *, latest):
     """When the merge request was first or last marked ready, or None if it never was a draft"""
     notes = api(f"merge_requests/{iid}/notes?sort={'desc' if latest else 'asc'}&order_by=created_at&per_page=100")
     return next((n["created_at"] for n in notes if n["system"] and n["body"] == READY_NOTE), None)
+
+
+def notes(iid):
+    """All the merge request's notes"""
+    page, found = 1, []
+    while batch := api(f"merge_requests/{iid}/notes?per_page=100&page={page}"):
+        found += batch
+        if len(batch) < 100:
+            break
+        page += 1
+    return found
+
+
+def access_level(user_id):
+    """The user's access level in the project, inherited ones included; 0 for someone outside it"""
+    result = plyline.execute("glab", "api", f"{PROJECT}/members/all/{user_id}", quiet=True)
+    return json.loads(result.out)["access_level"] if result.ok else 0
 
 
 def merge_when_green(iid, sha):

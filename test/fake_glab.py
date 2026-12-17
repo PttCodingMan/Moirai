@@ -8,9 +8,11 @@ wait.py's merge request is mr, with then: its changes at each later read, "top" 
 tip: the integration branch's latest commit, moved: when it was made, behind: the commits that lack it. Commits on
 the integration branch whose sha starts with "new" contain the merge commit. commits_by_sha: a commit as GitLab
 returns it, by sha. notes: each merge request's notes by iid. merge_commits: the merge request's commits.
-merge_refusals: GitLab's errors at the next merge calls. access: the caller's access level. diffs: what each ref or sha
-changes next to the integration branch, one file unless set. pushed: branches whose latest commit the merge
-request doesn't show yet, by name.
+merge_refusals: GitLab's errors at the next merge calls. access: the caller's access level.
+members: the access level of each project member, by user id. diffs: what each ref or sha changes next to the
+integration branch, one file unless set. pushed: branches whose latest commit the merge request doesn't show yet,
+by name. The sha "pushed" stands for the source branch's latest commit on the test's origin when the merge request
+is read.
 """
 import json
 import re
@@ -41,6 +43,10 @@ def fake_glab(a, stdin, S, save, log):
             mr = merge_request(S, a[2])
             mr.update(draft=False, title=re.sub(r"^Draft: ", "", mr["title"]))
             save()
+        if a[:2] == ["mr", "update"] and "--draft" in a:
+            mr = merge_request(S, a[2])
+            mr.update(draft=True, title=f"Draft: {mr['title']}")
+            save()
         return None
     path = next(x for x in a[1:] if x.startswith("projects/"))
     method = a[a.index("-X") + 1] if "-X" in a else "GET"
@@ -61,6 +67,12 @@ def fake_glab(a, stdin, S, save, log):
             mr.update(fields, updated_at=now())
             save()
             return mr
+        if mr.get("sha") == "pushed":
+            # The source branch's latest commit on the test's origin, as GitLab shows it once it noticed the push
+            mr["sha"] = pushed_sha(mr["source_branch"])
+            if (mr.get("head_pipeline") or {}).get("sha") == "pushed":
+                mr["head_pipeline"]["sha"] = mr["sha"]
+            save()
         out = dict(mr)
         if mr is S.get("mr") and S.get("then"):
             nxt = S["then"].pop(0)
@@ -89,6 +101,10 @@ def fake_glab(a, stdin, S, save, log):
     if m := re.fullmatch(r"projects/:id/merge_requests/(\d+)/notes\?.*", path):
         notes = S.get("notes", {}).get(m[1], [])
         return sorted(notes, key=lambda n: n["created_at"], reverse="sort=desc" in path)
+    if m := re.fullmatch(r"projects/:id/members/all/(\d+)", path):
+        if m[1] not in S.get("members", {}):
+            raise Fail("glab: 404 Not found (HTTP 404)")
+        return {"id": int(m[1]), "access_level": S["members"][m[1]]}
     if re.fullmatch(r"projects/:id/merge_requests/\d+/commits\?.*", path):
         return S.get("merge_commits", [])
     if m := re.fullmatch(r"projects/:id/repository/branches/([^/?]+)", path):

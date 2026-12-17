@@ -137,6 +137,16 @@ class ScriptTest(unittest.TestCase):
         self.git("push", "-q", "origin", "beta")
         return self.git("rev-parse", "beta~1")
 
+    def make_pr_repo(self, *heads, branches=()):
+        """make_repo, plus the heads the fake PRs name, such as h, as branches at beta's tip: wait.py compares a PR's
+        head with beta in git, and git can't make a commit with such a sha. The PRs' branches are on origin at that tip
+        too, as wait.py waits until a PR shows its branch's latest commit."""
+        self.make_repo()
+        for head in heads:
+            self.git("branch", head, "beta")
+        for branch in branches:
+            self.git("push", "-q", "origin", f"beta:refs/heads/{branch}")
+
     def log(self):
         return (self.dir / "log").read_text("utf-8")
 

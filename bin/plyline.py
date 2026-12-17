@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import NamedTuple
 
 VERSION = "0.4.0"
@@ -151,6 +152,16 @@ def is_fix(pull, base):
     # rules.md has a fix for a red $BASE scoped "$BASE red at ..."; a stalled fix still counts, as someone claimed it.
     # Only the Scope line counts: titles and statuses may mention the same words.
     return any(line.startswith(f"Scope: {base} red at ") for line in (pull["body"] or "").split("\n"))
+
+
+def script(name):
+    """How to run the script with this name, next to this file, from the current directory"""
+    folder = os.path.dirname(os.path.abspath(__file__))
+    try:
+        relative = os.path.relpath(folder)
+    except ValueError:  # on another drive, on Windows
+        relative = os.pardir
+    return Path(folder if relative.startswith(os.pardir) else relative, name).as_posix()
 
 
 def setup_output():

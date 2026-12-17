@@ -9,7 +9,8 @@ tip: the integration branch's latest commit, moved: when it was made, behind: th
 the integration branch whose sha starts with "new" contain the merge commit. commits_by_sha: a commit as GitLab
 returns it, by sha. notes: each merge request's notes by iid. merge_commits: the merge request's commits.
 merge_refusals: GitLab's errors at the next merge calls. access: the caller's access level.
-members: the access level of each project member, by user id.
+members: the access level of each project member, by user id. diffs: what the merge request changes next to the
+integration branch, one file unless set.
 """
 import json
 import re
@@ -112,6 +113,8 @@ def fake_glab(a, stdin, S, save, log):
         return {"id": "older" if lacks else other}
     if path == "projects/:id/merge_requests" and method == "POST":
         return create_mr(S, save, fields)
+    if re.fullmatch(r"projects/:id/repository/compare\?.*", path):
+        return {"diffs": S.get("diffs", [{"new_path": "f"}])}
     if re.fullmatch(r"projects/:id/repository/commits\?.*", path):
         return [{"id": sha} for sha in S["commits"]]
     if re.fullmatch(r"projects/:id/protected_branches(\?.*)?", path) and method == "GET":

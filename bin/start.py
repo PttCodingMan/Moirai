@@ -184,7 +184,9 @@ def main(args):
             print("no green run found; branching from tip")
     plyline.run("git", "fetch", "-q", upstream, target)
     plyline.run("git", "worktree", "add", "-q", "--no-track", "-b", branch, str(worktree), start_point)
-    plyline.run("git", "-C", str(worktree), "commit", "-q", "--allow-empty", "-m", f"Start: {title}")
+    # The commit only opens the PR, so CI would test the same code $BASE's CI already did
+    plyline.run("git", "-C", str(worktree), "commit", "-q", "--allow-empty", "-m", f"Start: {title}",
+                "-m", "[skip ci] This empty commit opens the PR; CI runs from the first commit that changes something.")
     plyline.run("git", "-C", str(worktree), "push", "-q", "-u", "origin", branch)
     # A PR from a fork names its head with the fork's owner, or GitHub looks for the branch upstream
     head = branch if upstream == "origin" else f"{remote_repo('origin').split('/')[0]}:{branch}"

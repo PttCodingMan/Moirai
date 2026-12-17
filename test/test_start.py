@@ -175,6 +175,12 @@ class OpenTest(ScriptTest):
         self.assertEqual(self.git("log", "-1", "--format=%s", cwd=self.worktree("feat-u")), "Start: 新功能")
         self.assertLogged("--title 新功能 --body Scope: 首頁")
 
+    def test_the_start_commit_asks_ci_to_skip_it(self):
+        self.state(pulls=[], runs=[GREEN])
+        self.assertExit(self.script("start", "feat/s", "Search", "search"), 0, "Worktree: ")
+        self.assertEqual(self.git("log", "-1", "--format=%s", cwd=self.worktree("feat-s")), "Start: Search")
+        self.assertIn("[skip ci]", self.git("log", "-1", "--format=%b", cwd=self.worktree("feat-s")))
+
     def test_branches_from_the_last_green_commit_while_beta_is_red(self):
         self.state(pulls=[], runs=[RED, run("success", self.green_commit, 10, hours=3)])
         self.assertExit(self.script("start", "feat/g", "g", "g"), 0, f"branching from last green {self.green_commit[:7]}")

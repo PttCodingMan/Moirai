@@ -267,6 +267,10 @@ class Waiter:
     def approve_command(self, digest):
         return f'gh pr comment {self.pr} --body "{risk.APPROVED} {digest}"'
 
+    @staticmethod
+    def changes_nothing(pull):
+        return pull["changed_files"] == 0
+
     def is_behind(self, head):
         # mergeable_state doesn't always say behind (it may say only blocked), so compare the commits
         return plyline.api(f"compare/{self.base}...{head}")["behind_by"] != 0
@@ -312,6 +316,10 @@ class Waiter:
 
     def ready(self, pull):
         if pull["draft"]:
+            if self.changes_nothing(pull):
+                # Its head is the start commit CI skips, so no check would ever come
+                self.finish(Exit(2, f"PR #{self.pr} changes nothing yet, so CI has nothing to test;"
+                                    " push your work, then wait again"))
             print(f"PR #{self.pr} is a draft; marking it ready")
             self.mark_ready()
 
@@ -623,6 +631,9 @@ class GitLabWaiter(Waiter):
 
     def approve_command(self, digest):
         return f'glab mr note {self.pr} -m "{risk.APPROVED} {digest}"'
+
+    def changes_nothing(self, pull):
+        return not gitlab.api(f"repository/compare?from={self.base}&to={pull['head']['sha']}&straight=false")["diffs"]
 
     def is_behind(self, head):
         return not gitlab.contains(head, gitlab.tip(self.base)[0])

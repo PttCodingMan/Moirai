@@ -5,6 +5,11 @@ on:
   push:
     branches: [beta]
 
+# A newer push to a PR makes its running tests moot. Runs on beta are never cancelled: the scripts judge beta by them
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Changes that touch only the docs listed below can't break the flow, so they skip the tests; tests-passed still reports
   changes:

@@ -31,9 +31,6 @@ UNMARKED = re.compile(r"^## Plyline flow.*$", re.M)
 NEXT_SECTION = re.compile(r"^## ", re.M)
 # A line under the rules that sets a value for a script's variable, such as "- Integration branch (`BASE`): `beta`"
 SETTING = re.compile(r"^(- .*\(`([A-Z][A-Z0-9_]*)`\): )(.*)$", re.M)
-# Defaults up to 0.4.0. An install that still has one gets the release's default instead of keeping it.
-# An update runs the installed update.py, so this takes effect one update later; a later release drops it.
-FORMER_DEFAULTS = {"RISK_PATHS": "`.github/ plyline/ .gitlab-ci.yml`"}
 INSTALLED_VERSION = re.compile(r'^VERSION = "([^"]*)"', re.M)
 
 # Plyline's own folder, so it can mirror the release without touching a project's files
@@ -110,8 +107,8 @@ def holds_rules(text):
 
 
 def keep_settings(block, old):
-    """The new rules block with the values the old rules set, matched by variable name, except former defaults"""
-    values = {found[2]: found[3] for found in SETTING.finditer(old) if FORMER_DEFAULTS.get(found[2]) != found[3]}
+    """The new rules block with the values the old rules set, matched by variable name"""
+    values = {found[2]: found[3] for found in SETTING.finditer(old)}
     return SETTING.sub(lambda found: found[1] + values.get(found[2], found[3]), block)
 
 

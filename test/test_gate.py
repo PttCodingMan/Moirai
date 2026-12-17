@@ -140,6 +140,11 @@ class GitHubGateTest(GateTest):
         head = self.change("feat", {"test/test_a.py": ONE_TEST, "test/test_b.py": "def test_three():\n    pass\n"})
         self.assertExit(self.wait(head), 11, "  test/test_a.py (test lines removed: 4; tests removed: test_two)\n")
 
+    def test_asks_for_the_reason_of_a_change_to_test_runner_config(self):
+        for branch, path in (("root", "conftest.py"), ("nested", "src/app/conftest.py"), ("vitest", "web/vitest.config.ts")):
+            with self.subTest(path):
+                self.assertExit(self.wait(self.change(branch, {path: "x\n"})), 11, f"  {path}\n")
+
     def test_reads_the_risky_paths_from_risk_paths(self):
         head = self.change("feat", {"bin/wait.py": "x\n"})
         self.assertExit(self.wait(head, env={"RISK_PATHS": "bin/"}), 11, "  bin/wait.py\n")
@@ -382,6 +387,9 @@ class GitLabGateTest(GateTest):
         self.assertLogged("glab POST projects/:id/merge_requests/1/cancel_merge_when_pipeline_succeeds")
         self.assertLogged("glab mr update 1 --draft")
         self.assertNotLogged("merge_requests/1/merge")
+
+    def test_asks_for_the_reason_of_a_change_to_test_runner_config(self):
+        self.assertExit(self.wait(self.change("feat", {"conftest.py": "x\n"})), 11, "  conftest.py\n")
 
     def test_a_risk_line_in_the_description_lets_it_merge(self):
         head = self.change("feat", {".gitlab-ci.yml": "x\n"})

@@ -131,7 +131,7 @@ plyline/promote.py <commit>
 - The checks work only while `wait.py` runs.
 - Anyone who can write to the repo can approve.
 - Most weakened tests are only recorded.
-- Test settings outside `RISK_PATHS` aren't checked.
+- Test settings in files that hold other settings aren't checked by default.
 - Some reverts need a Risk line or an approval too.
 - Problems without tests go unnoticed.
 - Numbered files such as database migrations collide.

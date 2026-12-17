@@ -9,7 +9,7 @@ Several agents work on this repo at once. `beta` is the integration branch; `mai
 
 **Risky paths**
 
-- Paths whose changes need a reason on the PR before they merge (`RISK_PATHS`): `.github/ plyline/ .gitlab-ci.yml`
+- Paths whose changes need a reason on the PR before they merge (`RISK_PATHS`): `.github/ plyline/ .gitlab-ci.yml :(glob)**/conftest.py :(glob)**/pytest.ini :(glob)**/jest.config.* :(glob)**/vitest.config.*`
 
 On GitLab, a PR in these rules is a merge request, and the scripts call merge request `!12` "PR #12". Where the rules say `gh`, use `glab`: `glab mr view` for `gh pr view`, `glab ci status` and `glab ci trace <job>` for `gh pr checks` and `gh run view --log-failed`, `glab ci retry <job>` for `gh run rerun --failed`. To close one: `git worktree remove <worktree> && glab mr note <PR> -m "<why>" && glab mr close <PR> && git push origin --delete <branch>`.
 
@@ -17,7 +17,7 @@ On GitLab nothing else calls a person, so tell the person who gave you the task 
 
 In these rules, `beta` and `main` stand for the two branches named above. If those are other branches, use their names in git commands, scopes and messages, and set both variables for every script, in the same command: `BASE=<integration branch> PROD=<production branch> plyline/start.py`. A script run without them works on `beta` and `main` instead.
 
-If the risky paths above aren't `.github/ plyline/ .gitlab-ci.yml`, set them for every script in the same way: `RISK_PATHS='<paths>' plyline/wait.py <PR>`.
+If the risky paths above aren't `.github/ plyline/ .gitlab-ci.yml :(glob)**/conftest.py :(glob)**/pytest.ini :(glob)**/jest.config.* :(glob)**/vitest.config.*`, set them for every script in the same way: `RISK_PATHS='<paths>' plyline/wait.py <PR>`.
 
 **Start**
 

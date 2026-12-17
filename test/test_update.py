@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import BIN, _remove_read_only
+from support import BIN, ROOT, _remove_read_only, load
 
 START, END = "<!-- plyline:start -->", "<!-- plyline:end -->"
 
@@ -245,6 +245,14 @@ class UpdateFromInstallTest(UpdateTest):
         self.assertDone(self.update())
         self.assertIn("- Paths to read first (`RISK_PATHS`): `.github/ tools/`", self.text("AGENTS.md"))
 
+    def test_replaces_the_risky_paths_an_install_kept_from_the_old_default(self):
+        self.assertDone(self.update())
+        agents = self.repo / "AGENTS.md"
+        agents.write_text(self.text("AGENTS.md").replace("`.github/ plyline/`", "`.github/ plyline/ .gitlab-ci.yml`"))
+        self.release("1.2.0", RULES_2.replace("`.github/ plyline/`", "`.github/ plyline/ conftest.py`"), latest=True)
+        self.assertDone(self.update())
+        self.assertIn("- Paths to read first (`RISK_PATHS`): `.github/ plyline/ conftest.py`\n", self.text("AGENTS.md"))
+
     def test_keeps_windows_line_endings(self):
         agents = self.repo / "AGENTS.md"
         agents.write_bytes(agents.read_bytes().replace(b"\n", b"\r\n"))
@@ -326,6 +334,14 @@ class ConvertTest(UpdateTest):
         self.assertEqual(self.text("AGENTS.md"), "# Ours\n")
         self.assertIn(f"{START}\n{RULES_2}{END}", self.text("CLAUDE.md"))
 
+
+
+class ShippedRulesTest(unittest.TestCase):
+    def test_state_the_risky_paths_the_scripts_use_by_default(self):
+        rules = (ROOT / "rules.md").read_text("utf-8")
+        default = load("risk").RISK_PATHS
+        self.assertIn(f"(`RISK_PATHS`): `{default}`\n", rules)
+        self.assertIn(f"If the risky paths above aren't `{default}`,", rules)
 
 if __name__ == "__main__":
     unittest.main()

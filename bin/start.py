@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import NamedTuple, Optional
 
-sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
+sys.dont_write_bytecode = True  # keeps __pycache__ out of the plyline/ folder in the user's repo
 import gitlab
 import plyline
 
@@ -102,7 +102,7 @@ def newer_release():
     if not is_newer(release["tag_name"], plyline.VERSION):
         return None
     return (f"Plyline: {plyline.VERSION} -> {release['tag_name'].lstrip('v')} available, see {release['html_url']}. "
-            "To update: scripts/update.py")
+            f"To update: {plyline.script('update.py')}")
 
 
 def repo_of(url):

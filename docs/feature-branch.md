@@ -7,7 +7,7 @@ Plyline can also run inside one feature branch. Use this when several agents bui
 1. Create `feat/search` from `main` and add one commit with what Plyline needs:
    - the scripts
    - the rules, added after what the project's `CLAUDE.md` or `AGENTS.md` already holds, with the integration branch under **Branches** changed to `feat/search`
-   - the CI changes, if CI doesn't run yet on pull requests to `feat/search` and on pushes to it, or has no single check like `tests-passed` (see [Requirements](../README.md#requirements)). Projects that test a matrix of versions often have none.
+   - the CI changes, if CI doesn't run yet on pull requests to `feat/search` and on pushes to it, or has no single check like `tests-passed` (see [Requirements](setup.md#requirements)). Projects that test a matrix of versions often have none.
    - settings that keep the project's own linters and formatters off the scripts, if they check the whole repo
 2. Push it and let CI finish green on `feat/search`. If `main` is red already, fix it in the same commit only when the cause lies in CI, such as a runner that no longer offers some Python version. If the code or the test setup has to change, settle that with the people who own `main` first.
 3. Set `BASE` wherever you or an agent runs the scripts, then run the setup with `--base-only`. It protects `feat/search` and leaves the rules of `main` alone:

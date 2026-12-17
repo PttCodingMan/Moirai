@@ -8,7 +8,7 @@ Part of the [Plyline](../README.md) docs.
 
 The scripts take a remote whose host name contains `gitlab` as GitLab. For any other host name, set `FORGE=gitlab`.
 
-On GitLab you need, in place of `gh` and the CI described under [Requirements](../README.md#requirements):
+On GitLab you need, in place of `gh` and the CI described under [Requirements](setup.md#requirements):
 
 - [GitLab CLI](https://gitlab.com/gitlab-org/cli) (`glab`), logged in to your GitLab
 - git 2.38 or later, for `git merge-tree --write-tree`

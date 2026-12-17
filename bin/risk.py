@@ -13,7 +13,11 @@ from typing import NamedTuple
 
 import plyline
 
-RISK_PATHS = ".github/ plyline/ .gitlab-ci.yml"
+# Test runner config files can turn tests off for the whole repo. Files that also hold other settings, such as
+# pyproject.toml or package.json, are left to each repo: every dependency bump would need a Risk line.
+# :(glob) makes **/ match at any depth, the root included, and * stop at a /
+RISK_PATHS = (".github/ plyline/ .gitlab-ci.yml :(glob)**/conftest.py :(glob)**/pytest.ini :(glob)**/jest.config.*"
+              " :(glob)**/vitest.config.*")
 # Where the common languages and test runners keep tests
 TEST_FILES = [f":(glob)**/{name}" for name in (
     "test/**", "tests/**", "__tests__/**", "spec/**", "test_*", "*_test.*", "*_spec.*", "*.test.*", "*.spec.*",

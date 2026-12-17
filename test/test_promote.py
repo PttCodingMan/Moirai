@@ -227,6 +227,18 @@ class RiskPathsTest(ScriptTest):
         self.commit(".gitlab-ci.yml", "x")
         self.assertIn("      .gitlab-ci.yml", self.listed())
 
+    def test_marks_test_runner_config_changes_by_default(self):
+        for path in ("conftest.py", "src/app/conftest.py", "pytest.ini", "jest.config.js", "web/vitest.config.ts"):
+            with self.subTest(path):
+                self.commit(path, "x")
+                self.assertIn(f"      {path}", self.listed())
+
+    def test_leaves_files_named_like_test_runner_config_unmarked(self):
+        for path in ("src/myconftest.py", "conftest.py.orig", "docs/jest.config"):
+            with self.subTest(path):
+                self.commit(path, "x")
+                self.assertFalse(any(path in line for line in self.listed() if line.startswith("      ")))
+
     def test_marks_tests_that_lost_lines_but_not_new_ones(self):
         for path in ("test/a.py", "pkg/tests/b.py", "test_c.py", "src/d.test.ts", "src/e_test.go"):
             with self.subTest(path):

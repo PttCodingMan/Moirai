@@ -15,7 +15,7 @@ GitHub's merge queue can take PRs into `beta` in place of `wait.py`'s updates. I
        branches: [beta]
    ```
 
-2. Run `scripts/setup.py --merge-queue`. It adds the queue to the `plyline-base` ruleset, also on a repo you set up before. The queue merges with merge commits, up to 5 PRs at once.
+2. Run `plyline/setup.py --merge-queue`. It adds the queue to the `plyline-base` ruleset, also on a repo you set up before. The queue merges with merge commits, up to 5 PRs at once.
 
 `wait.py` notices the queue by itself. To stop using it, remove the merge queue rule from the `plyline-base` ruleset under Settings → Rules → Rulesets.
 

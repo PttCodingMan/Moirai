@@ -75,7 +75,7 @@ Other platforms, such as Azure DevOps and Bitbucket, aren't supported.
 ## Requirements
 
 - Python 3.9 or later as `python3`. macOS has it once the Command Line Tools are installed, and so do most Linux distributions and GitHub's runners. The scripts use only the standard library
-- On Windows, run the scripts from Git Bash. Git Bash needs a `python3` command, and the Python from the Microsoft Store provides one; the python.org installer only provides `python` and `py`. In PowerShell, put `python` in front: `python scripts/wait.py 123`
+- On Windows, run the scripts from Git Bash. Git Bash needs a `python3` command, and the Python from the Microsoft Store provides one; the python.org installer only provides `python` and `py`. In PowerShell, put `python` in front: `python plyline/wait.py 123`
 - [GitHub CLI](https://cli.github.com/) (`gh`), logged in
 - An integration branch, `beta` by default. If you don't have one: `git push origin main:beta`
 - CI on GitHub Actions that runs on:
@@ -125,19 +125,21 @@ Other platforms, such as Azure DevOps and Bitbucket, aren't supported.
    curl -fsSL https://raw.githubusercontent.com/plyline-flow/Plyline/main/bin/update.py | python3 -
    ```
 
-   It puts the files of the latest release's `bin/` in `scripts/`, and adds [`rules.md`](rules.md) at the end of your `AGENTS.md`, or of `CLAUDE.md` if you only have that one. With neither, it creates `AGENTS.md`. The rules sit between `<!-- plyline:start -->` and `<!-- plyline:end -->` lines, which is how an update finds them. It runs no git command, so commit the files yourself. If your branches aren't `beta` and `main`, change them under **Branches** in the rules.
+   It puts the files of the latest release's `bin/` in a folder of their own, `plyline/`, and adds [`rules.md`](rules.md) at the end of your `AGENTS.md`, or of `CLAUDE.md` if you only have that one. With neither, it creates `AGENTS.md`. The rules sit between `<!-- plyline:start -->` and `<!-- plyline:end -->` lines, which is how an update finds them. It runs no git command, so commit the files yourself. If your branches aren't `beta` and `main`, change them under **Branches** in the rules.
 2. Run the setup once in your repo. Check what it will do first, then apply it:
 
    ```bash
-   scripts/setup.py --dry-run
-   scripts/setup.py
+   plyline/setup.py --dry-run
+   plyline/setup.py
    ```
 
 `setup.py` protects `beta` and `main`, turns on auto-merge, and makes GitHub delete a PR's branch after it merges. After that **nobody** can push to those two branches directly, you included. Branch deletion is a repo-wide setting: any unprotected long-lived branch that gets merged as the head of a PR is deleted too.
 
 To undo it, delete the rulesets `plyline-base: beta` and `plyline-prod: main` under Settings → Rules → Rulesets, and turn off "Automatically delete head branches" under Settings → General.
 
-To update, put the update through the flow like any other change: start a PR with `scripts/start.py`, run `scripts/update.py` from the root of its worktree, push, and run `scripts/wait.py`. `update.py` replaces the files in `scripts/` with those of the latest release, or of the one you name with `--version 0.5.0`, and replaces the rules between the two lines with the release's `rules.md`. The rest of the file stays as it is, and so do the values you set under **Branches**. It deletes nothing from `scripts/`. If your copy has no `update.py` yet, run the `curl` command from step 1 in the worktree instead: it does the same, and puts the "Plyline flow" section you pasted earlier between the two lines. Rulesets made by an older `setup.py` keep working, so there is no need to run it again. `start.py` run with no arguments checks the latest [release](https://github.com/plyline-flow/Plyline/releases) and prints a line such as `Plyline: 0.1.0 -> 0.2.0 available` with the update command when your copy is older. The check gives up after 5 seconds and says nothing when GitHub can't be reached. The version is `VERSION` in `bin/plyline.py`; when a commit that raises it reaches `main`, a workflow publishes it as a release.
+To update, put the update through the flow like any other change: start a PR with `plyline/start.py`, run `plyline/update.py` from the root of its worktree, push, and run `plyline/wait.py`. `update.py` makes `plyline/` hold exactly the files of the latest release, or of the one you name with `--version 0.5.0`. It adds new files, replaces changed ones, deletes those the release no longer has, and lists what it added and deleted, so keep your own files out of `plyline/`. It also replaces the rules between the two lines with the release's `rules.md`. The rest of the file stays as it is, and so do the values you set under **Branches**. Rulesets made by an older `setup.py` keep working, so there is no need to run it again. `start.py` run with no arguments checks the latest [release](https://github.com/plyline-flow/Plyline/releases) and prints a line such as `Plyline: 0.1.0 -> 0.2.0 available` with the update command when your copy is older. The check gives up after 5 seconds and says nothing when GitHub can't be reached. The version is `VERSION` in `bin/plyline.py`; when a commit that raises it reaches `main`, a workflow publishes it as a release.
+
+If you copied Plyline into `scripts/` by hand, as releases up to 0.4.0 said to, run the `curl` command from step 1 in the worktree instead. It moves Plyline to `plyline/`, deleting from `scripts/` only the files of the release installed there. It also changes `scripts/watch.py` to `plyline/watch.py` in your workflows, lists any other line that still names a moved script for you to fix, and puts the "Plyline flow" section you pasted earlier between the two lines.
 
 Optionally, have GitHub tell a person when `beta` stays red for over an hour with no fix PR, or a PR stalls; see [Watch workflow](docs/watch.md).
 
@@ -154,14 +156,14 @@ Optionally, have GitHub tell a person when `beta` stays red for over an hour wit
 ### Agents
 
 ```bash
-scripts/start.py                                     # see beta's CI and who is working on what
-scripts/start.py feat/search "Redo search" "search"  # start: new worktree and draft PR
+plyline/start.py                                     # see beta's CI and who is working on what
+plyline/start.py feat/search "Redo search" "search"  # start: new worktree and draft PR
 cd ../<repo>-worktrees/feat-search                    # work here from now on
 
 # ... code, test, push ...
-scripts/pr-line.py 123 Status "writing tests"        # update the status, at least hourly when there is nothing to push
+plyline/pr-line.py 123 Status "writing tests"        # update the status, at least hourly when there is nothing to push
 
-scripts/wait.py 123                                  # done: mark ready, queue the merge, wait until it can be tried
+plyline/wait.py 123                                  # done: mark ready, queue the merge, wait until it can be tried
 ```
 
 `start.py` creates a new working directory under `<repo>-worktrees/`, next to the main repo, and leaves your current directory alone. The branch's first commit is empty, and `[skip ci]` in its message keeps CI from retesting what `beta`'s CI already tested; CI runs from the first push that changes something. Until then, `wait.py` ends with 2.
@@ -185,7 +187,7 @@ Once the PR merges, `wait.py` prints how long it took from ready to merged and h
 | 6 | The PR is ready, but you can't write to the repo, so a maintainer merges it | Tell the person who gave you the task; keep your worktree until the PR merges |
 | 7 | CI waits for a person to approve its run, as GitHub requires for a first-time contributor's PR from a fork | Tell the person who gave you the task, with the run link. Once it is approved, run `wait.py` again |
 | 8 | `wait.py` failed, for example GitHub unreachable, a wrong `WORKFLOW`, a shallow clone, or a private repo whose plan has no rulesets | Run it again; if it's still 8, tell the person who gave you the task. If the message says the plan has no rulesets, don't run it again; tell them right away |
-| 9 | Red, but `beta` already was: the PR is red on a red `beta`, failed in the merge queue while `beta` was red, or merged into a red `beta` | Not yours unless the PR is the fix. Don't fix it; run `scripts/wait.py <PR> --wait-red` and start your next task while it waits |
+| 9 | Red, but `beta` already was: the PR is red on a red `beta`, failed in the merge queue while `beta` was red, or merged into a red `beta` | Not yours unless the PR is the fix. Don't fix it; run `plyline/wait.py <PR> --wait-red` and start your next task while it waits |
 | 10 | The PR removes more tests than it adds, or adds a marker that skips tests or runs only some, and no person approved that | If the task didn't need the change, undo it and wait again. Otherwise say why in a PR comment, tell the person who gave you the task, with the hash and the approve command, and stop |
 | 11 | The PR changes files under `RISK_PATHS`, or its test files lost lines, and its `Risk:` line doesn't say why | If the task didn't need the change, undo it and wait again. Otherwise write the reason with the `pr-line.py` command it printed, and wait again |
 
@@ -194,7 +196,7 @@ With `--wait-red`, `wait.py` keeps waiting while `beta` is red instead of ending
 To get notified on your phone, hook up a service such as [ntfy](https://ntfy.sh/). Anyone who knows the topic name can read the messages, so use a long random name:
 
 ```bash
-scripts/wait.py 123 && curl -d "Search is ready to try" ntfy.sh/<long-random-name>
+plyline/wait.py 123 && curl -d "Search is ready to try" ntfy.sh/<long-random-name>
 ```
 
 Someone without write access to the repo works from a fork; see [Contributions from forks](docs/forks.md).
@@ -204,7 +206,7 @@ Someone without write access to the repo works from a fork; see [Contributions f
 Try a version of `beta`. If it passes, promote that commit:
 
 ```bash
-scripts/promote.py <commit>
+plyline/promote.py <commit>
 ```
 
 You can also ask an agent to do it. The rules have it show you the list of changes first and wait for your yes, which counts for that one commit. This is a rule the agent follows, not a lock: `promote.py` can't tell who typed the `y`.
@@ -215,12 +217,12 @@ Changes that reach `beta` while you are trying it stay out. `beta` is promoted a
 
 When an agent tells you its PR waits for your approval, read the tests it removes and the markers it adds, then post the comment `wait.py` printed, such as `gh pr comment 123 --body "plyline-approved 1a2b3c4d"` (on GitLab `glab mr note 123 -m "plyline-approved 1a2b3c4d"`), and have the agent run `wait.py` again.
 
-`promote.py` lists each merged PR by its number and title, marks the changes to read first and lists the files under them, with the reason from the PR's `Risk:` line and the names of the tests it removed. These are changes under `.github/`, `scripts/` and `.gitlab-ci.yml`, tests that lost lines, and markers that skip tests or run only some: a PR is tested with the CI files and tests it brings, so an agent can turn its own PR green by changing them. New tests aren't marked, and a changed line, such as a new import or another expected value, doesn't count as lost. So a test rewritten into a similar test isn't marked.
+`promote.py` lists each merged PR by its number and title, marks the changes to read first and lists the files under them, with the reason from the PR's `Risk:` line and the names of the tests it removed. These are changes under `.github/`, `plyline/` and `.gitlab-ci.yml`, tests that lost lines, and markers that skip tests or run only some: a PR is tested with the CI files and tests it brings, so an agent can turn its own PR green by changing them. New tests aren't marked, and a changed line, such as a new import or another expected value, doesn't count as lost. So a test rewritten into a similar test isn't marked.
 
 To mark other paths, set `RISK_PATHS`, and put the same value in the rules under **Risky paths** so that `wait.py` asks for a reason on the same changes. Tests that lost lines are marked either way:
 
 ```bash
-RISK_PATHS='.github/ bin/ *.sql' scripts/promote.py <commit>
+RISK_PATHS='.github/ bin/ *.sql' plyline/promote.py <commit>
 ```
 
 ```
@@ -253,7 +255,7 @@ Set with environment variables:
 | `FORGE` | from origin's host | `github` or `gitlab`. Set it to `gitlab` for a GitLab whose host name doesn't contain `gitlab` |
 | `FROM_TIP` | unset | `1` makes `start.py` branch from the tip of `beta` even when it is red, for a fix PR |
 | `HOTFIX` | unset | `1` makes `start.py` branch from `PROD` and open the draft PR into it, for a [hotfix](#hotfix) |
-| `RISK_PATHS` | `.github/ scripts/ .gitlab-ci.yml` | Git pathspecs separated by spaces, such as `'.github/ bin/ *.sql'`. `wait.py` stops a PR that changes them until its `Risk:` line says why, and `promote.py` and `hotfix.py` mark those changes |
+| `RISK_PATHS` | `.github/ plyline/ .gitlab-ci.yml` | Git pathspecs separated by spaces, such as `'.github/ bin/ *.sql'`. `wait.py` stops a PR that changes them until its `Risk:` line says why, and `promote.py` and `hotfix.py` mark those changes |
 | `WAIT_MIN` | `90` | Minutes `wait.py` and `hotfix.py` wait at most |
 | `EVERY` | `30` | Seconds between the checks of `wait.py` and `hotfix.py`, and between the merge tries of `promote.py` and `hotfix.py` on GitLab |
 | `GRACE_MIN` | `5` | Minutes `wait.py` gives `beta`'s CI to start after a merge; with no run by then, the change counts as one that triggered no CI |

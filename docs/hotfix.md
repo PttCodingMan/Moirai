@@ -5,12 +5,12 @@ Part of the [Plyline](../README.md) docs.
 When `main` breaks while `beta` holds changes nobody has tried yet, promoting `beta` would bring those changes along with the fix. A hotfix goes into `main` on its own and comes back into `beta` afterwards. When `beta` has nothing untried, fix it the usual way and promote.
 
 ```bash
-HOTFIX=1 scripts/start.py hotfix/crash "Fix the crash" "login crash"   # branched from main, draft PR into main
+HOTFIX=1 plyline/start.py hotfix/crash "Fix the crash" "login crash"   # branched from main, draft PR into main
 cd ../<repo>-worktrees/hotfix-crash
 
 # ... code, test, push ...
-scripts/hotfix.py 123     # lists the changes, asks, and merges after a y
-scripts/wait.py 124       # the PR hotfix.py opened, which brings main into beta
+plyline/hotfix.py 123     # lists the changes, asks, and merges after a y
+plyline/wait.py 124       # the PR hotfix.py opened, which brings main into beta
 ```
 
 `hotfix.py` asks before it merges, as `promote.py` does, and marks the files to read first in its list in the same way, and the rules have an agent show you the list and wait for your yes. It merges only the commit it listed. If the branch changes after the yes or the PR turns red, it turns auto-merge off and stops, and the next attempt needs another yes. Once the PR merges, it pushes `main` to a `sync/<commit>` branch and opens a PR from it into `beta`. If that PR never merges, `promote.py` lists the hotfix among the commits `main` has but the version lacks.

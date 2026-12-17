@@ -14,8 +14,8 @@ Plyline can also run inside one feature branch. Use this when several agents bui
 
    ```bash
    export BASE=feat/search
-   scripts/setup.py --dry-run --base-only
-   scripts/setup.py --base-only
+   plyline/setup.py --dry-run --base-only
+   plyline/setup.py --base-only
    ```
 
 Without a required check, `wait.py` finds nothing red and merges each PR untested, so make sure CI runs before agents start.

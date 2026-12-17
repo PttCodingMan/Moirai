@@ -9,8 +9,8 @@ Use this when people should make the last step into `main` themselves. Agents' P
 
    ```bash
    export BASE=beta PROD=rc
-   scripts/setup.py --dry-run
-   scripts/setup.py
+   plyline/setup.py --dry-run
+   plyline/setup.py
    ```
 
 3. Make CI run on pull requests to `rc` as well, and use this step in `tests-passed` in place of the one that checks PRs into `main`. It refuses a PR into `rc` that isn't on `beta` and doesn't come from a `hotfix/` branch, and a PR into `main` that isn't on `rc`:

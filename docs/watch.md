@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: scripts/watch.py
+      - run: plyline/watch.py
         env:
           GH_TOKEN: ${{ github.token }}
 ```

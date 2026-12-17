@@ -218,7 +218,7 @@ class RiskPathsTest(ScriptTest):
         self.git("push", "-q", "origin", "beta")
 
     def test_marks_ci_and_script_changes_by_default(self):
-        for path in (".github/workflows/ci.yml", "scripts/wait.py"):
+        for path in (".github/workflows/ci.yml", "plyline/wait.py"):
             with self.subTest(path):
                 self.commit(path, "x")
                 self.assertIn(f"      {path}", self.listed())
@@ -290,7 +290,7 @@ class PrTitlesTest(ScriptTest):
         return self.script("promote", self.git("rev-parse", "HEAD"), stdin="n\n").out.splitlines()
 
     def test_lists_a_merged_pr_by_its_title(self):
-        self.commit("Merge pull request #7 from o/feat-search", "scripts/s")
+        self.commit("Merge pull request #7 from o/feat-search", "plyline/s")
         self.state(titles={"7": "Redo search"})
         line = next(line for line in self.listed() if "#7" in line)
         self.assertRegex(line, r"^  [0-9a-f]{7} #7 Redo search  \[risk\]$")
@@ -302,18 +302,18 @@ class PrTitlesTest(ScriptTest):
         self.assertNotLogged("/pulls/8")
 
     def test_shows_the_reason_on_record_under_a_risky_pr(self):
-        self.commit("Merge pull request #7 from o/feat-search", "scripts/s")
+        self.commit("Merge pull request #7 from o/feat-search", "plyline/s")
         self.state(titles={"7": "Redo search"}, bodies={"7": "Scope: search\nRisk: 1a2b3c4d the script reads the index"})
         lines = self.listed()
         risky = next(i for i, line in enumerate(lines) if "#7" in line)
-        self.assertEqual(lines[risky + 1:risky + 3], ["      Risk: the script reads the index", "      scripts/s"])
+        self.assertEqual(lines[risky + 1:risky + 3], ["      Risk: the script reads the index", "      plyline/s"])
 
     def test_shows_no_reason_for_a_pr_without_a_risk_line(self):
-        self.commit("Merge pull request #7 from o/feat-search", "scripts/s")
+        self.commit("Merge pull request #7 from o/feat-search", "plyline/s")
         self.state(titles={"7": "Redo search"})
         lines = self.listed()
         risky = next(i for i, line in enumerate(lines) if "#7" in line)
-        self.assertEqual(lines[risky + 1], "      scripts/s")
+        self.assertEqual(lines[risky + 1], "      plyline/s")
 
     def test_names_the_tests_a_change_removed(self):
         (self.cwd / "test").mkdir()

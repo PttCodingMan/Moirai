@@ -13,7 +13,7 @@ import sys
 import time
 import traceback
 
-sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
+sys.dont_write_bytecode = True  # keeps __pycache__ out of the plyline/ folder in the user's repo
 import gitlab
 import plyline
 import risk
@@ -160,7 +160,7 @@ def hotfix(pr):
         until_merged(pr, head)
     print(f"PR #{pr} is in {prod}")
     sync = open_sync(pr, prod, base)
-    print(f"PR #{sync} brings it into {base}. Next: scripts/wait.py {sync}")
+    print(f"PR #{sync} brings it into {base}. Next: {plyline.script('wait.py')} {sync}")
 
 
 def main(args):

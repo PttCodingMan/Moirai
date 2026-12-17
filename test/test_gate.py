@@ -1,5 +1,6 @@
 """wait.py's gate. A PR that changes CI files or scripts, or makes test files lose lines, waits for a Risk line
 that says why. A PR that removes more tests than it adds, or adds a skip or only marker, waits for a person."""
+import os
 import re
 import unittest
 
@@ -11,6 +12,9 @@ DIGEST = re.compile(r"plyline-approved ([0-9a-f]{8})")
 RISK = re.compile(r'pr-line\.py 1 Risk "([0-9a-f]{8}) <reason>"')
 TESTS = "def test_one():\n    assert f(1)\n\n\ndef test_two():\n    assert f(2)\n"
 ONE_TEST = "def test_one():\n    assert f(1)\n"
+REAL = "it('real', () => { expect(f()).toBe(1) })\n"
+# The test skipped by a condition, and a trivial one added so that the tests declared net out
+SKIPPED_IF = "it.skipIf(true)('real', () => { expect(f()).toBe(1) })\nit('new', () => {})\n"
 
 
 class GateTest(ScriptTest):
@@ -260,6 +264,16 @@ class GitHubGateTest(GateTest):
         head = self.change("feat", {"test/test_a.py": "@unittest.skip('later')\n" + ONE_TEST})
         self.assertExit(self.wait(head), 11, "  test/test_a.py (marker added: @unittest.skip('later'))\n")
 
+    def test_stops_a_pr_that_skips_a_test_by_a_condition_and_adds_another(self):
+        head, r = self.blocked({"src/a.test.ts": SKIPPED_IF}, start={"src/a.test.ts": REAL})
+        self.assertExit(r, 10, "  src/a.test.ts: it.skipIf(true)('real'")
+
+    def test_a_deleted_concurrent_test_counts_as_removed(self):
+        head, r = self.blocked({"src/a.test.ts": "test.concurrent('one', async () => {})\n"},
+                               start={"src/a.test.ts": "test.concurrent('one', async () => {})\n"
+                                                       "test.concurrent('two', async () => {})\n"})
+        self.assertExit(r, 10, "  src/a.test.ts: two\n")
+
     def test_a_commented_out_test_counts_as_removed(self):
         head, r = self.blocked({"test/test_a.py": ONE_TEST + "\n\n# def test_two():\n#     assert f(2)\n"},
                                start={"test/test_a.py": TESTS})
@@ -268,6 +282,12 @@ class GitHubGateTest(GateTest):
     def test_a_deleted_test_file_loses_all_its_tests(self):
         head, r = self.blocked({"test/test_a.py": None}, start={"test/test_a.py": TESTS})
         self.assertExit(r, 10, "(removed 2, added 0)")
+
+    def test_a_deleted_test_file_whose_name_git_quotes_loses_its_tests(self):
+        # Windows file names can't hold the " that makes git quote a name; test_risk.py reads such names everywhere
+        if os.name != "nt":
+            head, r = self.blocked({'tests/test_"x".py': None}, start={'tests/test_"x".py': ONE_TEST})
+            self.assertExit(r, 10, '  tests/test_"x".py: test_one\n')
 
     def test_a_test_moved_to_another_file_isnt_stopped(self):
         self.change("beta", {"test/test_a.py": TESTS})
@@ -386,6 +406,12 @@ class GitLabGateTest(GateTest):
         head, body, r = self.blocked()
         digest = self.digest(r)
         self.assertIn(f'glab mr note 1 -m "plyline-approved {digest}"', r.out)
+
+    def test_stops_a_merge_request_that_skips_a_test_by_a_condition_and_adds_another(self):
+        self.change("beta", {"app.py": "x\n", "src/a.test.ts": REAL})
+        head = self.change("feat", {"src/a.test.ts": SKIPPED_IF})
+        body = f"Risk: {self.recorded(self.wait(head))} the test can't run here"
+        self.assertExit(self.wait(head, body=body), 10, "  src/a.test.ts: it.skipIf(true)('real'")
 
     def approve(self, digest, level):
         note = {"system": False, "body": f"plyline-approved {digest}", "author": {"id": 7},

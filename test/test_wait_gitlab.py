@@ -199,6 +199,9 @@ class BeforeMergeTest(GitLabWaitTest):
         self.state()
         self.assertExit(self.wait(), 8, "wait.py failed")
 
+    def test_rejects_a_pr_number_python_cant_read(self):
+        self.assertExit(self.wait(pr="²"), 8, "usage")
+
     def test_fails_when_gitlab_refuses_the_merge_for_another_reason(self):
         self.state(mr=NOAUTO, merge_refusals=["403 Forbidden (HTTP 403)"])
         self.assertExit(self.wait(), 8, "wait.py failed")

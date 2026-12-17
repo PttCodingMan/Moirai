@@ -27,7 +27,10 @@ class DeclarationTest(unittest.TestCase):
         self.assertDeclares("src/a.test.ts", 'test("adds", () => {', "adds")
         self.assertDeclares("src/a.test.ts", "it.each([[1, 2]])('adds %i', (a) => {", "adds %i")
         self.assertDeclares("src/a.test.ts", "test.each`", "test.each`")
+        self.assertDeclares("src/a.test.ts", "test.concurrent('fetches', async () => {", "fetches")
+        self.assertDeclares("src/a.test.ts", "it.concurrent.each([[1, 2]])('adds %i', async (a) => {", "adds %i")
         for line in ("it.skip('x', () => {", "it.todo('x')", "xit('x', () => {", "xtest('x')", "test.skip('x')",
+                     "it.skipIf(true)('x', () => {", "test.concurrent.skip('x', async () => {",
                      "describe('login', () => {", "// it('x', () => {"):
             self.assertNotDeclaration("src/a.test.ts", line)
 
@@ -83,12 +86,71 @@ class MarkerTest(unittest.TestCase):
             with self.subTest(line):
                 self.assertTrue(risk.marker(path, line))
 
+    def test_python_skips_for_a_whole_module_by_a_bare_decorator_and_from_inside_a_test(self):
+        for line in ("pytestmark = pytest.mark.skip",
+                     "pytestmark = pytest.mark.skipif(sys.platform == 'win32', reason='x')",
+                     "pytestmark = [pytest.mark.slow, pytest.mark.xfail]",
+                     '@skip("x")',
+                     "    @skipIf(True, 'x')",
+                     "    @skipUnless(db, 'x')",
+                     "        self.skipTest('flaky')",
+                     "        if not db: self.skipTest('no db')",
+                     "        pytest.skip('no db')",
+                     "pytest.skip('x', allow_module_level=True)"):
+            with self.subTest(line):
+                self.assertTrue(risk.marker("test/test_a.py", line))
+
+    def test_javascript_skips_of_a_suite_from_inside_a_test_and_by_a_condition(self):
+        for line in ("test.describe.skip('x', () => {",
+                     "  this.skip()",
+                     "    if (!db) this.skip();",
+                     "it.skipIf(true)('real', () => { expect(f()).toBe(1) })",
+                     "it.runIf(false)('x', () => {",
+                     "test.skipIf(process.env.CI)('x', () => {",
+                     "test.runIf(isLinux)('x', () => {",
+                     "describe.skipIf(true)('x', () => {",
+                     "describe.runIf(false)('x', () => {",
+                     "test.concurrent.skip('x', async () => {"):
+            with self.subTest(line):
+                self.assertTrue(risk.marker("src/a.test.ts", line))
+
     def test_other_lines_are_no_markers(self):
         for path, line in (("test/test_a.py", "# @pytest.mark.skip"), ("test/test_a.py", "skip = True"),
                            ("src/a.test.ts", "it.todo('x')"), ("src/a.test.ts", "const only = 1"),
-                           ("test/login_test.rb", "skipped = 1")):
+                           ("test/login_test.rb", "skipped = 1"),
+                           ("test/test_a.py", "def skip_whitespace(text):"),
+                           ("test/test_a.py", "    rest = skip_header(lines)"),
+                           ("test/test_a.py", "    self.skipped = True"),
+                           ("test/test_a.py", "    reader.skip(2)"),
+                           ("test/test_a.py", "    # self.skipTest('later')"),
+                           ("test/test_a.py", "pytestmark = pytest.mark.usefixtures('db')"),
+                           ("src/a.test.ts", "it.each([[1, 2]])('adds %i', (a) => {"),
+                           ("src/a.test.ts", "test.concurrent('fetches', async () => {"),
+                           ("src/a.test.ts", "function skipIf(cond) {"),
+                           ("src/a.test.ts", "const skipped = this.skipped"),
+                           ("src/a.test.ts", "  reader.skip(2)"),
+                           ("src/a.test.ts", "  // this.skip()")):
             with self.subTest(line):
                 self.assertFalse(risk.marker(path, line))
+
+
+class HunksTest(unittest.TestCase):
+    def test_reads_the_names_git_quotes(self):
+        # git quotes a name with ", \ or a control character even with core.quotepath=off, and writes the bytes it
+        # has no letter escape for in octal
+        for header, path in (('"a/tests/test_\\"x\\".py"', 'tests/test_"x".py'),
+                             ('"a/tests/test_\\\\x.py"', "tests/test_\\x.py"),
+                             ('"a/tests/test_\\tx\\001.py"', "tests/test_\tx\x01.py"),
+                             ('"a/tests/caf\\303\\251.py"', "tests/café.py")):
+            diff = (f"diff --git {header} {header}\ndeleted file mode 100644\nindex 1234567..0000000\n"
+                    f"--- {header}\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-def test_a():\n-    pass\n")
+            with self.subTest(header):
+                self.assertEqual(list(risk.hunks(diff)), [(path, ["-def test_a():", "-    pass", ""])])
+
+    def test_reads_plain_names_as_they_are(self):
+        diff = ("diff --git a/tests/test x.py b/tests/test x.py\n--- a/tests/test x.py\t\n+++ b/tests/test x.py\t\n"
+                "@@ -0,0 +1 @@\n+def test_a():\n")
+        self.assertEqual(list(risk.hunks(diff)), [("tests/test x.py", ["+def test_a():", ""])])
 
 
 if __name__ == "__main__":

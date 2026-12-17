@@ -41,6 +41,14 @@ class GitLabTimeAndRunTest(unittest.TestCase):
         self.assertEqual(plyline.parse_time("2026-12-15T06:00:00.000+00:00"), github)
         self.assertEqual(plyline.parse_time("2026-12-15T14:00:00.000+08:00"), github)
 
+    def test_a_fraction_of_any_length_parses_to_its_value(self):
+        # Python before 3.11 reads only 3 or 6 digits, and a GitLab instance or a proxy may trim trailing zeros
+        for fraction in ("", ".5", ".125", ".123456", ".123456789"):
+            with self.subTest(fraction):
+                # A datetime holds microseconds, so the ninth digit is as close as it gets
+                self.assertAlmostEqual(plyline.parse_time(f"2026-12-15T06:00:00{fraction}Z"),
+                                       1797314400 + float(fraction or 0), delta=1e-6)
+
     def test_pipeline_statuses_judge_like_workflow_runs(self):
         for status, kind in (("success", "green"), ("failed", "red"), ("running", "running"), ("pending", "running"),
                              ("created", "running"), ("preparing", "running"), ("waiting_for_resource", "running"),

@@ -164,7 +164,7 @@ def hotfix(pr):
 
 
 def main(args):
-    if len(args) != 1 or not args[0].isdigit():
+    if len(args) != 1 or not args[0].isdecimal():
         print(USAGE, file=sys.stderr)
         return 8
     try:

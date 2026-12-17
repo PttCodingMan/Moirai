@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import NamedTuple, Optional
 
-sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
+sys.dont_write_bytecode = True  # keeps __pycache__ out of the plyline/ folder in the user's repo
 import gitlab
 import plyline
 
@@ -101,7 +101,8 @@ def newer_release():
     release = json.loads(result.out)
     if not is_newer(release["tag_name"], plyline.VERSION):
         return None
-    return f"Plyline: {plyline.VERSION} -> {release['tag_name'].lstrip('v')} available, see {release['html_url']}"
+    return (f"Plyline: {plyline.VERSION} -> {release['tag_name'].lstrip('v')} available, see {release['html_url']}. "
+            f"To update: {plyline.script('update.py')}")
 
 
 def repo_of(url):
@@ -162,7 +163,8 @@ def main(args):
     # CI lets a PR into $PROD skip $BASE only from a branch with this prefix
     if hotfix and not branch.startswith("hotfix/"):
         sys.exit("a hotfix branch must start with hotfix/")
-    target = plyline.setting("PROD", "main") if hotfix else base
+    prod = plyline.setting("PROD", "main")
+    target = prod if hotfix else base
     # Placed next to the main repo, so running this from another worktree puts it in the same place
     main_repo = Path(plyline.run("git", "rev-parse", "--path-format=absolute", "--git-common-dir").strip()).parent
     worktree = main_repo.with_name(f"{main_repo.name}-worktrees") / branch.replace("/", "-")
@@ -182,11 +184,15 @@ def main(args):
             print("no green run found; branching from tip")
     plyline.run("git", "fetch", "-q", upstream, target)
     plyline.run("git", "worktree", "add", "-q", "--no-track", "-b", branch, str(worktree), start_point)
-    plyline.run("git", "-C", str(worktree), "commit", "-q", "--allow-empty", "-m", f"Start: {title}")
+    # The commit only opens the PR, so CI would test the same code $BASE's CI already did
+    plyline.run("git", "-C", str(worktree), "commit", "-q", "--allow-empty", "-m", f"Start: {title}",
+                "-m", "[skip ci] This empty commit opens the PR; CI runs from the first commit that changes something.")
     plyline.run("git", "-C", str(worktree), "push", "-q", "-u", "origin", branch)
     # A PR from a fork names its head with the fork's owner, or GitHub looks for the branch upstream
     head = branch if upstream == "origin" else f"{remote_repo('origin').split('/')[0]}:{branch}"
-    body = f"Scope: {scope}\nStatus: started"
+    note = (f"a hotfix for {prod}. It merges once a person approves it, and {prod} is then brought back into {base}."
+            if hotfix else plyline.merges_by_itself(base, prod))
+    body = plyline.with_note(f"Scope: {scope}\nStatus: started", note)
     if plyline.forge() == "gitlab":
         print(gitlab.create_draft(branch, target, title, body))
     else:

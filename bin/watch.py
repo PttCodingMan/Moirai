@@ -4,7 +4,7 @@
 """
 import sys
 
-sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
+sys.dont_write_bytecode = True  # keeps __pycache__ out of the plyline/ folder in the user's repo
 import plyline
 import start
 
@@ -67,7 +67,8 @@ def main(args):
             print(plyline.run("gh", "issue", "close", str(number), "--comment", "All clear."), end="")
         return 0
 
-    body = "\n".join(text for _, text in needs) + f"\n\n{MARK}{' '.join(key for key, _ in needs)} -->"
+    note = f"it checks {base} and its open PRs on a schedule and closes this issue once nothing needs a person."
+    body = plyline.with_note("\n".join(text for _, text in needs), note) + f"\n\n{MARK}{' '.join(key for key, _ in needs)} -->"
     fresh = "\n".join(text for key, text in needs if key not in notified)
     if number is None:
         print(plyline.run("gh", "issue", "create", "--title", title, "--body", body), end="")

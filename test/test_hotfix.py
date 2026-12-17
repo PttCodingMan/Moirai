@@ -1,6 +1,6 @@
 import unittest
 
-from support import ScriptTest
+from support import BIN, MERGES_INTO_BETA, ScriptTest
 
 
 class HotfixTest(ScriptTest):
@@ -24,7 +24,15 @@ class HotfixTest(ScriptTest):
     def hotfix(self, answer="y", env=None):
         return self.script("hotfix", "5", stdin=f"{answer}\n", env=env)
 
+    def open_pr(self, head):
+        self.state(pull=self.pull(head={"ref": "hotfix/crash", "sha": head}))
+
     MERGED = [{"merged": True, "state": "closed"}]
+
+    def test_rejects_a_pr_number_python_cant_read(self):
+        result = self.script("hotfix", "²")
+        self.assertExit(result, 8, "usage")
+        self.assertNotIn("Traceback", result.out)
 
     def test_does_nothing_without_a_yes(self):
         self.state(pull=self.pull(), checks=["success"])
@@ -34,6 +42,18 @@ class HotfixTest(ScriptTest):
         self.assertIn("app.py", result.out)
         self.assertNotLogged("pr merge")
         self.assertNotLogged("pr ready")
+
+    def test_marks_risky_changes_in_the_list(self):
+        self.git("switch", "-q", "hotfix/crash")
+        (self.cwd / ".github").mkdir()
+        (self.cwd / ".github/ci.yml").write_text("x")
+        self.git("add", ".github/ci.yml")
+        self.git("commit", "-q", "-m", "change CI")
+        self.git("push", "-q", "origin", "hotfix/crash")
+        self.open_pr(self.git("rev-parse", "HEAD"))
+        result = self.hotfix("n")
+        self.assertIn("\n  .github/ci.yml  [risk]\n", result.out)
+        self.assertIn("\n  app.py\n", result.out)
 
     def test_refuses_a_pr_into_another_branch(self):
         self.state(pull=self.pull(base={"ref": "beta"}))
@@ -48,11 +68,12 @@ class HotfixTest(ScriptTest):
     def test_merges_the_listed_commit_and_opens_a_pr_into_beta(self):
         self.state(pull=self.pull(), checks=["success"], then=self.MERGED)
         result = self.hotfix()
-        self.assertExit(result, 0, "scripts/wait.py 100")
+        self.assertExit(result, 0, f"{BIN.as_posix()}/wait.py 100")
         self.assertLogged("pr ready 5")
         self.assertLogged(f"pr merge 5 --auto --merge --match-head-commit {self.head}")
         self.assertIn(self.main, self.git("ls-remote", "origin", f"refs/heads/{self.sync}"))
         self.assertLogged(f"pr create --base beta --head {self.sync}")
+        self.assertLogged("Status: waiting to merge\n\n" + MERGES_INTO_BETA)
 
     def test_merges_directly_when_the_pr_can_merge_at_once(self):
         self.state(pull=self.pull(), checks=["success"], merge_fails="auto", then=self.MERGED)
@@ -79,13 +100,13 @@ class HotfixTest(ScriptTest):
 
     def test_a_merged_hotfix_goes_straight_to_the_pr_into_beta(self):
         self.state(pull=self.pull(merged=True, state="closed"))
-        self.assertExit(self.hotfix(""), 0, "scripts/wait.py 100")
+        self.assertExit(self.hotfix(""), 0, f"{BIN.as_posix()}/wait.py 100")
         self.assertNotLogged("pr merge")
         self.assertLogged(f"pr create --base beta --head {self.sync}")
 
     def test_reuses_an_open_pr_into_beta(self):
         self.state(pull=self.pull(merged=True, state="closed"), prs=[{"number": 101}])
-        self.assertExit(self.hotfix(""), 0, "scripts/wait.py 101")
+        self.assertExit(self.hotfix(""), 0, f"{BIN.as_posix()}/wait.py 101")
         self.assertNotLogged("pr create")
 
     def test_fails_with_8_when_github_cant_be_read(self):
@@ -116,6 +137,9 @@ class GitLabHotfixTest(HotfixTest):
     def gitlab(self, mr, then=(), mrs=()):
         self.state(mr=mr, then=list(then), mrs=list(mrs))
 
+    def open_pr(self, head):
+        self.gitlab(self.mr(sha=head))
+
     def hotfix(self, answer="y", env=None):
         return self.script("hotfix", "5", stdin=f"{answer}\n", env={**GITLAB, **(env or {})})
 
@@ -143,12 +167,13 @@ class GitLabHotfixTest(HotfixTest):
     def test_merges_the_listed_commit_and_opens_a_pr_into_beta(self):
         self.gitlab(self.mr(), then=self.MERGED)
         result = self.hotfix()
-        self.assertExit(result, 0, "scripts/wait.py 100")
+        self.assertExit(result, 0, f"{BIN.as_posix()}/wait.py 100")
         self.assertLogged("glab mr update 5 --ready")
         self.assertLogged("glab PUT projects/:id/merge_requests/5/merge")
         self.assertIn(self.main, self.git("ls-remote", "origin", f"refs/heads/{self.sync}"))
         created = self.saved_state()["mrs"][0]
         self.assertEqual((created["source_branch"], created["target_branch"], created["draft"]), (self.sync, "beta", False))
+        self.assertTrue(created["description"].endswith("Status: waiting to merge\n\n" + MERGES_INTO_BETA))
 
     def test_merges_directly_when_the_pr_can_merge_at_once(self):
         self.gitlab(self.mr(draft=False, head_pipeline=pipeline("success", self.head)), then=self.MERGED)
@@ -185,12 +210,12 @@ class GitLabHotfixTest(HotfixTest):
 
     def test_a_merged_hotfix_goes_straight_to_the_pr_into_beta(self):
         self.gitlab(self.mr(state="merged"))
-        self.assertExit(self.hotfix(""), 0, "scripts/wait.py 100")
+        self.assertExit(self.hotfix(""), 0, f"{BIN.as_posix()}/wait.py 100")
         self.assertNotLogged("merge_requests/5/merge")
 
     def test_reuses_an_open_pr_into_beta(self):
         self.gitlab(self.mr(state="merged"), mrs=[{"iid": 101, "source_branch": self.sync, "target_branch": "beta"}])
-        self.assertExit(self.hotfix(""), 0, "scripts/wait.py 101")
+        self.assertExit(self.hotfix(""), 0, f"{BIN.as_posix()}/wait.py 101")
         self.assertNotLogged("POST projects/:id/merge_requests\n")
 
     def test_fails_with_8_when_github_cant_be_read(self):

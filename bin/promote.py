@@ -6,84 +6,39 @@ import json
 import os
 import re
 import sys
-from difflib import SequenceMatcher
 
-sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
+sys.dont_write_bytecode = True  # keeps __pycache__ out of the plyline/ folder in the user's repo
 import gitlab
 import plyline
+import risk
 
 
 def is_ancestor(commit, of):
     return plyline.execute("git", "merge-base", "--is-ancestor", commit, of, quiet=True).ok
 
 
-# An agent's PR runs the CI files and tests the PR itself brings, so it can turn itself green by changing them.
-# Nobody reviewed that PR, so the person promoting has to see it.
-RISK_PATHS = ".github/ scripts/"
-# Where the common languages and test runners keep tests
-TEST_FILES = [f":(glob)**/{name}" for name in (
-    "test/**", "tests/**", "__tests__/**", "test_*", "*_test.*", "*.test.*", "*.spec.*", "*Test.*", "*Tests.*")]
-# git shows a changed line as removed and added again; an added line this close to a removed one is that change.
-# A new import or another expected value scores above 0.9, an assertion turned into assertTrue(True) or pass below 0.6.
-SIMILAR = 0.75
 # GitHub's subject for a PR merged with a merge commit names only the PR's number and branch
 MERGED_PR = re.compile(r"Merge pull request #(\d+) from \S+")
 # GitLab names the merge request at the end of its merge commit's message
 MERGED_MR = re.compile(r"^See merge request \S*!(\d+)$", re.MULTILINE)
 
 
-def changed_files(commit, paths):
-    """The files the commit changed under these pathspecs, each with the number of lines it removed"""
-    # Without rename detection a moved test shows as removed, which is right: CI may not run it in its new place.
-    # The root commit has no parent to compare with.
-    # -z keeps names as they are; otherwise git quotes non-ASCII ones, and they no longer match as a pathspec
-    out = plyline.execute("git", "diff", "--numstat", "-z", "--no-renames", f"{commit}^", commit, "--", *paths,
-                         quiet=True).out
-    files = [record.split("\t", 2) for record in out.split("\0") if record]
-    return {path: 0 if removed == "-" else int(removed) for _, removed, path in files}
-
-
-def removed_lines(commit, path):
-    """The lines the commit removed from this file that no added line in the same hunk resembles"""
-    diff = plyline.run("git", "diff", "-U0", "--no-renames", f"{commit}^", commit, "--", f":(literal){path}")
-    hunks = diff.split("\n@@")[1:]
-    return sum(unmatched(hunk.splitlines()[1:]) for hunk in hunks)
-
-
-def unmatched(hunk):
-    added = [line[1:].strip() for line in hunk if line.startswith("+")]
-    count = 0
-    for line in (line[1:].strip() for line in hunk if line.startswith("-")):
-        # Each added line stands for one changed line, so five removed assertions and one new one still count four
-        match = next((a for a in added if SequenceMatcher(None, line, a).ratio() >= SIMILAR), None)
-        if match is None:
-            count += 1
-        else:
-            added.remove(match)
-    return count
-
-
 def described(commit, subject):
-    """A merged PR's commit subject with the PR's title in place of its branch; other subjects as they are"""
+    """A merged PR's commit subject with the PR's title in place of its branch, and the reason on its Risk line;
+    other subjects as they are, with no reason"""
     # Only the list reads better with the title, so a PR the forge can't show now keeps the subject and promoting goes on
     if plyline.forge() == "gitlab":
         found = MERGED_MR.search(plyline.run("git", "show", "-s", "--format=%b", commit))
-        title = found and gitlab.title(found[1])
+        pull = found and gitlab.titled(found[1])
     else:
         found = MERGED_PR.fullmatch(subject)
-        pull = found and plyline.execute("gh", "api", f"{plyline.REPO}pulls/{found[1]}", quiet=True)
-        title = pull and pull.ok and json.loads(pull.out)["title"]
-    return f"#{found[1]} {title}" if title else subject
-
-
-def risks(commit, risk_paths):
-    """What to read first in this commit: files under the risky paths, and tests that lost lines"""
-    found = {path: path for path in changed_files(commit, risk_paths)}
-    # Every feature adds tests, so only removed lines stand out
-    for path, removed in changed_files(commit, TEST_FILES).items():
-        if removed and (lost := removed_lines(commit, path)):
-            found[path] = f"{path} (test lines removed: {lost})"
-    return [found[path] for path in sorted(found)]
+        result = found and plyline.execute("gh", "api", f"{plyline.REPO}pulls/{found[1]}", quiet=True)
+        pull = result and result.ok and json.loads(result.out)
+    if not pull:
+        return subject, None
+    # The Risk line starts with the hash wait.py asked for, which tells the person nothing
+    reason = (plyline.body_line(pull["body"], "Risk") or "").partition(" ")[2].strip()
+    return f"#{found[1]} {pull['title']}", reason or None
 
 
 def main(args):
@@ -106,12 +61,13 @@ def main(args):
             print(f"  {summary}")
 
     print(f"Changes going into {prod}:")
-    risk_paths = plyline.setting("RISK_PATHS", RISK_PATHS).split()
     for line in plyline.run("git", "log", "--first-parent", "--format=%H %h %s", f"origin/{prod}..{sha}").splitlines():
         commit, short, subject = line.split(" ", 2)
-        summary = f"{short} {described(commit, subject)}"
-        hits = risks(commit, risk_paths)
-        print(f"  {summary}  [risk]" if hits else f"  {summary}")
+        title, reason = described(commit, subject)
+        hits = risk.record(f"{commit}^", commit).values()
+        print(f"  {short} {title}  [risk]" if hits else f"  {short} {title}")
+        if hits and reason:
+            print(f"      Risk: {reason}")
         for hit in hits:
             print(f"      {hit}")
     sys.stderr.write("Promote? (y/N) ")
@@ -123,12 +79,17 @@ def main(args):
     return promote_on_gitlab(sha, base, prod) if plyline.forge() == "gitlab" else promote_on_github(sha, base, prod)
 
 
+def promotion_body(sha, base, prod):
+    return plyline.with_note(f"Verified on {base} at {sha}.",
+                             f"a person tried this commit on {base}, where CI passed, and is promoting it to {prod}.")
+
+
 def promote_on_github(sha, base, prod):
     branch = f"promote/{sha[:7]}"
     plyline.run("git", "push", "-q", "origin", f"{sha}:refs/heads/{branch}")
     if not json.loads(plyline.run("gh", "pr", "list", "--head", branch, "--base", prod, "--state", "open", "--json", "number")):
         print(plyline.run("gh", "pr", "create", "--base", prod, "--head", branch, "--title", f"Promote {base} {sha[:7]} to {prod}",
-                         "--body", f"Verified on {base} at {sha}."), end="")
+                         "--body", promotion_body(sha, base, prod)), end="")
     # Tested on $BASE already, the PR can often merge the moment it opens, and then GitHub refuses auto-merge: merge it directly.
     # A direct merge goes through the ruleset too and skips no check.
     if plyline.execute("gh", "pr", "merge", branch, "--auto", "--merge", "--match-head-commit", sha, quiet=True).ok:
@@ -172,7 +133,7 @@ def promote_on_gitlab(sha, base, prod):
     # $PROD may have moved since an earlier run pushed this branch
     plyline.run("git", "push", "-q", "--force", "origin", f"{head}:refs/heads/{branch}")
     mr = (gitlab.open_pull_from(branch, prod)
-          or gitlab.create(branch, prod, f"Promote {base} {sha[:7]} to {prod}", f"Verified on {base} at {sha}."))
+          or gitlab.create(branch, prod, f"Promote {base} {sha[:7]} to {prod}", promotion_body(sha, base, prod)))
     print(mr["web_url"])
     merge = gitlab.merge_when_checked(mr["iid"], head)
     if merge == "merged":

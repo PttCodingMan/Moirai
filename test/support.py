@@ -16,6 +16,11 @@ BIN = ROOT / "bin"
 HARNESS = Path(__file__).resolve().parent / "fake_gh.py"
 
 # Same-repo head and base, as GitHub reports them for a PR that isn't from a fork
+# The last line of every PR and issue body the scripts open, before what it says about that PR or issue
+OPENED_WITH = "Opened with [Plyline](https://github.com/plyline-flow/Plyline): "
+MERGES_INTO_BETA = (OPENED_WITH + "this PR merges into beta by itself once its CI passes on top of the latest beta. "
+                    "A person tries beta as a whole before it goes into main.")
+
 HERE = {"head": {"repo": {"full_name": "o/r"}}, "base": {"repo": {"full_name": "o/r"}}}
 
 
@@ -114,8 +119,8 @@ class ScriptTest(unittest.TestCase):
         self.addCleanup(proc.kill)
         return proc
 
-    def git(self, *args, cwd=None):
-        return subprocess.run(["git", *args], cwd=cwd or self.cwd, env=self.env, check=True,
+    def git(self, *args, cwd=None, stdin=""):
+        return subprocess.run(["git", *args], cwd=cwd or self.cwd, env=self.env, check=True, input=stdin.encode("utf-8"),
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode("utf-8").strip()
 
     def make_repo(self):
@@ -131,6 +136,16 @@ class ScriptTest(unittest.TestCase):
             self.git("commit", "-q", "--allow-empty", "-m", message)
         self.git("push", "-q", "origin", "beta")
         return self.git("rev-parse", "beta~1")
+
+    def make_pr_repo(self, *heads, branches=()):
+        """make_repo, plus the heads the fake PRs name, such as h, as branches at beta's tip: wait.py compares a PR's
+        head with beta in git, and git can't make a commit with such a sha. The PRs' branches are on origin at that tip
+        too, as wait.py waits until a PR shows its branch's latest commit."""
+        self.make_repo()
+        for head in heads:
+            self.git("branch", head, "beta")
+        for branch in branches:
+            self.git("push", "-q", "origin", f"beta:refs/heads/{branch}")
 
     def log(self):
         return (self.dir / "log").read_text("utf-8")

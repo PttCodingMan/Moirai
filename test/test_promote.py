@@ -1,6 +1,6 @@
 import unittest
 
-from support import ScriptTest
+from support import OPENED_WITH, ScriptTest
 
 
 class PromoteTest(ScriptTest):
@@ -55,6 +55,7 @@ class PromoteTest(ScriptTest):
         self.assertExit(self.promote(), 0, "Will merge into main")
         self.assertIn(self.verified, self.git("ls-remote", "origin", f"refs/heads/{self.branch}"))
         self.assertLogged(f"pr create --base main --head {self.branch}")
+        self.assertLogged(f"--body Verified on beta at {self.verified}.\n\n" + OPENED_WITH + "a person tried this commit on beta, where CI passed, and is promoting it to main.")
         self.assertLogged(f"--auto --merge --match-head-commit {self.verified}")
 
     def test_running_again_reuses_the_open_pr(self):
@@ -109,6 +110,7 @@ class GitLabPromoteTest(ScriptTest):
         created = self.saved_state()["mrs"][0]
         self.assertEqual((created["source_branch"], created["target_branch"], created["draft"]), (self.branch, "main", False))
         self.assertEqual(created["title"], f"Promote beta {self.verified[:7]} to main")
+        self.assertEqual(created["description"], f"Verified on beta at {self.verified}.\n\n" + OPENED_WITH + "a person tried this commit on beta, where CI passed, and is promoting it to main.")
         self.assertTrue(created["merge_when_pipeline_succeeds"])
         self.assertTrue(created["force_remove_source_branch"])
 
@@ -163,6 +165,16 @@ class GitLabPromoteTest(ScriptTest):
         out = self.script("promote", "beta", env=GITLAB, stdin="n\n").out
         self.assertRegex(out, r"(?m)^  [0-9a-f]{7} #7 Redo search$")
 
+    def test_shows_the_reason_on_record_under_a_risky_merge_request(self):
+        (self.cwd / ".gitlab-ci.yml").write_text("x")
+        self.git("add", ".gitlab-ci.yml")
+        self.git("commit", "-q", "-m", "Merge branch 'feat-ci' into 'beta'\n\nSee merge request o/r!7")
+        self.git("push", "-q", "origin", "beta")
+        self.state(mrs=[{"iid": 7, "title": "Change CI", "description": "Scope: ci\nRisk: 1a2b3c4d the job needs a cache"}])
+        lines = self.script("promote", "beta", env=GITLAB, stdin="n\n").out.splitlines()
+        risky = next(i for i, line in enumerate(lines) if "#7 Change CI" in line)
+        self.assertEqual(lines[risky + 1:risky + 3], ["      Risk: the job needs a cache", "      .gitlab-ci.yml"])
+
     def test_keeps_the_subject_when_the_merge_request_cant_be_read(self):
         self.git("commit", "-q", "--allow-empty", "-m", "Merge branch 'feat-search' into 'beta'\n\nSee merge request o/r!7")
         self.git("push", "-q", "origin", "beta")
@@ -206,10 +218,26 @@ class RiskPathsTest(ScriptTest):
         self.git("push", "-q", "origin", "beta")
 
     def test_marks_ci_and_script_changes_by_default(self):
-        for path in (".github/workflows/ci.yml", "scripts/wait.py"):
+        for path in (".github/workflows/ci.yml", "plyline/wait.py"):
             with self.subTest(path):
                 self.commit(path, "x")
                 self.assertIn(f"      {path}", self.listed())
+
+    def test_marks_gitlab_ci_changes_by_default(self):
+        self.commit(".gitlab-ci.yml", "x")
+        self.assertIn("      .gitlab-ci.yml", self.listed())
+
+    def test_marks_test_runner_config_changes_by_default(self):
+        for path in ("conftest.py", "src/app/conftest.py", "pytest.ini", "jest.config.js", "web/vitest.config.ts"):
+            with self.subTest(path):
+                self.commit(path, "x")
+                self.assertIn(f"      {path}", self.listed())
+
+    def test_leaves_files_named_like_test_runner_config_unmarked(self):
+        for path in ("src/myconftest.py", "conftest.py.orig", "docs/jest.config"):
+            with self.subTest(path):
+                self.commit(path, "x")
+                self.assertFalse(any(path in line for line in self.listed() if line.startswith("      ")))
 
     def test_marks_tests_that_lost_lines_but_not_new_ones(self):
         for path in ("test/a.py", "pkg/tests/b.py", "test_c.py", "src/d.test.ts", "src/e_test.go"):
@@ -274,7 +302,7 @@ class PrTitlesTest(ScriptTest):
         return self.script("promote", self.git("rev-parse", "HEAD"), stdin="n\n").out.splitlines()
 
     def test_lists_a_merged_pr_by_its_title(self):
-        self.commit("Merge pull request #7 from o/feat-search", "scripts/s")
+        self.commit("Merge pull request #7 from o/feat-search", "plyline/s")
         self.state(titles={"7": "Redo search"})
         line = next(line for line in self.listed() if "#7" in line)
         self.assertRegex(line, r"^  [0-9a-f]{7} #7 Redo search  \[risk\]$")
@@ -284,6 +312,30 @@ class PrTitlesTest(ScriptTest):
         self.state(titles={"8": "Redo search"})
         self.assertRegex("\n".join(self.listed()), r"(?m)^  [0-9a-f]{7} Redo search \(#8\)$")
         self.assertNotLogged("/pulls/8")
+
+    def test_shows_the_reason_on_record_under_a_risky_pr(self):
+        self.commit("Merge pull request #7 from o/feat-search", "plyline/s")
+        self.state(titles={"7": "Redo search"}, bodies={"7": "Scope: search\nRisk: 1a2b3c4d the script reads the index"})
+        lines = self.listed()
+        risky = next(i for i, line in enumerate(lines) if "#7" in line)
+        self.assertEqual(lines[risky + 1:risky + 3], ["      Risk: the script reads the index", "      plyline/s"])
+
+    def test_shows_no_reason_for_a_pr_without_a_risk_line(self):
+        self.commit("Merge pull request #7 from o/feat-search", "plyline/s")
+        self.state(titles={"7": "Redo search"})
+        lines = self.listed()
+        risky = next(i for i, line in enumerate(lines) if "#7" in line)
+        self.assertEqual(lines[risky + 1], "      plyline/s")
+
+    def test_names_the_tests_a_change_removed(self):
+        (self.cwd / "test").mkdir()
+        for text in ("def test_one():\n    assert f(1)\n\n\ndef test_two():\n    assert f(2)\n",
+                     "def test_one():\n    assert f(1)\n"):
+            (self.cwd / "test/test_a.py").write_text(text)
+            self.git("add", "test/test_a.py")
+            self.commit("change the tests")
+        self.state()
+        self.assertIn("      test/test_a.py (test lines removed: 4; tests removed: test_two)", self.listed())
 
     def test_keeps_the_subject_when_the_title_cant_be_read(self):
         self.commit("Merge pull request #7 from o/feat-search")

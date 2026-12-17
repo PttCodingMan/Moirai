@@ -1,7 +1,7 @@
 import time
 import unittest
 
-from support import ScriptTest, load, pull, run
+from support import BIN, MERGES_INTO_BETA, OPENED_WITH, ScriptTest, load, pull, run
 
 start = load("start")
 VERSION = load("plyline").VERSION
@@ -112,6 +112,11 @@ class ListTest(ScriptTest):
         self.state(pulls=[], runs=[], release={"tag_name": "v99.0.0", "html_url": "https://example.com/v99"})
         self.assertExit(self.script("start"), 0, f"Plyline: {VERSION} -> 99.0.0 available, see https://example.com/v99")
 
+    def test_tells_how_to_update_plyline(self):
+        self.state(pulls=[], runs=[], release={"tag_name": "v99.0.0", "html_url": "https://example.com/v99"})
+        self.assertExit(self.script("start"), 0,
+                        f"available, see https://example.com/v99. To update: {BIN.as_posix()}/update.py\n")
+
     def test_says_nothing_when_plyline_is_up_to_date(self):
         self.state(pulls=[], runs=[], release={"tag_name": f"v{VERSION}", "html_url": "https://example.com/same"})
         r = self.script("start")
@@ -163,13 +168,19 @@ class OpenTest(ScriptTest):
         self.assertEqual(self.git("branch", "--show-current", cwd=self.worktree("feat-y")), "feat/y")
         self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("feat-y")), self.tip)
         self.assertIn("feat/y", self.git("ls-remote", "--heads", "origin", "feat/y"))
-        self.assertLogged("pr create --draft --base beta --head feat/y --title New feature --body Scope: wiki\nStatus: started")
+        self.assertLogged("pr create --draft --base beta --head feat/y --title New feature --body Scope: wiki\nStatus: started\n\n" + MERGES_INTO_BETA)
 
     def test_starts_with_a_non_ascii_title(self):
         self.state(pulls=[], runs=[GREEN])
         self.assertExit(self.script("start", "feat/u", "新功能", "首頁"), 0, "Worktree: ")
         self.assertEqual(self.git("log", "-1", "--format=%s", cwd=self.worktree("feat-u")), "Start: 新功能")
         self.assertLogged("--title 新功能 --body Scope: 首頁")
+
+    def test_the_start_commit_asks_ci_to_skip_it(self):
+        self.state(pulls=[], runs=[GREEN])
+        self.assertExit(self.script("start", "feat/s", "Search", "search"), 0, "Worktree: ")
+        self.assertEqual(self.git("log", "-1", "--format=%s", cwd=self.worktree("feat-s")), "Start: Search")
+        self.assertIn("[skip ci]", self.git("log", "-1", "--format=%b", cwd=self.worktree("feat-s")))
 
     def test_branches_from_the_last_green_commit_while_beta_is_red(self):
         self.state(pulls=[], runs=[RED, run("success", self.green_commit, 10, hours=3)])
@@ -208,6 +219,8 @@ class OpenTest(ScriptTest):
         self.assertExit(self.script("start", "hotfix/crash", "Fix the crash", "crash", env={"HOTFIX": "1"}), 0, "Worktree: ")
         self.assertEqual(self.git("rev-parse", "HEAD~1", cwd=self.worktree("hotfix-crash")), self.git("rev-parse", "origin/main"))
         self.assertLogged("pr create --draft --base main --head hotfix/crash --title Fix the crash")
+        self.assertLogged("Status: started\n\n" + OPENED_WITH + "a hotfix for main. It merges once a person approves it, "
+                          "and main is then brought back into beta.")
 
     def test_a_hotfix_needs_a_branch_under_hotfix(self):
         self.state(pulls=[], runs=[GREEN])

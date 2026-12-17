@@ -15,8 +15,8 @@ DONE = {"merged": True, "state": "closed"}
 def pr(**changes):
     """The PR wait.py waits on, as GitHub returns it: open, auto-merge on, not behind"""
     return {"state": "open", "merged": False, "draft": False, "auto_merge": {"merge_method": "merge"},
-            "mergeable": True, "mergeable_state": "blocked", "merge_commit_sha": "m", "head": {"sha": "h"},
-            "created_at": "2026-12-15T06:00:00Z", "merged_at": "2026-12-15T06:42:00Z", **changes}
+            "mergeable": True, "mergeable_state": "blocked", "merge_commit_sha": "m", "head": {"sha": "h", "ref": "b", "label": "o:b"},
+            "body": "", "created_at": "2026-12-15T06:00:00Z", "merged_at": "2026-12-15T06:42:00Z", **changes}
 
 
 NOAUTO = pr(auto_merge=None)
@@ -162,9 +162,29 @@ class QueueTurnTest(unittest.TestCase):
                 self.assertEqual(self.turn(behind_pr), 5)
 
 
-class BeforeMergeTest(ScriptTest):
+class WaitTest(ScriptTest):
+    """The fake PR's head, h or stale, and its branch b are at beta's tip: wait.py compares them in git"""
+
+    def setUp(self):
+        super().setUp()
+        self.make_pr_repo("h", "stale", branches=["b"])
+
+
+class BeforeMergeTest(WaitTest):
     def test_marks_a_draft_ready_and_waits(self):
         self.state(pull=pr(draft=True), checks=[])
+        self.assertExit(self.script("wait", "1", env=WAIT0), 4, "Timed out")
+        self.assertLogged("pr ready 1")
+
+    def test_a_pr_that_changes_nothing_stops_before_it_is_marked_ready(self):
+        self.state(pull=pr(draft=True), files={"o:b": []}, checks=[])
+        r = self.script("wait", "1", env=WAIT0)
+        self.assertExit(r, 2, "PR #1 changes nothing yet")
+        self.assertNotLogged("pr ready")
+
+    def test_a_push_the_pr_doesnt_show_yet_still_counts_as_a_change(self):
+        # GitHub shows a push on the PR only moments later; the PR still counts only the start commit
+        self.state(pull=pr(draft=True, changed_files=0), checks=[])
         self.assertExit(self.script("wait", "1", env=WAIT0), 4, "Timed out")
         self.assertLogged("pr ready 1")
 
@@ -185,7 +205,7 @@ class BeforeMergeTest(ScriptTest):
 
     def test_looks_again_when_the_head_moved_before_the_update(self):
         # The first read returns the head from before the latest push, as GitHub can for a few seconds
-        self.state(pull=pr(head={"sha": "stale"}), behind=2, checks=[], then=[{"head": {"sha": "h"}}, {}, {}, DONE],
+        self.state(pull=pr(head={"sha": "stale", "ref": "b"}), behind=2, checks=[], then=[{"head": {"sha": "h", "ref": "b"}}, {}, {}, DONE],
                    runs=[GN])
         r = self.script("wait", "1")
         self.assertExit(r, 0, "is ready to try")
@@ -280,6 +300,9 @@ class BeforeMergeTest(ScriptTest):
     def test_needs_a_pr_number(self):
         self.assertExit(self.script("wait"), 8, "wait.py <PR number>")
 
+    def test_rejects_a_pr_number_python_cant_read(self):
+        self.assertExit(self.script("wait", "²"), 8, "usage")
+
     def test_rejects_unknown_arguments(self):
         self.assertExit(self.script("wait", "1", "--bogus"), 8, "usage")
 
@@ -322,7 +345,7 @@ class BeforeMergeTest(ScriptTest):
         self.assertEqual(r.returncode, 8, r.stdout)
 
 
-class RedPrTest(ScriptTest):
+class RedPrTest(WaitTest):
     """A red PR that is up to date with beta: whose red it is depends on beta"""
 
     def red(self, *runs, pull=None):
@@ -369,7 +392,7 @@ class RedPrTest(ScriptTest):
         self.assertLogged("PUT /pulls/1/update-branch")
 
 
-class QueueTest(ScriptTest):
+class QueueTest(WaitTest):
     """PR #5 is behind; the queue holds the other open PRs"""
 
     def test_says_it_waits_for_its_turn(self):
@@ -446,7 +469,7 @@ def removal(reason, removal_id="r1"):
 GROUP_RUN = {"conclusion": "failure", "head_sha": "g", "id": 55, "head_branch": "gh-readonly-queue/beta/pr-1-abc"}
 
 
-class MergeQueueTest(ScriptTest):
+class MergeQueueTest(WaitTest):
     """beta behind GitHub's merge queue: the queue tests and merges, wait.py queues the PR and reads why it left"""
 
     def queue(self, **state):

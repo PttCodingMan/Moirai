@@ -1,6 +1,6 @@
 import unittest
 
-from support import ScriptTest, ago, load
+from support import MERGES_INTO_BETA, ScriptTest, ago, load
 
 plyline = load("plyline")
 
@@ -40,6 +40,14 @@ class GitLabTimeAndRunTest(unittest.TestCase):
         self.assertEqual(plyline.parse_time("2026-12-15T06:00:00.000Z"), github)
         self.assertEqual(plyline.parse_time("2026-12-15T06:00:00.000+00:00"), github)
         self.assertEqual(plyline.parse_time("2026-12-15T14:00:00.000+08:00"), github)
+
+    def test_a_fraction_of_any_length_parses_to_its_value(self):
+        # Python before 3.11 reads only 3 or 6 digits, and a GitLab instance or a proxy may trim trailing zeros
+        for fraction in ("", ".5", ".125", ".123456", ".123456789"):
+            with self.subTest(fraction):
+                # A datetime holds microseconds, so the ninth digit is as close as it gets
+                self.assertAlmostEqual(plyline.parse_time(f"2026-12-15T06:00:00{fraction}Z"),
+                                       1797314400 + float(fraction or 0), delta=1e-6)
 
     def test_pipeline_statuses_judge_like_workflow_runs(self):
         for status, kind in (("success", "green"), ("failed", "red"), ("running", "running"), ("pending", "running"),
@@ -118,7 +126,7 @@ class GitLabStartTest(GitLabTest):
         self.assertLogged("glab POST projects/:id/merge_requests")
         [created] = self.saved_state()["mrs"]
         self.assertEqual((created["source_branch"], created["target_branch"], created["title"], created["description"]),
-                         ("feat/y", "beta", "Draft: New feature", "Scope: wiki\nStatus: started"))
+                         ("feat/y", "beta", "Draft: New feature", "Scope: wiki\nStatus: started\n\n" + MERGES_INTO_BETA))
         # rules.md expects the remote branch gone after the merge, as on GitHub
         self.assertTrue(created["force_remove_source_branch"])
         self.assertOnlyGlab()

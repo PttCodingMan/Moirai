@@ -13,9 +13,10 @@ import sys
 import time
 import traceback
 
-sys.dont_write_bytecode = True  # keeps __pycache__ out of the scripts/ folder in the user's repo
+sys.dont_write_bytecode = True  # keeps __pycache__ out of the plyline/ folder in the user's repo
 import gitlab
 import plyline
+import risk
 from wait import first_red_check
 
 USAGE = "usage: hotfix.py <PR number>"
@@ -43,8 +44,12 @@ def listed_commit(pull, prod):
     for line in plyline.run("git", "log", "--format=%h %s", f"origin/{prod}..{head}").splitlines():
         print(f"  {line}")
     print("Files:")
-    for path in plyline.run("git", "diff", "--name-only", f"origin/{prod}...{head}").splitlines():
-        print(f"  {path}")
+    old = plyline.run("git", "merge-base", f"origin/{prod}", head).strip()
+    found = risk.record(old, head)
+    # --no-renames, as risk.record: a moved test shows under its old name, where it lost its lines
+    for path in plyline.run("git", "diff", "--name-only", "-z", "--no-renames", old, head).split("\0"):
+        if path:
+            print(f"  {found[path]}  [risk]" if path in found else f"  {path}")
     return head
 
 
@@ -127,7 +132,9 @@ def open_sync(pr, prod, base):
     tip = plyline.run("git", "rev-parse", f"origin/{prod}").strip()
     branch = f"sync/{tip[:7]}"
     plyline.run("git", "push", "-q", "origin", f"{tip}:refs/heads/{branch}")
-    title, body = f"Sync {prod} {tip[:7]} into {base}", f"Scope: bring hotfix #{pr} from {prod} into {base}\nStatus: waiting to merge"
+    title = f"Sync {prod} {tip[:7]} into {base}"
+    body = plyline.with_note(f"Scope: bring hotfix #{pr} from {prod} into {base}\nStatus: waiting to merge",
+                             plyline.merges_by_itself(base, prod))
     if on_gitlab():
         return (gitlab.open_pull_from(branch, base) or gitlab.create(branch, base, title, body))["iid"]
     found = json.loads(plyline.run("gh", "pr", "list", "--head", branch, "--base", base, "--state", "open", "--json", "number"))
@@ -153,11 +160,11 @@ def hotfix(pr):
         until_merged(pr, head)
     print(f"PR #{pr} is in {prod}")
     sync = open_sync(pr, prod, base)
-    print(f"PR #{sync} brings it into {base}. Next: scripts/wait.py {sync}")
+    print(f"PR #{sync} brings it into {base}. Next: {plyline.script('wait.py')} {sync}")
 
 
 def main(args):
-    if len(args) != 1 or not args[0].isdigit():
+    if len(args) != 1 or not args[0].isdecimal():
         print(USAGE, file=sys.stderr)
         return 8
     try:

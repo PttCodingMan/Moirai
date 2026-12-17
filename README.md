@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
-    <img src="docs/logo-light.svg" width="120" alt="Plyline logo: a lowercase p whose bowl is two threads that join into one">
+    <img src="docs/logo-light.svg" width="300" alt="Plyline logo: three threads spiral inward along a tilted disk and wind onto a ball of yarn at its center">
   </picture>
 </p>
 
@@ -9,11 +9,11 @@
 
 A collaboration flow for several AI agents developing in the same repo at once.
 
-- **Agents don't block each other or wait for you.** Each agent opens its own PR, and once CI passes, the PR merges into `beta` by itself. Nobody waits for a review PR by PR.
+- **Agents don't block each other or wait for you.** Each agent opens its own PR, and once CI passes, the PR merges into `beta` by itself. Nobody waits for a review PR by PR. Only a PR that removes more tests than it adds, or skips some, waits for your approval first.
 - **Everything meets on `beta`.** Every change is tested together with what's already there, so `beta` always holds all the agents' work combined.
 - **You review once, not once per PR.** With eight features in flight, the usual way is eight PR reviews plus one more check after they are combined. Here you try and review one version of `beta`, already merged and passing CI, and promote that exact commit to `main`.
 
-There is no service to install or deploy. Plyline uses GitHub's own branch rules and auto-merge, plus seven Python scripts and a rules file that live in your repo. Most of it also runs on GitLab; see [Supported platforms](#supported-platforms).
+There is no service to install or deploy. Plyline uses GitHub's own branch rules and auto-merge, plus eight Python scripts and a rules file that live in your repo. Most of it also runs on GitLab; see [Supported platforms](#supported-platforms).
 
 ## Why
 
@@ -46,7 +46,7 @@ Without Plyline, a person reviews each PR and then checks the combined result on
 
 With one feature at a time there is nothing to combine, so Plyline saves no review and you don't need it. Fewer rounds still leave the same amount of code to read; see [Limits](#limits).
 
-## Model
+## How it works
 
 <p align="center">
   <picture>
@@ -68,385 +68,90 @@ The name comes from plying yarn: single strands are spun one by one, then twiste
 | Platform | Scripts | Notes |
 |---|---|---|
 | GitHub | All | Private repos need GitHub Pro or higher for the branch rules |
-| GitLab, Free tier or higher, on gitlab.com or your own instance | All but `watch.py` | Agents tell a person what `watch.py` would. Merge requests from forks don't work there yet. See [On GitLab](#on-gitlab) |
+| GitLab, Free tier or higher, on gitlab.com or your own instance | All but `watch.py` | Agents tell a person what `watch.py` would. Merge requests from forks don't work there yet. See [On GitLab](docs/gitlab.md) |
 
 Other platforms, such as Azure DevOps and Bitbucket, aren't supported.
 
-## Requirements
+## Quick start
 
-- Python 3.9 or later as `python3`. macOS has it once the Command Line Tools are installed, and so do most Linux distributions and GitHub's runners. The scripts use only the standard library
-- On Windows, run the scripts from Git Bash. Git Bash needs a `python3` command, and the Python from the Microsoft Store provides one; the python.org installer only provides `python` and `py`. In PowerShell, put `python` in front: `python scripts/wait.py 123`
-- [GitHub CLI](https://cli.github.com/) (`gh`), logged in
+You need:
+
+- Python 3.9 or later as `python3`, and the [GitHub CLI](https://cli.github.com/) (`gh`), logged in
 - An integration branch, `beta` by default. If you don't have one: `git push origin main:beta`
-- CI on GitHub Actions that runs on:
-  - pull requests to `beta` and `main`
-  - pushes to `beta`
-- One check that sums up the result, `tests-passed` by default. It passes only when every test passes, and every PR must report it, including PRs that only change docs.
+- CI on GitHub Actions for pull requests to `beta` and `main` and for pushes to `beta`, with one check, `tests-passed`, that passes only when every test does. Copy the job from [Requirements](docs/setup.md#requirements); without its `if: always()`, a red PR can merge
 
-  The job needs `if: always()`. Without it, the job is skipped when a test job fails, GitHub counts a skipped required check as passing, and a red PR can merge. `wait.py` turns auto-merge off when it sees the skip, but GitHub may merge the PR first; `wait.py` then says so and goes on as for any merged PR:
-
-  ```yaml
-  tests-passed:
-    if: always()
-    needs: [test]          # list all your test jobs
-    runs-on: ubuntu-latest
-    steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
-        run: exit 1
-      # A PR into main must be a version of beta, or a hotfix: gh pr create without --base aims at main, and main asks for no approval
-      - if: github.event_name == 'pull_request' && github.base_ref == 'main' && !startsWith(github.head_ref, 'hotfix/')
-        run: |
-          extra=$(gh api "repos/$GITHUB_REPOSITORY/compare/beta...$HEAD" --jq .ahead_by)
-          echo "Commits in this PR that are not on beta: $extra"
-          test "$extra" = 0
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-  ```
-
-  The second step keeps a PR that skipped `beta` out of `main`, unless it comes from a `hotfix/` branch (see [Hotfix](#hotfix)); change the two names in it if your branches are called something else. Leave it out when you [run Plyline on a feature branch](#on-a-feature-branch-optional), where `main` keeps its own process. With an [`rc` branch before `main`](#with-an-rc-branch-before-main-optional), use the version shown there.
-
-> [!IMPORTANT]
-> Branch protection uses GitHub rulesets. They are free for public repos; **private repos need GitHub Pro or higher**. Without them a red PR can still merge, and `setup.py` and `wait.py` stop with a message that says the plan is the cause.
-
-## Set up
-
-1. Copy the files in `bin/` to `scripts/` in your repo. `plyline.py` and `gitlab.py` hold the code the scripts share, so copy them too.
-2. Paste the contents of [`rules.md`](rules.md) into your repo's `CLAUDE.md` or `AGENTS.md`.
-3. Run the setup once in your repo. Check what it will do first, then apply it:
+1. Install the scripts and the rules. In the root of your repo, run:
 
    ```bash
-   scripts/setup.py --dry-run
-   scripts/setup.py
+   curl -fsSL https://raw.githubusercontent.com/plyline-flow/Plyline/main/bin/update.py | python3 -
    ```
 
-`setup.py` protects `beta` and `main`, turns on auto-merge, and makes GitHub delete a PR's branch after it merges. After that **nobody** can push to those two branches directly, you included. Branch deletion is a repo-wide setting: any unprotected long-lived branch that gets merged as the head of a PR is deleted too.
-
-To undo it, delete the rulesets `plyline-base: beta` and `plyline-prod: main` under Settings → Rules → Rulesets, and turn off "Automatically delete head branches" under Settings → General.
-
-To update, copy the files in `bin/` to `scripts/` again and paste the new `rules.md` over the old one. Rulesets made by an older `setup.py` keep working, so there is no need to run it again. `start.py` run with no arguments checks the latest [release](https://github.com/plyline-flow/Plyline/releases) and prints a line such as `Plyline: 0.1.0 -> 0.2.0 available` when your copy is older. The check gives up after 5 seconds and says nothing when GitHub can't be reached. The version is `VERSION` in `bin/plyline.py`; when a commit that raises it reaches `main`, a workflow publishes it as a release.
-
-Plyline was called Moirai up to version 0.3.0. To update from Moirai, delete `scripts/moirai.py`, copy the files in `bin/` and paste `rules.md` over the old "Moirai flow" section as above, then run `scripts/setup.py` once. It renames the rulesets Moirai made, `moirai-base: beta` and `moirai-prod: main` (or `moirai-base` and `moirai-prod` from Moirai's first versions), to the names above. If you use the watch workflow, `watch.py` takes over the issue Moirai opened, if one is open.
-
-If your repo has the older bash scripts (`scripts/*.sh`), delete them, copy the new files from `bin/`, and paste `rules.md` again, because the commands now end in `.py`. If you use the watch workflow below, change `scripts/watch.sh` to `scripts/watch.py` in it.
-
-Optionally, have GitHub tell a person when `beta` stays red for over an hour with no fix PR, or a PR stalls. Copy this workflow to `.github/workflows/watch.yml`:
-
-```yaml
-name: watch
-on:
-  schedule:
-    - cron: "*/30 * * * *"
-  workflow_dispatch:
-permissions:
-  actions: read
-  contents: read
-  issues: write
-  pull-requests: read
-jobs:
-  watch:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - run: scripts/watch.py
-        env:
-          GH_TOKEN: ${{ github.token }}
-```
-
-Scheduled workflows run from the default branch, so the scripts must have reached `main` before this starts. The person gets the email by watching the repo (Watch → All Activity, or Custom → Issues), because the workflow opens an issue.
-
-### Merge queue (optional)
-
-GitHub's merge queue can take PRs into `beta` in place of `wait.py`'s updates. It tests each PR merged with `beta` and the PRs ahead of it, several PRs at a time, and merges the commit it tested. PRs no longer wait for each other to be updated and retested. GitHub offers it in public repos owned by an organization, and in private ones on GitHub Enterprise Cloud.
-
-1. Make CI run on merge groups as well, with the same `tests-passed` check:
-
-   ```yaml
-   on:
-     pull_request:
-       branches: [beta, main]
-     merge_group:
-     push:
-       branches: [beta]
-   ```
-
-2. Run `scripts/setup.py --merge-queue`. It adds the queue to the `plyline-base` ruleset, also on a repo you set up before. The queue merges with merge commits, up to 5 PRs at once.
-
-`wait.py` notices the queue by itself. To stop using it, remove the merge queue rule from the `plyline-base` ruleset under Settings → Rules → Rulesets.
-
-### On a feature branch (optional)
-
-Plyline can also run inside one feature branch. Use this when several agents build parts of one feature and `main` keeps its own process: a team that approves every PR, or someone else's project that you send the feature to from your fork. The feature branch takes the place of `beta`: agents' PRs merge into it one at a time, and `main` stays as it is. When the feature is done, a person opens one ordinary PR from it to `main`, and that PR takes the place of the promotion.
-
-1. Create `feat/search` from `main` and add one commit with what Plyline needs:
-   - the scripts
-   - the rules, added after what the project's `CLAUDE.md` or `AGENTS.md` already holds, with the integration branch under **Branches** changed to `feat/search`
-   - the CI changes, if CI doesn't run yet on pull requests to `feat/search` and on pushes to it, or has no single check like `tests-passed` (see [Requirements](#requirements)). Projects that test a matrix of versions often have none.
-   - settings that keep the project's own linters and formatters off the scripts, if they check the whole repo
-2. Push it and let CI finish green on `feat/search`. If `main` is red already, fix it in the same commit only when the cause lies in CI, such as a runner that no longer offers some Python version. If the code or the test setup has to change, settle that with the people who own `main` first.
-3. Set `BASE` wherever you or an agent runs the scripts, then run the setup with `--base-only`. It protects `feat/search` and leaves the rules of `main` alone:
+   The scripts go into `plyline/`, and the rules for your agents go at the end of `AGENTS.md`, or of `CLAUDE.md` if you only have that one. Commit them yourself.
+2. Protect `beta` and `main` and turn on auto-merge. Check what it will do first, then apply it:
 
    ```bash
-   export BASE=feat/search
-   scripts/setup.py --dry-run --base-only
-   scripts/setup.py --base-only
+   plyline/setup.py --dry-run
+   plyline/setup.py
    ```
 
-Without a required check, `wait.py` finds nothing red and merges each PR untested, so make sure CI runs before agents start.
+   After that nobody can push to `beta` or `main` directly, you included.
+3. Give your agents tasks. The rules tell them the rest.
 
-Each feature branch gets its own ruleset, so several features can run in one repo. Auto-merge and "Automatically delete head branches" are still settings of the whole repo, so tell your team before you run it.
+[Requirements and setup](docs/setup.md) has the details: Windows, the full CI job, how to undo the setup, and how to update.
 
-To bring in changes from `main`, open a PR into `feat/search` from a branch that merged `origin/main`, and don't squash it, or the same conflicts come back later.
+## Day to day
 
-When every part has merged, create a branch from `feat/search`, revert the setup commit on it, and open the PR to `main` from that branch. After the PR merges, delete the `plyline-base: feat/search` ruleset first and then the branches, because the ruleset blocks deleting them.
-
-To do this in a fork, you need admin rights there. A fork of a public repo is public, so its rulesets are free. GitHub turns Actions off in a new fork; turn them on in the fork's Actions tab. If your clone also has the original repo as a remote, run `gh repo set-default <you>/<fork>` before anything else. Otherwise `gh`, and the scripts with it, work on the original repo, and `start.py` opens agents' PRs there as described under [Contributions from forks](#contributions-from-forks). Pushing changes under `.github/workflows` needs SSH or a token with the `workflow` scope.
-
-### With an rc branch before main (optional)
-
-Use this when people should make the last step into `main` themselves. Agents' PRs go into `beta` as usual, and `promote.py` puts a version of `beta` that a person tried into `rc`, the release candidate. When `rc` is ready, a person opens an ordinary PR from `rc` to `main`. Plyline runs on `beta` and `rc`, and `main` keeps a process of your own.
-
-1. Create `rc` from `main`: `git push origin main:rc`
-2. In the rules, change the production branch under **Branches** to `rc`. Set `BASE` and `PROD` wherever you or an agent runs the scripts, and run the setup with both. It protects `beta` and `rc` and leaves `main` alone:
-
-   ```bash
-   export BASE=beta PROD=rc
-   scripts/setup.py --dry-run
-   scripts/setup.py
-   ```
-
-3. Make CI run on pull requests to `rc` as well, and use this step in `tests-passed` in place of the one that checks PRs into `main`. It refuses a PR into `rc` that isn't on `beta` and doesn't come from a `hotfix/` branch, and a PR into `main` that isn't on `rc`:
-
-   ```yaml
-      # A PR into rc must be a version of beta or a hotfix, and a PR into main a version of rc
-      - if: github.event_name == 'pull_request' && (github.base_ref == 'rc' && !startsWith(github.head_ref, 'hotfix/') || github.base_ref == 'main')
-        run: |
-          from=$([ "$GITHUB_BASE_REF" = rc ] && echo beta || echo rc)
-          extra=$(gh api "repos/$GITHUB_REPOSITORY/compare/$from...$HEAD" --jq .ahead_by)
-          echo "Commits in this PR that are not on $from: $extra"
-          test "$extra" = 0
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-   ```
-
-4. Protect `main` with a ruleset of your own under Settings → Rules → Rulesets: block deletions and force pushes, require a pull request with merge commits as the only merge method, and require the `tests-passed` check. Require approvals too if someone other than the PR's author releases; GitHub doesn't let authors approve their own PRs.
-
-To release, open a PR from `rc` to `main` and merge it with a merge commit. A squash makes the two branches diverge, and the next release conflicts. Keep `rc` after the merge; its ruleset stops GitHub from deleting it with the other merged branches.
-
-An urgent fix goes through `beta` and `rc`, or as a [hotfix](#hotfix) into `rc`, because the CI step refuses a PR into `main` from anywhere else.
-
-The watch workflow runs from `main`, the default branch, so a new version of the scripts reaches it only with the next release.
-
-### On GitLab
-
-`setup.py`, `start.py`, `pr-line.py`, `wait.py`, `promote.py` and `hotfix.py` also work on GitLab, Free tier included, on gitlab.com or your own instance. Merge requests from forks, the release check in `start.py` and GitLab's merge trains, which need Premium, aren't supported.
-
-`watch.py` runs on GitHub only. Its scheduled job would need a token that can open issues, which a pipeline's job token can't, and gitlab.com Free has no project access tokens. On GitLab the agents tell the person who gave them the task when `start.py` shows a stalled PR or `beta` red for over an hour with no fix; `rules.md` says so. Nobody is told while no agent is running.
-
-The scripts take a remote whose host name contains `gitlab` as GitLab. For any other host name, set `FORGE=gitlab`.
-
-On GitLab you need, in place of `gh` and the CI described under [Requirements](#requirements):
-
-- [GitLab CLI](https://gitlab.com/gitlab-org/cli) (`glab`), logged in to your GitLab
-- git 2.38 or later, for `git merge-tree --write-tree`
-- A pipeline on every push, to merge request branches and to `beta`. GitLab judges the whole pipeline, so no `tests-passed` job is needed, and `CHECK` and `WORKFLOW` don't apply. A job with `allow_failure: true` can fail without stopping a merge.
-- A merge request pipeline for merge requests into `main`, with a job that refuses one that skipped `beta`. A push pipeline doesn't know where the merge request goes. Add this to `.gitlab-ci.yml`; your jobs without `rules` run in that pipeline too:
-
-  ```yaml
-  workflow:
-    rules:
-      - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"
-      - if: $CI_PIPELINE_SOURCE != "merge_request_event"
-
-  # A merge request into main must be a version of beta, or a hotfix: main asks for no approval
-  beta-only:
-    rules:
-      - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME !~ /^hotfix\//
-    variables:
-      GIT_DEPTH: "0"
-    script:
-      - git fetch -q origin +refs/heads/beta:refs/remotes/origin/beta +refs/heads/main:refs/remotes/origin/main
-      - extra=$(git rev-list --no-merges HEAD --not origin/beta origin/main | wc -l)
-      - echo "Commits in this merge request on neither beta nor main:" $extra
-      - test "$extra" -eq 0
-  ```
-
-  The job counts only commits that aren't merges, because a merge request from `promote.py` holds a merge commit of its own (see below). If your pipeline already has `workflow: rules`, add the first rule to them. Change the branch names if yours are called something else.
-
-`setup.py` protects `beta` and `main` so that nobody can push to them and Developers and Maintainers can merge into them. It sets the merge method to "Merge commit with semi-linear history", which keeps a merge request that is behind `beta` from merging, requires pipelines to succeed, doesn't let a skipped pipeline count, and deletes source branches after a merge. The merge method applies to the whole project, `main` included. If a branch is already protected with other access levels, as GitLab protects `main` in a new project, `setup.py` removes that protection and protects it again, because GitLab Free ignores changes to the levels of a protected branch.
-
-Where GitLab works differently, the scripts do this:
-
-- `start.py` opens the merge request as a draft by starting its title with `Draft: `, and asks GitLab to delete its branch when it merges.
-- GitLab turns auto-merge off on a merge request that falls behind `beta`. So the merge requests waiting their turn are the ones that are ready, not red and not conflicting.
-- GitLab can only rebase a branch to update it, which would rewrite what the agents pulled. `wait.py` merges `beta` into the branch with a merge commit and pushes it, without touching any worktree, so agents run `git pull --no-rebase` as on GitHub.
-- `wait.py` ends with 6 when GitLab says you can't merge the merge request, and with 7 when its pipeline waits for a manual job.
-- The merge method also keeps a merge request out of `main` while `main` has commits it lacks, and every promotion leaves a merge commit on `main` that `beta` doesn't have. So when `main` isn't part of the commit you promote, `promote.py` merges `main` into it first and opens the merge request with that merge commit. `main` ends up with the same files as on GitHub. While GitLab is still checking the new merge request, `promote.py` and `hotfix.py` try the merge again every `EVERY` seconds, for up to 5 minutes.
-- The same rule refuses a hotfix while `main` has commits its branch lacks, such as a promotion made after the hotfix started. `hotfix.py` then ends with 1 and says GitLab can't merge it: merge `origin/main` into the branch, push, and show the list again.
-- The scripts call merge request `!12` "PR #12".
-
-[`rules.md`](rules.md) lists the `glab` commands agents use where it says `gh`.
-
-## Usage
-
-### Agents
+Each agent works like this:
 
 ```bash
-scripts/start.py                                     # see beta's CI and who is working on what
-scripts/start.py feat/search "Redo search" "search"  # start: new worktree and draft PR
+plyline/start.py                                     # see beta's CI and who is working on what
+plyline/start.py feat/search "Redo search" "search"  # start: new worktree and draft PR
 cd ../<repo>-worktrees/feat-search                    # work here from now on
 
 # ... code, test, push ...
-scripts/pr-line.py 123 Status "writing tests"        # update the status, at least hourly when there is nothing to push
+plyline/pr-line.py 123 Status "writing tests"        # update the status, at least hourly when there is nothing to push
 
-scripts/wait.py 123                                  # done: mark ready, queue the merge, wait until it can be tried
+plyline/wait.py 123                                  # done: mark ready, queue the merge, wait until it can be tried
 ```
 
-`start.py` creates a new working directory under `<repo>-worktrees/`, next to the main repo, and leaves your current directory alone.
+`wait.py` keeps the PR up to date with `beta`, lets it merge once CI passes, and ends with an exit code that tells the agent what to do next, such as fixing its PR or a `beta` it turned red. See [For agents](docs/agents.md).
 
-While `beta` is red, `start.py` branches from its last green commit, so the broken code stays out of your worktree; `wait.py` brings the branch up to date before it merges. A fix for the red `beta` needs the broken code, so start it with `FROM_TIP=1`.
-
-`wait.py` marks the PR ready and turns on auto-merge. If GitHub refuses auto-merge because the PR can already merge, it merges the commit it just checked directly. It also updates the PR branch when it falls behind, because auto-merge doesn't. Only one PR is updated at a time: while a PR ahead of yours is being tested on the latest `beta`, yours waits, and when the PR whose turn it is belongs to someone else, `wait.py` updates that one. A PR that is still testing after `TURN_MIN` minutes, because its CI hangs or its agent keeps pushing, no longer makes the others wait. An update adds a merge commit to the branch on GitHub, so run `git pull --no-rebase` before changing code again.
-
-With the merge queue on, the queue keeps PRs up to date instead of `wait.py`, which puts the PR in the queue once `tests-passed` is green, and the queue tests and merges it. If GitHub says the PR can't merge, `wait.py` updates the branch to find out whether it really conflicts, so pull before changing code here too.
-
-Once the PR merges, `wait.py` prints how long it took from ready to merged and how many times the branch was updated from `beta`. If those numbers keep growing, merging one PR at a time has become the bottleneck, and the merge queue above removes it. Its exit code tells you what happened:
-
-| Exit code | Meaning | Next |
-|---|---|---|
-| 0 | In `beta`, ready to try | Tell the person who gave you the task; remove your worktree and local branch |
-| 1 | PR closed, or taken out of the merge queue by hand | Tell the person who gave you the task |
-| 2 | PR is red and `beta` is green, or it failed in the merge queue, or the queue got no `tests-passed` in time | Yours. Pull, fix, wait again. A failure in the queue may come from the PRs ahead of yours: merge `origin/beta` before fixing. If `tests-passed` was skipped, fix the CI config too, and if the queue got no `tests-passed`, make CI run on `merge_group`. If the fix needs a person's decision, set the status, ask in a comment, tell the person and stop |
-| 3 | `beta` turned red with your PR | Open a fix PR to claim it. Rerun the failed jobs once; if they fail again, revert your PR there unless the fix is obvious, and put the real fix in a new PR. Keep at it until `beta` is green. Other agents take over only after an hour with nobody on it |
-| 4 | Timed out | Tell the person who gave you the task |
-| 5 | Conflict | Pull, merge `origin/beta`, resolve, rerun the tests |
-| 6 | The PR is ready, but you can't write to the repo, so a maintainer merges it | Tell the person who gave you the task; keep your worktree until the PR merges |
-| 7 | CI waits for a person to approve its run, as GitHub requires for a first-time contributor's PR from a fork | Tell the person who gave you the task, with the run link. Once it is approved, run `wait.py` again |
-| 8 | `wait.py` failed, for example GitHub unreachable, a wrong `WORKFLOW`, or a private repo whose plan has no rulesets | Run it again; if it's still 8, tell the person who gave you the task. If the message says the plan has no rulesets, don't run it again; tell them right away |
-| 9 | Red, but `beta` already was: the PR is red on a red `beta`, failed in the merge queue while `beta` was red, or merged into a red `beta` | Not yours unless the PR is the fix. Don't fix it; run `scripts/wait.py <PR> --wait-red` and start your next task while it waits |
-
-With `--wait-red`, `wait.py` keeps waiting while `beta` is red instead of ending with 9. Once the fix merges, it brings the PR up to date, retests it and merges it as usual. If your own PR turned `beta` red, it waits only while an open PR claims the fix; with none for `GRACE_MIN` minutes, it ends with 3.
-
-To get notified on your phone, hook up a service such as [ntfy](https://ntfy.sh/). Anyone who knows the topic name can read the messages, so use a long random name:
+You try a version of `beta`. If it passes, promote that commit:
 
 ```bash
-scripts/wait.py 123 && curl -d "Search is ready to try" ntfy.sh/<long-random-name>
+plyline/promote.py <commit>
 ```
 
-### Contributions from forks
-
-Someone without write access works from a clone of their fork, with the original repo as a second remote; `gh repo fork --clone` sets this up. `start.py` branches from the original repo's `beta`, pushes to the fork and opens the PR in the original repo. `wait.py` marks the PR ready and ends with 6, because only someone with write access can merge it.
-
-A maintainer then runs `scripts/wait.py <PR>` for it. GitHub doesn't run CI on a first-time contributor's PR until someone approves the run, so `wait.py` ends with 7 and names it. Read the changes before approving, because the run executes the PR's code, then run `wait.py` again. It keeps the branch up to date like any other PR, as long as the contributor allows edits from maintainers, which is on by default. If they turned it off, GitHub refuses the update, and `wait.py` ends with 8 and says so: ask them to turn it back on, or to merge `beta` into their branch and push.
-
-### People
-
-Try a version of `beta`. If it passes, promote that commit:
-
-```bash
-scripts/promote.py <commit>
-```
-
-You can also ask an agent to do it. The rules have it show you the list of changes first and wait for your yes, which counts for that one commit. This is a rule the agent follows, not a lock: `promote.py` can't tell who typed the `y`.
-
-If `main` has commits that didn't come from `beta`, such as a PR opened straight into `main`, `promote.py` lists them above the changes. Nobody tried them together with this version. Bring them into `beta` with a PR and try that version instead, or go on if you know they are fine.
-
-Changes that reach `beta` while you are trying it stay out. `beta` is promoted as a whole and you can't pick items out of it, so if one item fails, wait until it is fixed or reverted and try the newer version.
-
-`promote.py` lists each merged PR by its number and title, marks the changes to read first and lists the files under them. These are changes under `.github/` and `scripts/`, and tests that lost lines: a PR is tested with the CI files and tests it brings, so an agent can turn its own PR green by changing them. New tests aren't marked, and a changed line, such as a new import or another expected value, doesn't count as lost. So a test switched off with an added line isn't marked, and neither is one rewritten into a similar test.
-
-To mark other paths instead of `.github/` and `scripts/`, set `RISK_PATHS`. Tests that lost lines are marked either way:
-
-```bash
-RISK_PATHS='.github/ bin/ *.sql' scripts/promote.py <commit>
-```
-
-```
-Changes going into main:
-  a1b2c3d #12 Change a script  [risk]
-      bin/s
-  b2c3d4e #13 Redo the search  [risk]
-      test/test_search.py (test lines removed: 12)
-  d4e5f6a #14 Change the docs
-```
-
-### Hotfix
-
-When `main` breaks while `beta` holds changes nobody has tried yet, promoting `beta` would bring those changes along with the fix. A hotfix goes into `main` on its own and comes back into `beta` afterwards. When `beta` has nothing untried, fix it the usual way and promote.
-
-```bash
-HOTFIX=1 scripts/start.py hotfix/crash "Fix the crash" "login crash"   # branched from main, draft PR into main
-cd ../<repo>-worktrees/hotfix-crash
-
-# ... code, test, push ...
-scripts/hotfix.py 123     # lists the changes, asks, and merges after a y
-scripts/wait.py 124       # the PR hotfix.py opened, which brings main into beta
-```
-
-`hotfix.py` asks before it merges, as `promote.py` does, and the rules have an agent show you the list and wait for your yes. It merges only the commit it listed. If the branch changes after the yes or the PR turns red, it turns auto-merge off and stops, and the next attempt needs another yes. Once the PR merges, it pushes `main` to a `sync/<commit>` branch and opens a PR from it into `beta`. If that PR never merges, `promote.py` lists the hotfix among the commits `main` has but the version lacks.
-
-With an [`rc` branch](#with-an-rc-branch-before-main-optional), the hotfix goes into `rc`, the branch set as `PROD`, and reaches `main` with the next PR from `rc`.
-
-| Exit code | Meaning | Next |
-|---|---|---|
-| 0 | In `main`; the PR into `beta` is open | Run `wait.py` on the PR it names |
-| 1 | Not merged: no `y`, not a PR from `hotfix/` into `main`, closed, or changed after the `y` | Tell the person who gave you the task |
-| 2 | PR is red | Fix, push, and run `hotfix.py` again; it asks again |
-| 4 | Timed out | Tell the person who gave you the task |
-| 8 | `hotfix.py` failed, for example GitHub unreachable | Run it again; if it's still 8, tell the person who gave you the task |
-
-## Settings
-
-Set with environment variables:
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `BASE` | `beta` | Integration branch |
-| `PROD` | `main` | Production branch |
-| `STALE_H` | `3` | Hours without activity before a PR is marked stalled |
-| `CHECK` | `tests-passed` | The required check |
-| `WORKFLOW` | `ci.yml` | Workflow `start.py`, `wait.py` and `watch.py` read to judge `beta` |
-| `FORGE` | from origin's host | `github` or `gitlab`. Set it to `gitlab` for a GitLab whose host name doesn't contain `gitlab` |
-| `FROM_TIP` | unset | `1` makes `start.py` branch from the tip of `beta` even when it is red, for a fix PR |
-| `HOTFIX` | unset | `1` makes `start.py` branch from `PROD` and open the draft PR into it, for a [hotfix](#hotfix) |
-| `RISK_PATHS` | `.github/ scripts/` | Git pathspecs separated by spaces, such as `'.github/ bin/ *.sql'`. `promote.py` marks changes that touch them |
-| `WAIT_MIN` | `90` | Minutes `wait.py` and `hotfix.py` wait at most |
-| `EVERY` | `30` | Seconds between the checks of `wait.py` and `hotfix.py`, and between the merge tries of `promote.py` and `hotfix.py` on GitLab |
-| `GRACE_MIN` | `5` | Minutes `wait.py` gives `beta`'s CI to start after a merge; with no run by then, the change counts as one that triggered no CI |
-| `TURN_MIN` | `30` | Minutes a PR may keep the others waiting while it is tested. Set it above the time your CI takes |
-
-## Design choices
-
-**Open the PR before writing code.** The open PRs are the work in progress. Their titles, scopes and statuses show who is doing what, so there is no separate board to keep up.
-
-**No limit on open PRs.** A person dispatches the agents and already decides how many run at once; a script blocking them again would only leave agents idle. More parallel work means longer merge queues, more conflicts and a bigger version to review at once, and the person dispatching weighs those costs.
-
-**Quiet PRs are marked, not closed.** An agent can drop out halfway and never close its PR. When nothing has happened on a PR for 3 hours, not even a comment, `start.py` marks it stalled so the person sees it, and `watch.py` opens an issue about it. It isn't closed automatically: everyone shares one account, so a script can't tell whether the owner is gone or waiting for a reply. The status lives on the `Status:` line of the PR body and is changed with `pr-line.py`, because `gh pr edit --body` replaces the whole body.
-
-**`beta` requires PRs to be up to date; `main` doesn't.** Two PRs can each be green and still break when combined, so a PR is updated and retested before it enters `beta`. `main` has merge commits that `beta` lacks, so requiring an update there would change the commit you approved.
-
-**Only merge commits from `beta` to `main`.** A squash makes the two branches diverge, and the next promotion conflicts.
-
-**GitHub's merge queue is optional; without it, `wait.py` only decides whose branch is updated next.** The queue tests several PRs at once, but GitHub offers it only to repos owned by an organization, so Plyline works without it. GitHub auto-merge plus "must be up to date" already lets one PR in at a time. If every waiting PR updated itself each time `beta` moved, all of them would retest and all but one would fall behind again. So the lowest-numbered waiting PR is updated, and the rest wait until it merges or turns red. A PR counts as waiting when it has auto-merge on, isn't red and has no conflict. Nothing stores the order: each `wait.py` works it out from the open PRs, and any of them can update the PR whose turn it is, so a PR whose agent dropped out doesn't hold up the others. The cost is that a PR further back learns late that it conflicts with one ahead of it.
+`promote.py` lists the changes going into `main` and marks the ones to read first, such as changes to CI files and removed tests. You can also ask an agent to promote; it shows you the list and waits for your yes. See [Trying and promoting](docs/promote.md). When `main` breaks while `beta` holds changes nobody has tried, make a [hotfix](docs/hotfix.md).
 
 ## Limits
 
-- **One review means fewer rounds, not less code.** The combined diff is as long as the separate ones together. What you save is switching between PRs, waiting, and checking again after they are combined. If you read every line, promote more often to keep each version small, and start with the changes `promote.py` marks. If one feature fails, you review a newer version once it is fixed or reverted.
-- **Agents using your account can still touch `main`.** GitHub only checks the account. The CI step that refuses PRs from outside `beta` stops mistakes, not an agent that changes the step in the same PR or names its branch `hotfix/`. To really block them, give agents their own account or a GitHub App with write access but not admin, and add a ruleset on `main` with "Restrict updates" that only you can bypass. Their own account alone isn't enough, because `main` asks for no approval.
-- **Problems without tests go unnoticed.** When another agent breaks your feature, only a test catches it, so every feature ships with tests.
-- **Numbered files such as database migrations collide.** Give such tasks to one agent at a time.
-- **One account runs about 10 agents at the default `EVERY`.** GitHub allows each account 5,000 REST API calls an hour, and each `wait.py` makes 3 or 4 calls per check, about 480 an hour at 30 seconds. Past the limit GitHub refuses calls and `wait.py` stops with an error. For more agents on one account, set `EVERY` to about 4 seconds per agent, such as `80` for 20.
+- One review means fewer rounds, not less code.
+- Agents using your account can still touch `main`.
+- The checks work only while `wait.py` runs.
+- Anyone who can write to the repo can approve.
+- Most weakened tests are only recorded.
+- Test settings in files that hold other settings aren't checked by default.
+- Some reverts need a Risk line or an approval too.
+- Problems without tests go unnoticed.
+- Numbered files such as database migrations collide.
+- One account runs about 10 agents at the default `EVERY`.
+
+[Limits](docs/limits.md) explains each one and what to do about it.
+
+## Docs
+
+- [Requirements and setup](docs/setup.md)
+- [For agents: start.py and wait.py](docs/agents.md), with every exit code
+- [Trying and promoting](docs/promote.md)
+- [Hotfix](docs/hotfix.md)
+- [How wait.py checks CI files and tests](docs/checks.md)
+- [Settings](docs/settings.md)
+- [Design choices](docs/design.md)
+- [Limits](docs/limits.md)
+- [Releasing Plyline](docs/release.md): the checks before and after a release
+- Other setups: [merge queue](docs/merge-queue.md), [on a feature branch](docs/feature-branch.md), [with an rc branch before main](docs/rc-branch.md), [on GitLab](docs/gitlab.md), [contributions from forks](docs/forks.md), [watch workflow](docs/watch.md), [updating from Moirai or the bash scripts](docs/upgrading.md)
 
 ## Status
 
-Early. The scripts are tested with a fake `gh` and a local git repo. CI runs the tests on Ubuntu with Python 3.9, the oldest version supported, and on Windows under Git Bash. The whole flow has also run on this repo: rulesets, PRs, automatic updates and merges, closing PRs, and promotion to `main`. The merge queue mode has run on a public test repo owned by an organization: queueing, failures and conflicts in the queue, and several PRs merged together.
-
-The GitLab support is tested with a fake `glab`. `setup.py`, `start.py`, `pr-line.py` and `wait.py` have also run against GitLab CE 18.5 in Docker: protecting the branches, draft merge requests, several merge requests waiting at once with one updated after another merged, and red, conflicting, skipped and manual-job pipelines. So have `promote.py` and `hotfix.py`: two promotions in a row, the second one onto the merge commit the first left on `main`; a hotfix brought into `beta` and then promoted; a promotion while a hotfix was in `main` but not yet in `beta`; and the `beta-only` job refusing a merge request into `main` from another branch and letting one from `hotfix/` through. `python3 test/gitlab_project.py <name> <directory>` makes a project on a GitLab to try them on. Claude Code agents built and tested the GitLab support in parallel, through the Plyline flow on this repo.
-
-To try the flow with a few agents, use [`playground/`](playground/).
-
-```bash
-python3 -m unittest discover -s test         # script tests; need git, don't touch GitHub
-python3 -m unittest discover -s playground   # playground tests
-```
+Early. The whole flow has run on this repo, and the merge queue mode on a public test repo; see [Status and tests](docs/status.md). To try the flow with a few agents, use [`playground/`](playground/).

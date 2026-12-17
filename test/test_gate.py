@@ -1,6 +1,5 @@
 """wait.py's gate. A PR that changes CI files or scripts, or makes test files lose lines, waits for a Risk line
 that says why. A PR that removes more tests than it adds, or adds a skip or only marker, waits for a person."""
-import os
 import re
 import unittest
 
@@ -284,10 +283,18 @@ class GitHubGateTest(GateTest):
         self.assertExit(r, 10, "(removed 2, added 0)")
 
     def test_a_deleted_test_file_whose_name_git_quotes_loses_its_tests(self):
-        # Windows file names can't hold the " that makes git quote a name; test_risk.py reads such names everywhere
-        if os.name != "nt":
-            head, r = self.blocked({'tests/test_"x".py': None}, start={'tests/test_"x".py': ONE_TEST})
-            self.assertExit(r, 10, '  tests/test_"x".py: test_one\n')
+        # Windows file names can't hold the " that makes git quote a name, but its commits can: git's plumbing builds
+        # them without writing the file, so this runs there too
+        app = self.git("hash-object", "-w", "--stdin", stdin="x\n")
+        test = self.git("hash-object", "-w", "--stdin", stdin=ONE_TEST)
+        tests = self.git("mktree", stdin=f'100644 blob {test}\ttest_"x".py\n')
+        without = self.git("mktree", stdin=f"100644 blob {app}\tapp.py\n")
+        with_test = self.git("mktree", stdin=f"100644 blob {app}\tapp.py\n040000 tree {tests}\ttests\n")
+        start = self.git("commit-tree", with_test, "-p", "beta", "-m", "start")
+        head = self.git("commit-tree", without, "-p", start, "-m", "change")
+        self.git("push", "-q", "origin", f"{start}:refs/heads/beta", f"{head}:refs/heads/feat")
+        r = self.wait(head, body=self.with_risk_line(head))
+        self.assertExit(r, 10, '  tests/test_"x".py: test_one\n')
 
     def test_a_test_moved_to_another_file_isnt_stopped(self):
         self.change("beta", {"test/test_a.py": TESTS})

@@ -119,8 +119,8 @@ class ScriptTest(unittest.TestCase):
         self.addCleanup(proc.kill)
         return proc
 
-    def git(self, *args, cwd=None):
-        return subprocess.run(["git", *args], cwd=cwd or self.cwd, env=self.env, check=True,
+    def git(self, *args, cwd=None, stdin=""):
+        return subprocess.run(["git", *args], cwd=cwd or self.cwd, env=self.env, check=True, input=stdin.encode("utf-8"),
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode("utf-8").strip()
 
     def make_repo(self):

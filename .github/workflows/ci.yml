@@ -14,6 +14,11 @@ jobs:
   # Changes that touch only the docs listed below can't break the flow, so they skip the tests; tests-passed still reports
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # already_tested.py reads the PRs that brought a commit and their check runs
+      checks: read
+      pull-requests: read
     outputs:
       flow: ${{ steps.diff.outputs.flow }}
     steps:
@@ -32,11 +37,17 @@ jobs:
               *) flow=true ;;
             esac
           done <<< "$files"
+          # A merge into beta usually holds the very code its PR, or the merge queue, already tested green
+          if [ "$flow" = true ] && [ "$EVENT" = push ] && python3 test/already_tested.py "$TO" tests-passed; then
+            flow=false
+          fi
           echo "flow=$flow" >> "$GITHUB_OUTPUT"
           printf 'flow=%s for:\n%s\n' "$flow" "$files"
         env:
           FROM: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           TO: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
 
   test:
     needs: changes

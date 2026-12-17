@@ -13,7 +13,7 @@ from typing import NamedTuple
 
 import plyline
 
-RISK_PATHS = ".github/ scripts/ .gitlab-ci.yml"
+RISK_PATHS = ".github/ plyline/ .gitlab-ci.yml"
 # Where the common languages and test runners keep tests
 TEST_FILES = [f":(glob)**/{name}" for name in (
     "test/**", "tests/**", "__tests__/**", "spec/**", "test_*", "*_test.*", "*_spec.*", "*.test.*", "*.spec.*",

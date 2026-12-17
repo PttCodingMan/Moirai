@@ -78,9 +78,16 @@ class BeforeMergeTest(GitLabWaitTest):
         self.assertOnlyGlab()
 
     def test_a_merge_request_that_changes_nothing_stops_before_it_is_marked_ready(self):
-        self.state(mr=mr(draft=True, title="Draft: Search", head_pipeline=pipeline("skipped")), diffs=[])
+        self.state(mr=mr(draft=True, title="Draft: Search", head_pipeline=pipeline("skipped")), diffs={"b1": []})
         self.assertExit(self.wait(env=WAIT0), 2, "PR #1 changes nothing yet")
         self.assertNotLogged("--ready")
+
+    def test_a_push_the_merge_request_doesnt_show_yet_still_counts_as_a_change(self):
+        # GitLab moves the merge request's sha only moments after a push; until then it is the start commit's
+        self.state(mr=mr(draft=True, title="Draft: Search", sha="start", head_pipeline=pipeline("skipped", "start")),
+                   diffs={"start": []}, pushed={"b1": "h2"})
+        self.assertExit(self.wait(env=WAIT0), 4, "Timed out")
+        self.assertLogged("glab mr update 1 --ready")
 
     def test_turns_auto_merge_on_once_up_to_date(self):
         self.state(mr=NOAUTO)

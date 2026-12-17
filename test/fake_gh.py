@@ -134,14 +134,15 @@ def fake_gh(a, stdin, timeout=None):
     elif re.fullmatch(r"/issues/\d+/events\?.*", path):
         out = S.get("events", [])
     elif path.startswith("/pulls/"):
-        out = {"changed_files": 1, **S["pull"]}
+        out = dict(S["pull"])
         if S.get("then"):  # the state at the next query; "top" holds state outside the PR
             nxt = S["then"].pop(0)
             S.update(nxt.pop("top", {}))
             S["pull"].update(nxt)
             save()
     elif path.startswith("/compare/beta..."):
-        out = {"behind_by": S.get("behind", 0)}
+        out = {"behind_by": S.get("behind", 0),
+               "files": S.get("files", {}).get(path.split("...", 1)[1], [{"filename": "f"}])}
     elif path.startswith("/compare/"):
         out = {"status": "ahead" if path.endswith("new") else "behind"}
     elif path.startswith("/actions/runs?head_sha="):

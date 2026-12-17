@@ -111,9 +111,9 @@ def pull_state(iid):
             "created_at": mr["created_at"], "merged_at": mr["merged_at"], "merge_commit_sha": mr["merge_commit_sha"]}
 
 
-def tip(base):
-    """The integration branch's latest commit: its sha and when it was made"""
-    commit = api(f"repository/branches/{base}")["commit"]
+def tip(branch):
+    """A branch's latest commit: its sha and when it was made"""
+    commit = api(f"repository/branches/{quote(branch, safe='')}")["commit"]
     return commit["id"], commit["committed_date"]
 
 

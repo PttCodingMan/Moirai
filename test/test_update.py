@@ -116,6 +116,15 @@ class InstallTest(UpdateTest):
         if os.name != "nt":
             self.assertTrue(all(os.access(p, os.X_OK) for p in scripts.iterdir()))
 
+    def test_installs_the_folder_readme_without_making_it_executable(self):
+        self.release("1.0.0", RULES_1, latest=True, scripts={**self.scripts("1.0.0"), "README.md": b"# plyline/\n"})
+        self.assertDone(self.install())
+        folder = self.repo / "plyline"
+        self.assertEqual((folder / "README.md").read_bytes(), b"# plyline/\n")
+        if os.name != "nt":
+            self.assertFalse(os.access(folder / "README.md", os.X_OK))
+            self.assertTrue(os.access(folder / "start.py", os.X_OK))
+
     def test_appends_the_rules_to_agents_md_keeping_what_it_held(self):
         self.release("1.0.0", RULES_1, latest=True)
         (self.repo / "AGENTS.md").write_text("# Ours\n\nKeep this.\n")

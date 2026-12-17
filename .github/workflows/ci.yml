@@ -61,14 +61,20 @@ jobs:
     needs: changes
     if: needs.changes.outputs.flow == 'true'
     runs-on: windows-latest
+    # Starting git is slow on Windows, so the tests take 8 to 9 minutes in one job; four shares take a quarter of that
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4]
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v5
-      - run: python3 -m unittest discover -s test
+      - run: python3 test/shard.py ${{ matrix.share }} 4
       # The tests replace gh; this runs the real gh.exe against this repo once, read-only
-      - run: bin/start.py
+      - if: matrix.share == 1
+        run: bin/start.py
         env:
           GH_TOKEN: ${{ github.token }}
 

@@ -86,7 +86,10 @@ def setting(name, default):
 def parse_time(text):
     """Seconds since the epoch for a timestamp such as GitHub's 2026-12-15T06:00:00Z or GitLab's 2026-12-15T06:00:00.000Z"""
     # Python 3.9's fromisoformat doesn't take Z
-    return datetime.fromisoformat(re.sub(r"Z$", "+00:00", text)).astimezone(timezone.utc).timestamp()
+    text = re.sub(r"Z$", "+00:00", text)
+    # and before 3.11 it takes a fraction of 3 or 6 digits only
+    text = re.sub(r"\.([0-9]+)", lambda m: "." + m[1][:6].ljust(6, "0"), text)
+    return datetime.fromisoformat(text).astimezone(timezone.utc).timestamp()
 
 
 def forge_of(url):

@@ -160,6 +160,57 @@ class GitHubGateTest(GateTest):
         self.change("main", {".github/workflows/ci.yml": "fixed\n"})
         self.assertExit(self.wait(self.git("rev-parse", "main"), then=[DONE]), 0, "is ready to try")
 
+    def merge_pr(self, branch, files):
+        """A PR with these changes, merged into beta with a merge commit as GitHub does; returns the merge commit"""
+        self.change(branch, files)
+        self.git("merge", "-q", "--no-ff", "-m", f"Merge pull request from {branch}", branch)
+        self.git("push", "-q", "origin", "beta")
+        return self.git("rev-parse", "HEAD")
+
+    def promote(self, files):
+        """These files in main, and main promoted into beta"""
+        self.change("main", files)
+        self.git("merge", "-q", "--no-edit", "main")
+        self.git("push", "-q", "origin", "beta")
+
+    def test_lets_in_a_sync_pr_whose_hotfix_edits_one_test_and_deletes_another(self):
+        self.promote({"test/test_a.py": "assert f(1)\nassert f(2)\n", "test/test_b.py": "assert g(1)\n"})
+        self.change("main", {"test/test_a.py": "assert f(1)\n", "test/test_b.py": None})
+        self.git("push", "-q", "origin", "main:sync")
+        self.assertExit(self.wait(self.git("rev-parse", "main"), then=[DONE]), 0, "is ready to try")
+        self.change("beta", {"other.py": "x\n"})
+        self.assertExit(self.wait(self.merge_beta("sync"), then=[DONE]), 0, "is ready to try")
+
+    def test_stops_deleting_the_test_file_of_a_pr_whose_code_stays(self):
+        self.merge_pr("feat", {"app.py": "x\n", "test/test_app.py": "assert app()\n"})
+        head = self.change("drop", {"test/test_app.py": None})
+        self.assertExit(self.wait(head), 10, "test/test_app.py (test lines removed: 1)")
+
+    def test_stops_restoring_a_test_to_mains_version_while_beta_has_newer_assertions(self):
+        self.promote({"app.py": "1\n", "test/test_app.py": "assert app() == 1\n"})
+        self.merge_pr("feat", {"app.py": "2\n", "test/test_app.py": "assert app() == 1\nassert app.cache() == 2\n"})
+        head = self.change("restore", {"test/test_app.py": "assert app() == 1\n"})
+        self.assertExit(self.wait(head), 10, "test/test_app.py (test lines removed: 1)")
+
+    def test_lets_in_a_full_revert_of_a_merge_that_never_reached_main(self):
+        self.promote({"app.py": "1\n", "test/test_app.py": "assert app() == 1\n"})
+        merge = self.merge_pr("feat", {"app.py": "2\n", "test/test_app.py": "assert app() == 2\nassert app.cache()\n",
+                                       ".github/workflows/ci.yml": "on: push\n"})
+        self.git("switch", "-q", "-c", "revert", "beta")
+        self.git("revert", "--no-edit", "-m", "1", merge)
+        self.git("push", "-q", "origin", "revert")
+        self.assertExit(self.wait(self.git("rev-parse", "HEAD"), then=[DONE]), 0, "is ready to try")
+
+    def test_stops_a_revert_when_a_later_pr_changed_one_of_its_files(self):
+        self.promote({"app.py": "1\n2\n3\n4\n5\n6\n", "test/test_app.py": "assert app()\n"})
+        merge = self.merge_pr("feat", {"app.py": "one\n2\n3\n4\n5\n6\n",
+                                       "test/test_app.py": "assert app()\nassert app.one()\n"})
+        self.merge_pr("later", {"app.py": "one\n2\n3\n4\n5\nsix\n"})
+        self.git("switch", "-q", "-c", "revert", "beta")
+        self.git("revert", "--no-edit", "-m", "1", merge)
+        self.git("push", "-q", "origin", "revert")
+        self.assertExit(self.wait(self.git("rev-parse", "HEAD")), 10, "test/test_app.py (test lines removed: 1)")
+
     def test_a_contributor_who_cant_write_to_the_repo_gets_6_first(self):
         head = self.change("feat", {".github/workflows/ci.yml": "x\n"})
         self.assertExit(self.wait(head, can_push=False), 6, "a maintainer merges it")

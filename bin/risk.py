@@ -106,13 +106,38 @@ def fetch(head, head_ref, branches):
 def pr_hits(head, head_ref, base, prod):
     """The risky changes of a PR's head, against $BASE as the PR changes it, that a person has to approve.
 
-    A file the head has as $PROD has it isn't one: a person already let that content in. So a revert of a change that
-    never reached $PROD isn't stopped, nor a PR that brings $PROD into $BASE after a hotfix.
+    Two kinds of hit file are let through, as content a person already let in, or as a change taken back whole.
     """
     tips = fetch(head, head_ref, [base, prod])
     old = plyline.run("git", "merge-base", tips[base], head).strip()
-    found = hits(old, head, paths())
-    return {path: lost for path, lost in found.items() if blob(head, path) != blob(tips[prod], path)}
+    promoted = plyline.run("git", "merge-base", tips[prod], tips[base]).strip()
+    return {path: lost for path, lost in hits(old, head, paths()).items()
+            if not from_prod(head, path, tips[prod], promoted) and not reverted(head, path, tips[prod], tips[base])}
+
+
+def from_prod(head, path, prod_tip, promoted):
+    """Whether the head brings $PROD's own change to the file, as hotfix.py's PR from $PROD into $BASE does"""
+    # $PROD having the same content isn't enough: deleting a test $PROD never had, or taking a test back to $PROD's
+    # version while $BASE has newer assertions, would pass too
+    return blob(head, path) == blob(prod_tip, path) != blob(promoted, path)
+
+
+def reverted(head, path, prod_tip, base_tip):
+    """Whether the head takes back, whole, a change to the file that reached $BASE but not $PROD.
+
+    A test goes together with the code it came with: deleting one PR's tests while its code stays is still a hit.
+    A revert of a PR that later PRs built on, a partial one, or one of a PR merged without a merge commit isn't let
+    through.
+    """
+    commits = plyline.run("git", "log", "--first-parent", "--format=%H", f"{prod_tip}..{base_tip}", "--",
+                          f":(literal){path}").split()
+    return any(blob(commit, path) != blob(prod_tip, path) and taken_back(head, commit) for commit in commits)
+
+
+def taken_back(head, commit):
+    """Whether every file the commit changed has, at head, the content it had before the commit"""
+    out = plyline.run("git", "diff", "--name-only", "-z", "--no-renames", f"{commit}^1", commit)
+    return all(blob(head, path) == blob(f"{commit}^1", path) for path in out.split("\0") if path)
 
 
 def digest(head, found):

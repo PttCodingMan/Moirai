@@ -6,7 +6,7 @@ A release is a version of `beta` promoted to `main` with a higher `VERSION` in `
 
 ## Every release
 
-1. CI passed on the commit. `tests-passed` covers Ubuntu with Python 3.9, Windows under Git Bash, and macOS with the Python the Command Line Tools ship.
+1. CI passed on the commit. `tests-passed` covers Ubuntu with Python 3.9 and Windows under Git Bash. The `macos` workflow tests with the Python the Command Line Tools ship. It stays out of `tests-passed` because macOS runners can sit in a queue for minutes, so check its run on the commit too.
 2. The release check passes on GitHub:
 
    ```bash

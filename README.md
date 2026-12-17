@@ -149,6 +149,7 @@ plyline/promote.py <commit>
 - [Settings](docs/settings.md)
 - [Design choices](docs/design.md)
 - [Limits](docs/limits.md)
+- [Releasing Plyline](docs/release.md): the checks before and after a release
 - Other setups: [merge queue](docs/merge-queue.md), [on a feature branch](docs/feature-branch.md), [with an rc branch before main](docs/rc-branch.md), [on GitLab](docs/gitlab.md), [contributions from forks](docs/forks.md), [watch workflow](docs/watch.md), [updating from Moirai or the bash scripts](docs/upgrading.md)
 
 ## Status

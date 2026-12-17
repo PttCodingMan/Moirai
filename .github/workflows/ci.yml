@@ -78,10 +78,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  # Mac users run the scripts with the Python the Command Line Tools ship, which no other job uses
+  test-macos:
+    needs: changes
+    if: needs.changes.outputs.flow == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      # The tests start the scripts as python3 from PATH, which on the runner is Homebrew's newer Python
+      - run: echo /usr/bin > "$GITHUB_PATH"
+      - run: python3 --version
+      - run: python3 -m unittest discover -s test
+
   tests-passed:
     # If this job were skipped after an upstream failure, GitHub would count it as passing
     if: always()
-    needs: [changes, test, test-windows]
+    needs: [changes, test, test-windows, test-macos]
     runs-on: ubuntu-latest
     steps:
       # Skipped tests pass only when the changes job ran and found nothing of the flow

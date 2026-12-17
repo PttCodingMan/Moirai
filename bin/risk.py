@@ -104,15 +104,16 @@ def fetch(head, head_ref, branches):
 
 
 def pr_hits(head, head_ref, base, prod):
-    """The risky changes of a PR's head, against $BASE as the PR changes it, that a person has to approve.
+    """The commit the PR's changes start from on $BASE, and the risky changes of its head that a person has to approve.
 
     Two kinds of hit file are let through, as content a person already let in, or as a change taken back whole.
     """
     tips = fetch(head, head_ref, [base, prod])
     old = plyline.run("git", "merge-base", tips[base], head).strip()
     promoted = plyline.run("git", "merge-base", tips[prod], tips[base]).strip()
-    return {path: lost for path, lost in hits(old, head, paths()).items()
-            if not from_prod(head, path, tips[prod], promoted) and not reverted(head, path, tips[prod], tips[base])}
+    return old, {path: lost for path, lost in hits(old, head, paths()).items()
+                 if not from_prod(head, path, tips[prod], promoted)
+                 and not reverted(head, path, tips[prod], tips[base])}
 
 
 def from_prod(head, path, prod_tip, promoted):
@@ -140,10 +141,19 @@ def taken_back(head, commit):
     return all(blob(head, path) == blob(f"{commit}^1", path) for path in out.split("\0") if path)
 
 
-def digest(head, found):
-    """A short hash of the files' content at head, which a person's approval names.
+def digest(old, head, found):
+    """A short hash of the PR's own changes to the files, which a person's approval names.
 
-    An update from $BASE leaves it as it is; a change to one of these files, or another file found, changes it.
+    An update from $BASE leaves it as it is, even one that changes other lines of these files; a change the PR makes
+    to one of them, or another file found, changes it.
     """
-    content = "".join(f"{path}\0{blob(head, path) or 'deleted'}\0" for path in sorted(found))
-    return hashlib.sha256(content.encode("utf-8")).hexdigest()[:8]
+    changes = [f"{path}\0{own_changes(old, head, path)}" for path in sorted(found)]
+    return hashlib.sha256("\0".join(changes).encode("utf-8")).hexdigest()[:8]
+
+
+def own_changes(old, head, path):
+    """The lines the PR adds and removes in the file, or its content at head when git shows no lines, as for a binary"""
+    diff = plyline.run("git", "diff", "-U0", "--no-renames", old, head, "--", f":(literal){path}")
+    # The file header names blobs and hunk headers line numbers, both of which an update from $BASE changes
+    hunks = diff.split("\n@@")[1:]
+    return "\n".join(hunk.partition("\n")[2] for hunk in hunks) or blob(head, path) or "deleted"

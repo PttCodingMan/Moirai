@@ -329,9 +329,9 @@ class Waiter:
         pr, head = self.pr, pull["head"]["sha"]
         if head == self.gated:
             return None
-        found = risk.pr_hits(head, self.head_ref(), self.base, self.prod)
+        old, found = risk.pr_hits(head, self.head_ref(), self.base, self.prod)
         if found:
-            digest = risk.digest(head, found)
+            digest = risk.digest(old, head, found)
             if not self.approved(digest):
                 return self.stop_risky(found, digest)
             print(f"PR #{pr}: a person approved its risky changes ({digest})")

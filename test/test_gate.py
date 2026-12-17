@@ -130,6 +130,14 @@ class GitHubGateTest(GateTest):
         self.assertEqual(self.digest(self.wait(after)), digest)
         self.assertExit(self.wait(after, then=[DONE], **self.approve(digest)), 0, "is ready to try")
 
+    def test_an_approval_still_counts_after_beta_changes_another_part_of_an_approved_file(self):
+        self.change("beta", {".github/workflows/ci.yml": "on: push\n\n\n\njobs: {}\n"})
+        before = self.change("feat", {".github/workflows/ci.yml": "on: pull_request\n\n\n\njobs: {}\n"})
+        digest = self.digest(self.wait(before))
+        self.change("beta", {".github/workflows/ci.yml": "on: push\n\n\n\njobs: {test: {}}\n"})
+        after = self.merge_beta("feat")
+        self.assertEqual(self.digest(self.wait(after)), digest)
+
     def test_a_change_to_an_approved_file_needs_a_new_approval(self):
         before = self.change("feat", {".github/workflows/ci.yml": "on: push\n"})
         digest = self.digest(self.wait(before))

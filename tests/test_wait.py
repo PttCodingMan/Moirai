@@ -1,10 +1,10 @@
 """wait: one branch at a time is merged with the latest beta, checked, and only then moves beta"""
 from pathlib import Path
 
-from support import CHECK, PYTHON, PlylineTest, git, write
+from support import CORE, PYTHON, PlylineTest, git, write
 
 # A renames f to g; D calls f; C changes the line A changes; B touches nothing the others do
-A = {"lib.py": "def g(): return 1\n", "check.py": CHECK.replace("lib.f()", "lib.g()")}
+A = {"lib.py": "def g(): return 1\n", "feature_core.py": CORE.replace("lib.f()", "lib.g()")}
 B = {"feature_b.py": "def main(): pass\n"}
 C = {"lib.py": "def f(): return 1  # tuned by C\n"}
 D = {"feature_d.py": "import lib\ndef main():\n    assert lib.f() == 1\n"}

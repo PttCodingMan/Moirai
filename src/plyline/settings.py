@@ -2,6 +2,7 @@
 import re
 from typing import List, NamedTuple
 
+from . import risk
 from .git import Git
 
 DEFAULTS = {
@@ -26,6 +27,7 @@ class Settings(NamedTuple):
     remote: str
     base: str
     checks: List[str]
+    risk_paths: List[str]
     every: float
     turn: float
     stale: float
@@ -36,7 +38,9 @@ def load(git: Git):
     def value(name):
         return git.config(f"plyline.{name}", DEFAULTS[name])
 
-    return Settings(value("remote"), value("base"), git.config_all("plyline.check"),
+    # Setting any risky path replaces the defaults, so a repo can also drop one of them
+    risk_paths = git.config_all("plyline.riskPath") or risk.RISK_PATHS
+    return Settings(value("remote"), value("base"), git.config_all("plyline.check"), risk_paths,
                     seconds(value("every")), seconds(value("turn")), seconds(value("stale")), seconds(value("timeout")))
 
 

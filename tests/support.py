@@ -24,13 +24,16 @@ if os.path.exists("SLOW"):
 if os.path.exists("FAIL"):
     print("FAIL is there")
     sys.exit(1)
-import lib
-assert lib.f() == 1, "lib.f() changed"
 for path in sorted(glob.glob("feature_*.py")):
     importlib.import_module(path[:-3]).main()
 print("all good")
 '''
-SEED = {"lib.py": "def f(): return 1\n", "check.py": CHECK, ".gitignore": ".venv/\n"}
+TESTS = ("import unittest\n\n\nclass LibTest(unittest.TestCase):\n"
+         + "".join(f"    def test_{n}(self):\n        self.assertEqual(1, 1)\n\n" for n in ("one", "two", "three")))
+JS_TESTS = "".join(f'it("{n}", () => {{\n  expect(1).toBe(1)\n}})\n\n' for n in ("adds", "subtracts"))
+CORE = "import lib\ndef main():\n    assert lib.f() == 1, 'lib.f() changed'\n"
+SEED = {"lib.py": "def f(): return 1\n", "feature_core.py": CORE, "check.py": CHECK, ".gitignore": ".venv/\n", "test_lib.py": TESTS,
+        "web/sum.test.js": JS_TESTS}
 CHECK_COMMAND = f'"{PYTHON}" check.py'
 # Tests see git as a fresh CI runner does, without the identity or settings of whoever runs them
 _EMPTY_CONFIG = Path(tempfile.mkdtemp(prefix="plyline-gitconfig-")) / "config"
@@ -122,6 +125,18 @@ class PlylineTest(unittest.TestCase):
         result = subprocess.run([PYTHON, "-m", "plyline", *args], cwd=cwd, capture_output=True, text=True,
                                 env=environ, input=input, timeout=timeout)
         return Result(result.returncode, result.stdout + result.stderr)
+
+    def approve(self, cwd, branch, answer="y"):
+        """A person runs plyline approve at a terminal and answers; there is no pseudo terminal on Windows"""
+        master, slave = os.openpty()
+        environ = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONDONTWRITEBYTECODE": "1"}
+        process = subprocess.Popen([PYTHON, "-m", "plyline", "approve", branch], cwd=cwd, env=environ, stdin=slave,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        os.close(slave)
+        os.write(master, f"{answer}\n".encode())
+        out, _ = process.communicate(timeout=120)
+        os.close(master)
+        return Result(process.returncode, out)
 
     def assertExit(self, result, code, text=None):
         self.assertEqual(result.code, code, result)

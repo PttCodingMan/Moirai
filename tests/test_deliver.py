@@ -1,8 +1,10 @@
 """deliver: what the integration branch brings, for the person who sends it on to the target branch"""
 import os
 import re
+import tempfile
+from pathlib import Path
 
-from support import BASE, EMPTY_TREE, TESTS, PlylineTest, git, write
+from support import BASE, CHECK_COMMAND, EMPTY_TREE, PYTHON, TESTS, PlylineTest, git, write
 
 WORKFLOW = {".github/workflows/ci.yml": "on: push\n"}
 DROP_THREE = TESTS.replace("    def test_three(self):\n        self.assertEqual(1, 1)\n\n", "")
@@ -19,17 +21,22 @@ class DeliverTest(PlylineTest):
         self.assertExit(self.plyline(worktree, "wait"), 0)
         return worktree
 
-    def outside(self, files, message):
-        """A commit that reaches beta without plyline wait, as a direct push does"""
+    def outside(self, files, message, merge=False):
+        """A commit that reaches beta without plyline wait, as a direct push does; with merge, a merge made by hand"""
+        tree = Path(tempfile.mkdtemp(prefix="outside-", dir=self.tmp))
         if self.SELF:
-            tree = self.tmp / "outside"
             git(self.main, "worktree", "add", "-q", str(tree), BASE)
         else:
-            tree = self.tmp / "outside"
             git(self.tmp, "clone", "-q", "-b", BASE, str(self.remote), str(tree))
         git(tree, "config", "user.name", "someone")
         git(tree, "config", "user.email", "someone@example.invalid")
-        write(tree, files, message)
+        if merge:
+            git(tree, "checkout", "-q", "-b", "by-hand")
+            write(tree, files, "work done by hand")
+            git(tree, "checkout", "-q", "-")
+            git(tree, "merge", "-q", "--no-ff", "-m", message, "by-hand")
+        else:
+            write(tree, files, message)
         if not self.SELF:
             git(tree, "push", "-q", "origin", f"HEAD:{BASE}")
         else:
@@ -51,9 +58,52 @@ class DeliverTest(PlylineTest):
         self.assertIn("Risk: the job runs the search tests", ci)
         self.assertNotRegex(ci, r"Risk: [0-9a-f]{8} ")
         self.assertIn(".github/workflows/ci.yml", ci)
-        self.assertIn("check: ", ci)
+        self.assertNotIn("check: ", ci)
+        self.assertIn(f"check set here: {CHECK_COMMAND}", out[:out.index("Redo search")])
         self.assertNotIn("[risk]", out[out.index("Redo search"):out.index("Run the new job")])
         self.assertIn("[without plyline wait]", next(l for l in out.splitlines() if "quick fix" in l))
+
+    def test_a_merge_subject_alone_doesnt_count_as_plyline_wait(self):
+        self.outside({"feature_pushed.py": "def main(): pass\n"},
+                     f"Merge pushed into {BASE}\n\nPushed straight\n\ncheck: {CHECK_COMMAND}")
+        self.outside({"feature_hand.py": "def main(): pass\n"}, f"Merge by-hand into {BASE}\n\nMerged by hand", merge=True)
+        result = self.plyline(self.main, "deliver")
+        self.assertExit(result, 0, "0 tasks, 2 commits without plyline wait")
+        lines = result.out.splitlines()
+        self.assertIn("[without plyline wait]", next(l for l in lines if "Merge pushed into" in l))
+        self.assertIn("[without plyline wait]", next(l for l in lines if "Merge by-hand into" in l))
+
+    def test_a_merge_checked_with_other_checks_than_the_readers_is_marked(self):
+        self.merge("first", {"feature_first.py": "def main(): pass\n"}, title="First task")
+        other = f'"{PYTHON}" -c pass'
+        git(self.main, "config", "plyline.check", other)
+        self.merge("second", {"feature_second.py": "def main(): pass\n"}, title="Second task")
+        git(self.main, "config", "plyline.check", CHECK_COMMAND)
+        out = self.plyline(self.main, "deliver").out
+        first, second = out[out.index("First task"):out.index("Second task")], out[out.index("Second task"):]
+        self.assertNotIn("[checks differ]", first)
+        self.assertNotIn("check: ", first)
+        self.assertIn("[checks differ]", second.splitlines()[0])
+        self.assertIn(f"check: {other}", second)
+        git(self.main, "config", "--unset-all", "plyline.check")
+        out = self.plyline(self.main, "deliver").out
+        self.assertIn("no plyline.check set here", out[:out.index("First task")])
+        self.assertNotIn("[checks differ]", out)
+        self.assertIn(f"check: {CHECK_COMMAND}", out[out.index("First task"):out.index("Second task")])
+        self.assertIn(f"check: {other}", out[out.index("Second task"):])
+
+    def test_until_ends_the_list_at_a_commit_on_the_first_parent_line(self):
+        for name in ("first", "second", "third"):
+            self.merge(name, {f"feature_{name}.py": "def main(): pass\n"}, title=f"{name.title()} task")
+            if name == "second":
+                until = git(self.store, "rev-parse", BASE)
+        result = self.plyline(self.main, "deliver", "--until", until)
+        self.assertExit(result, 0, "2 tasks")
+        self.assertIn(f"{BASE} {until[:7]} ", result.out.splitlines()[0])
+        self.assertIn("Second task", result.out)
+        self.assertNotIn("Third task", result.out)
+        inside = git(self.store, "rev-parse", f"{until}^2")
+        self.assertExit(self.plyline(self.main, "deliver", "--until", inside), 8, "first-parent line")
 
     def test_since_limits_the_list(self):
         self.merge("first", {"feature_first.py": "def main(): pass\n"}, title="First task")

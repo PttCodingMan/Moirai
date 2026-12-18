@@ -109,7 +109,7 @@ When you want to send the integration branch on, ask an agent or run:
 plyline deliver
 ```
 
-It lists each task merged since the branch forked from the remote's default branch, with its title, scope, reason, approval and the checks that ran, and marks the ones to read first. Commits that reached the branch without `plyline wait`, such as a direct push, are marked too.
+It lists each task merged since the branch forked from the remote's default branch, with its title, scope, reason and approval, and marks the ones to read first, including merges whose checks differ from yours. Commits that reached the branch without `plyline wait`, such as a direct push, are marked too.
 
 ## Limits
 

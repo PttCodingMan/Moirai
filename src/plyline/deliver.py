@@ -22,12 +22,16 @@ def default_target(git: Git):
     return found[1] if found else None
 
 
+def commit_of(git: Git, name):
+    found = git.run("rev-parse", "--verify", "-q", f"{name}^{{commit}}", check=False)
+    if found.returncode:
+        raise Stop(8, f"{name} isn't a commit this repo has")
+    return found.stdout.strip()
+
+
 def start_point(git: Git, base, base_sha, since, into):
     if since:
-        found = git.run("rev-parse", "--verify", "-q", f"{since}^{{commit}}", check=False)
-        if found.returncode:
-            raise Stop(8, f"{since} isn't a commit this repo has")
-        return found.stdout.strip(), since[:12]
+        return commit_of(git, since), since[:12]
     target = into or default_target(git)
     if target is None:
         raise Stop(8, f"can't tell which branch {base} is delivered to; pass --into <branch> or --since <commit>")
@@ -66,24 +70,29 @@ def entry(git: Git, settings: Settings, commit):
     subject, _, body = git.message(commit).partition("\n")
     hits = list(marks(git, settings, commit).values())
     flag = "  [risk]" if hits else ""
-    merged = MERGE_SUBJECT.match(subject)
+    found = fields(body)
+    parents = git.out("log", "-1", "--format=%P", commit).split()
+    # wait always merges with two parents and records the checks it ran; a subject alone is easy to write by hand
+    merged = MERGE_SUBJECT.match(subject) if len(parents) == 2 and found.get("check") else None
     lines = []
     if merged:
         title = next((line for line in body.splitlines() if line.strip()), merged[1])
-        lines.append(f"{commit[:7]} {title} ({merged[1]}){flag}")
-        found = fields(body)
+        checks = found.get("check", [])
+        differ = "  [checks differ]" if settings.checks and checks != settings.checks else ""
+        lines.append(f"{commit[:7]} {title} ({merged[1]}){differ}{flag}")
         lines += [f"    scope: {scope}" for scope in found.get("scope", [])]
         # The digest told the agent which changes the reason covers; it tells the person nothing
         lines += [f"    Risk: {reason.partition(' ')[2]}" for reason in found.get("risk", [])]
         lines += [f"    approved: {approved}" for approved in found.get("approved", [])]
-        lines += [f"    check: {check}" for check in found.get("check", [])]
+        if checks != settings.checks:
+            lines += [f"    check: {check}" for check in checks]
     else:
         lines.append(f"{commit[:7]} [without plyline wait] {subject}{flag}")
     lines += [f"    {hit}" for hit in hits]
     return bool(merged), lines
 
 
-def deliver(git: Git, settings: Settings, base, since=None, into=None):
+def deliver(git: Git, settings: Settings, base, since=None, into=None, until=None):
     base_ref = f"refs/heads/{base}"
     base_sha = git.remote_sha(base_ref)
     if base_sha is None:
@@ -91,6 +100,13 @@ def deliver(git: Git, settings: Settings, base, since=None, into=None):
     git.fetch(base_ref)
     start, described = start_point(git, base, base_sha, since, into)
     commits = git.out("rev-list", "--reverse", "--first-parent", f"{start}..{base_sha}").split()
+    end = base_sha
+    if until:
+        end = commit_of(git, until)
+        if end not in commits:
+            raise Stop(8, f"{until} isn't on {base}'s first-parent line since {described}, so no entry of the list"
+                          f" ends there; pass one of the commits deliver lists, such as a task's merge commit")
+        commits = commits[:commits.index(end) + 1]
     if not commits:
         print(f"{base} {base_sha[:7]} has nothing to deliver since {described}")
         return
@@ -100,6 +116,11 @@ def deliver(git: Git, settings: Settings, base, since=None, into=None):
     counts = [f"{tasks} task{'' if tasks == 1 else 's'}"]
     if around:
         counts.append(f"{around} commit{'' if around == 1 else 's'} without plyline wait")
-    print(f"{base} {base_sha[:7]} since {described}: {', '.join(counts)}")
+    print(f"{base} {end[:7]} since {described}: {', '.join(counts)}")
+    # Checks the reader trusts; a merge that ran others lists them, so a check loosened to get a task through shows
+    if settings.checks:
+        print("\n".join(f"check set here: {command}" for command in settings.checks))
+    else:
+        print("no plyline.check set here, so each merge lists the checks it ran")
     for _, lines in entries:
         print("\n".join(f"  {line}" for line in lines))

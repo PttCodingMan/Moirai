@@ -56,6 +56,7 @@ def build_parser():
     send.add_argument("--base", help="the integration branch, instead of plyline.base")
     send.add_argument("--into", help="the branch it goes to, instead of the remote's default branch")
     send.add_argument("--since", help="list from this commit instead of where the base forked from --into")
+    send.add_argument("--until", help="list up to and including this commit instead of up to the tip")
     return parser
 
 
@@ -105,7 +106,7 @@ def main(argv=None):
         elif args.command == "wait":
             return wait.run(git, settings)
         elif args.command == "deliver":
-            deliver.deliver(git, settings, args.base or settings.base, args.since, args.into)
+            deliver.deliver(git, settings, args.base or settings.base, args.since, args.into, args.until)
         return 0
     except Stop as stop:
         print(stop.message, file=sys.stderr if stop.code else sys.stdout)

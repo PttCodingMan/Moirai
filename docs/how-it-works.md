@@ -9,7 +9,7 @@ Everything the agents share lives in refs on the remote, `plyline.remote`, or in
 | Ref | What it holds |
 |---|---|
 | `refs/heads/<branch>` | The task's branch |
-| `refs/plyline/work/<branch>` | The task's record: a commit whose message holds its title, scope, integration branch, status and reason |
+| `refs/plyline/work/<branch>` | The task's record: a commit whose message holds its title, scope, integration branch, status and reason. `wait` merges into the integration branch it names, and merges no branch without a record |
 | `refs/plyline/lock/<base>` | The lock of an integration branch, held by the task merging into it |
 | `refs/plyline/approved/<branch>` | A person's approval of the tests a task loses |
 

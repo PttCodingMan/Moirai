@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      # Users install a version by its tag, so each version on main gets one
+      # The tag marks the commit each version was built from, so each version on main gets one
       - name: Publish VERSION as a release unless it already is one
         env:
           GH_TOKEN: ${{ github.token }}
@@ -22,3 +22,19 @@ jobs:
           else
             gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
           fi
+
+  pypi:
+    needs: release
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      # Trusted publishing proves the upload comes from this workflow with an OIDC token, so the repo holds no PyPI token
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m pip install build && python3 -m build
+      # A rerun finds the version already uploaded, and PyPI refuses the same file twice
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true

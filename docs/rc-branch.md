@@ -1,6 +1,6 @@
 # With an rc branch before main (optional)
 
-Part of the [Plyline](../README.md) docs.
+Part of the [GitHub and GitLab flow](forge.md) docs.
 
 Use this when people should make the last step into `main` themselves. Agents' PRs go into `beta` as usual, and `promote.py` puts a version of `beta` that a person tried into `rc`, the release candidate. When `rc` is ready, a person opens an ordinary PR from `rc` to `main`. Plyline runs on `beta` and `rc`, and `main` keeps a process of your own.
 

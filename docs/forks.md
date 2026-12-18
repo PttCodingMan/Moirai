@@ -1,6 +1,6 @@
 # Contributions from forks
 
-Part of the [Plyline](../README.md) docs.
+Part of the [GitHub and GitLab flow](forge.md) docs.
 
 Someone without write access works from a clone of their fork, with the original repo as a second remote; `gh repo fork --clone` sets this up. `start.py` branches from the original repo's `beta`, pushes to the fork and opens the PR in the original repo. `wait.py` marks the PR ready and ends with 6, because only someone with write access can merge it.
 

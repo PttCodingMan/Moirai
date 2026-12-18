@@ -1,6 +1,6 @@
 # Trying and promoting
 
-Part of the [Plyline](../README.md) docs.
+Part of the [GitHub and GitLab flow](forge.md) docs.
 
 Try a version of `beta`. If it passes, promote that commit:
 

@@ -7,35 +7,29 @@
 
 # Plyline
 
-A collaboration flow for several AI agents developing in the same repo at once.
+A flow for several AI agents developing in the same repo at once, with nothing but git.
 
-- **Agents don't block each other or wait for you.** Each agent opens its own PR, and once CI passes, the PR merges into `beta` by itself. Nobody waits for a review PR by PR. Only a PR that removes more tests than it adds, or skips some, waits for your approval first.
-- **Everything meets on `beta`.** Every change is tested together with what's already there, so `beta` always holds all the agents' work combined.
-- **You review once, not once per PR.** With eight features in flight, the usual way is eight PR reviews plus one more check after they are combined. Here you try and review one version of `beta`, already merged and passing CI, and promote that exact commit to `main`.
+- **Agents don't block each other or wait for you.** Each agent works on its own branch. When its task is done, `plyline wait` merges it into the integration branch, `beta` by default, as soon as your checks pass on the merge. Only a task that removes more tests than it adds, or skips some, waits for your approval first.
+- **Everything meets on the integration branch.** Each task is merged with everything merged before it and checked there, one at a time, so the branch always holds all the agents' work combined.
+- **You review once, not once per task.** When the integration branch is ready to go on, `plyline deliver` lists what it brings and marks the changes to read first, such as removed tests and changed CI files.
 
-There is no service to install or deploy. Plyline uses GitHub's own branch rules and auto-merge, plus eight Python scripts and a rules file that live in your repo. Most of it also runs on GitLab; see [Supported platforms](#supported-platforms).
+Plyline needs no GitHub or GitLab, no rulesets, no CI and no files in your repo. Its settings live in git config, and what the agents share, such as who works on what and who is merging, lives in refs on your remote, or in the repo itself when there is no remote. It runs on Linux, macOS and Windows.
+
+If you run the older flow built on pull requests, branch rules and CI, it still works; see [GitHub and GitLab flow](docs/forge.md).
 
 ## Why
 
-Two PRs can each be green and still break when combined. Without Plyline both merge, and every agent after that builds on a broken `main`. With Plyline the second PR is retested on top of the first before it merges:
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/compare-dark.svg">
-    <img src="docs/compare-light.svg" width="1000" alt="Without Plyline: PR A renames f to g, PR B still calls f, both are green and both merge into main; main breaks, every agent builds on it, and nobody owns the fix. With Plyline: A merges into beta, B falls behind, wait.py updates and retests it, it turns red, B's agent fixes it, and a person promotes a tried version of beta to main">
-  </picture>
-</p>
+Two branches can each pass their tests and still break when combined. Without Plyline both merge, and every agent after that builds on a broken branch. With Plyline the second task is merged with the first and checked before the integration branch moves, so its agent finds the break and fixes it.
 
 | | Without Plyline | With Plyline |
 |---|---|---|
-| Who is doing what | Agents work blind and often pick the same task | A draft PR comes first; `start.py` lists scopes and statuses and marks stalled PRs |
-| Integration | Each PR merges once it is green on its own; together they may break | A PR must be up to date with `beta` and pass there, one at a time |
-| Broken trunk | Nobody owns it | The agent that caused it opens a fix PR and keeps at it until `beta` is green |
-| When an agent is stuck | It waits for a person to look | `wait.py` exit codes tell it what to do next |
-| Human review of N features | N PR reviews, plus a check of the combined result | One review of the combined version, after CI passes |
-| What reaches `main` | Whatever merged last | The commit a person tried and promoted |
+| Who is doing what | Agents work blind and often pick the same task | `plyline start` registers each task before any code; `plyline list` shows scopes, statuses and stalled tasks |
+| Integration | Each branch merges once it passes on its own; together they may break | Each task is merged with the latest integration branch and checked there, one at a time |
+| Broken integration branch | Nobody owns it | The branch moves only to a merge that passed; a task that fails stays on its own branch for its agent to fix |
+| When an agent is stuck | It waits for a person to look | `plyline wait` ends with an exit code that tells it what to do next |
+| Human review of N features | N reviews, plus a check of the combined result | One review of the combined version, with the changes to read first marked |
 
-Without Plyline, a person reviews each PR and then checks the combined result once more. With Plyline, a person reviews only the combined version:
+Without Plyline, a person reviews each branch and then checks the combined result once more. With Plyline, a person reviews only the combined version:
 
 <p align="center">
   <picture>
@@ -48,110 +42,93 @@ With one feature at a time there is nothing to combine, so Plyline saves no revi
 
 ## How it works
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/model-dark.svg">
-    <img src="docs/model-light.svg" width="1000" alt="Plyline flow: an agent opens a draft PR before writing code, on a branch from the latest green beta; when done, the waiting PRs are brought up to date with beta one at a time and each merges automatically once CI passes; if beta turns red after a merge, the agent opens a fix PR, reruns the failed jobs once and reverts if they fail again; a person tries it and promotes it to main">
-  </picture>
-</p>
-
-The name comes from plying yarn: single strands are spun one by one, then twisted together into one yarn that is stronger than any of them. Each stage has its counterpart:
+The name comes from plying yarn: single strands are spun one by one, then twisted together into one yarn that is stronger than any of them.
 
 | Stage | In yarn | Here |
 |---|---|---|
-| **Spin** | Each single strand is spun on its own | Each agent opens a draft PR before writing code. The PR registers the work and states its scope and status |
-| **Ply** | The strands are twisted together, one turn at a time | The PR is brought up to date with `beta`, tested, and merged automatically, one at a time |
-| **Wind** | A finished length is wound off, ready for use | A person tries a chosen version and only then lets it into `main` |
+| **Spin** | Each single strand is spun on its own | `plyline start` registers the task with its title and scope, creates its branch from the integration branch and opens a worktree for it. The agent works there and keeps its status up to date |
+| **Ply** | The strands are twisted together, one turn at a time | `plyline wait` takes the integration branch's lock, merges the task with the latest integration branch, runs your checks on the merge, and moves the branch to that merge only if they pass |
+| **Deliver** | A finished length is wound off, ready for use | `plyline deliver` lists what the integration branch brings. Sending it on, such as a pull request into `main`, is up to your team |
 
-## Supported platforms
+Only one task merges into an integration branch at a time, and each waits for the lock in turn. The integration branch only ever receives merges that passed the checks on top of it. That holds as long as everyone merges through `plyline wait` and nobody changes the checks: Plyline runs on your machine and can't stop anyone who goes around it. [How it works](docs/how-it-works.md) has the details.
 
-| Platform | Scripts | Notes |
-|---|---|---|
-| GitHub | All | Private repos need GitHub Pro or higher for the branch rules |
-| GitLab, Free tier or higher, on gitlab.com or your own instance | All but `watch.py` | Agents tell a person what `watch.py` would. Merge requests from forks don't work there yet. See [On GitLab](docs/gitlab.md) |
+## Install
 
-Other platforms, such as Azure DevOps and Bitbucket, aren't supported.
+Python 3.9 or later and git 2.31 or later. With [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/):
 
-## Quick start
+```bash
+uv tool install git+https://github.com/plyline-flow/Plyline@beta
+pipx install git+https://github.com/plyline-flow/Plyline@beta
+```
 
-You need:
+Either gives you a `plyline` command.
 
-- Python 3.9 or later as `python3`, and the [GitHub CLI](https://cli.github.com/) (`gh`), logged in
-- An integration branch, `beta` by default. If you don't have one: `git push origin main:beta`
-- CI on GitHub Actions for pull requests to `beta` and `main` and for pushes to `beta`, with one check, `tests-passed`, that passes only when every test does. Copy the job from [Requirements](docs/setup.md#requirements); without its `if: always()`, a red PR can merge
+## Set up a repo
 
-1. Install the scripts and the rules. In the root of your repo, run:
+In the repo, name the integration branch and the checks every merge must pass:
 
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/plyline-flow/Plyline/main/bin/update.py | python3 -
-   ```
+```bash
+plyline init --base beta --check "npm run lint" --check "npm test"
+```
 
-   The scripts go into `plyline/`, and the rules for your agents go at the end of `AGENTS.md`, or of `CLAUDE.md` if you only have that one. Commit them yourself.
-2. Protect `beta` and `main` and turn on auto-merge. Check what it will do first, then apply it:
+The integration branch has to exist first. If you don't have one: `git push origin main:beta`. Agents in worktrees of one clone with no remote can keep everything in the repo itself with `--remote .`.
 
-   ```bash
-   plyline/setup.py --dry-run
-   plyline/setup.py
-   ```
+The checks run on the merge, in a worktree Plyline keeps on your machine. To have CI decide instead, see [CI as a check](docs/ci.md). [Commands and settings](docs/commands.md) lists every setting.
 
-   After that nobody can push to `beta` or `main` directly, you included.
-3. Give your agents tasks. The rules tell them the rest.
+## Tell your agents
 
-[Requirements and setup](docs/setup.md) has the details: Windows, the full CI job, how to undo the setup, and how to update.
+`plyline rules` prints the rules agents follow. Put one line in your global agent instructions, for example in `~/.claude/CLAUDE.md`:
+
+> In a repo where `git config plyline.check` is set, run `plyline rules` first and follow them.
+
+The rules then match the installed version. After that, give your agents tasks; the rules tell them the rest.
 
 ## Day to day
 
 Each agent works like this:
 
 ```bash
-plyline/start.py                                     # see beta's CI and who is working on what
-plyline/start.py feat/search "Redo search" "search"  # start: new worktree and draft PR
-cd ../<repo>-worktrees/feat-search                    # work here from now on
+plyline list                                       # who is doing what; stalled tasks; who is merging
+plyline start feat/search "Redo search" "search"   # register the task, open its worktree
+cd ../<repo>-worktrees/feat-search                  # work here from now on
 
-# ... code, test, push ...
-plyline/pr-line.py 123 Status "writing tests"        # update the status, at least hourly when there is nothing to push
+# ... code, test, commit, push ...
+plyline status "writing tests"                     # update the status, at least hourly when there is nothing to push
 
-plyline/wait.py 123                                  # done: mark ready, queue the merge, wait until it can be tried
+plyline wait                                       # done: merge once the checks pass on the merge
 ```
 
-`wait.py` keeps the PR up to date with `beta`, lets it merge once CI passes, and ends with an exit code that tells the agent what to do next, such as fixing its PR or a `beta` it turned red. See [For agents](docs/agents.md).
+`plyline wait` ends with an exit code that tells the agent what to do next, such as fixing a check that failed on the merge or resolving a conflict. A task that changes risky files, such as CI files or the checks' own scripts, needs a reason from its agent first, and one that loses tests needs your approval: run `plyline approve <branch>` at a terminal. See [Commands and settings](docs/commands.md).
 
-You try a version of `beta`. If it passes, promote that commit:
+When you want to send the integration branch on, ask an agent or run:
 
 ```bash
-plyline/promote.py <commit>
+plyline deliver
 ```
 
-`promote.py` lists the changes going into `main` and marks the ones to read first, such as changes to CI files and removed tests. You can also ask an agent to promote; it shows you the list and waits for your yes. See [Trying and promoting](docs/promote.md). When `main` breaks while `beta` holds changes nobody has tried, make a [hotfix](docs/hotfix.md).
+It lists each task merged since the branch forked from the remote's default branch, with its title, scope, reason, approval and the checks that ran, and marks the ones to read first. Commits that reached the branch without `plyline wait`, such as a direct push, are marked too.
 
 ## Limits
 
 - One review means fewer rounds, not less code.
-- Agents using your account can still touch `main`.
-- The checks work only while `wait.py` runs.
-- Anyone who can write to the repo can approve.
+- Plyline can't stop anyone who goes around it.
+- Checks run on the machine that runs `plyline wait`, one merge at a time.
+- An agent writes its own reasons, and nothing but the rules stops it from approving its own task.
 - Most weakened tests are only recorded.
 - Test settings in files that hold other settings aren't checked by default.
-- Some reverts need a Risk line or an approval too.
 - Problems without tests go unnoticed.
 - Numbered files such as database migrations collide.
-- One account runs about 10 agents at the default `EVERY`.
 
-[Limits](docs/limits.md) explains each one and what to do about it.
+[How it works](docs/how-it-works.md#limits) explains each one and what to do about it.
 
 ## Docs
 
-- [Requirements and setup](docs/setup.md)
-- [For agents: start.py and wait.py](docs/agents.md), with every exit code
-- [Trying and promoting](docs/promote.md)
-- [Hotfix](docs/hotfix.md)
-- [How wait.py checks CI files and tests](docs/checks.md)
-- [Settings](docs/settings.md)
-- [Design choices](docs/design.md)
-- [Limits](docs/limits.md)
-- [Releasing Plyline](docs/release.md): the checks before and after a release
-- Other setups: [merge queue](docs/merge-queue.md), [on a feature branch](docs/feature-branch.md), [with an rc branch before main](docs/rc-branch.md), [on GitLab](docs/gitlab.md), [contributions from forks](docs/forks.md), [watch workflow](docs/watch.md), [updating from Moirai or the bash scripts](docs/upgrading.md)
+- [Commands and settings](docs/commands.md), with every exit code
+- [How it works](docs/how-it-works.md): design choices and limits
+- [CI as a check](docs/ci.md): letting GitHub Actions or GitLab CI decide
+- [GitHub and GitLab flow](docs/forge.md): the older flow on pull requests, branch rules and CI, and how to switch from it
+- [Status and tests](docs/status.md)
 
 ## Status
 
-Early. The whole flow has run on this repo, and the merge queue mode on a public test repo; see [Status and tests](docs/status.md). To try the flow with a few agents, use [`playground/`](playground/).
+Early. The `plyline` command is tested with real git repos on Linux, macOS and Windows, and has run against a repo on GitHub and one on GitLab; see [Status and tests](docs/status.md).

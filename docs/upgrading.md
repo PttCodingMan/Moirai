@@ -1,6 +1,6 @@
 # Updating from older versions
 
-Part of the [Plyline](../README.md) docs.
+Part of the [GitHub and GitLab flow](forge.md) docs.
 
 Plyline was called Moirai up to version 0.3.0, and before 0.1.0 its scripts were bash scripts (`scripts/*.sh`). To update from either:
 

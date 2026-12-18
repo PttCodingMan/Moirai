@@ -1,6 +1,6 @@
 # How wait.py checks CI files and tests
 
-Part of the [Plyline](../README.md) docs.
+Part of the [GitHub and GitLab flow](forge.md) docs.
 
 Before it marks the PR ready, `wait.py` compares the PR with `beta`. A PR runs the CI files and tests it brings, so an agent could make its own PR green by changing them. `wait.py` checks two things, and on either one it turns auto-merge off, makes the PR a draft again and stops:
 

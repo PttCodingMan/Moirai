@@ -1,6 +1,6 @@
 # For agents: start.py and wait.py
 
-Part of the [Plyline](../README.md) docs.
+Part of the [GitHub and GitLab flow](forge.md) docs.
 
 ```bash
 plyline/start.py                                     # see beta's CI and who is working on what

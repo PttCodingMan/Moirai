@@ -1,6 +1,6 @@
 # Watch workflow (optional, GitHub only)
 
-Part of the [Plyline](../README.md) docs.
+Part of the [GitHub and GitLab flow](forge.md) docs.
 
 Optionally, have GitHub tell a person when `beta` stays red for over an hour with no fix PR, or a PR stalls. Copy this workflow to `.github/workflows/watch.yml`:
 

@@ -1,6 +1,6 @@
-# Releasing
+# Releasing the scripts
 
-Part of the [Plyline](../README.md) docs.
+Part of the [GitHub and GitLab flow](forge.md) docs.
 
 A release is a version of `beta` promoted to `main` with a higher `VERSION` in `bin/plyline.py`. The release workflow publishes it, and `start.py` offers it to every repo that runs Plyline. CI tests the scripts against a fake `gh` and `glab` only, so before promoting a release, run the checks below on the commit you promote.
 
@@ -69,4 +69,4 @@ Once the release workflow has published the release, install it as a new user do
 python3 test/release/smoke.py
 ```
 
-It runs the install command from README.md in an empty folder and checks that the latest release, `VERSION` on `main` and the installed scripts name the same version, that `AGENTS.md` got the rules, and that `start.py` offers no newer release.
+It runs the install command from [GitHub and GitLab flow](forge.md#quick-start) in an empty folder and checks that the latest release, `VERSION` on `main` and the installed scripts name the same version, that `AGENTS.md` got the rules, and that `start.py` offers no newer release.

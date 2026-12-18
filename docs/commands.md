@@ -79,6 +79,20 @@ A target that shares no history with the integration branch has no fork point, s
 
 Sending the branch on, such as opening a pull request into `main`, is up to your team's own process. The rules tell agents to pass the whole list on and never to merge it themselves.
 
+## Undoing a task
+
+Each task lands on the integration branch as one merge commit, the sha `plyline deliver` prints for it, so one revert takes the whole task back out. Make the revert a task of its own, so it reaches the integration branch through the checks like any other change:
+
+```bash
+plyline start revert-search "Revert: Redo search" "undo feat/search"
+cd ../<repo>-worktrees/revert-search
+git revert -m 1 <merge commit>    # -m 1 keeps the integration branch's side of the merge
+git push
+plyline wait
+```
+
+Git counts the commits of a reverted merge as merged, so merging the same branch again would bring nothing back. Plyline deletes a task's branch when it merges and later changes come as new tasks, so this rarely comes up. To bring reverted work back, revert the revert.
+
 ## Settings
 
 Settings live in git config, so they stay out of the repo's files. Set a value for every repo with `git config --global`.

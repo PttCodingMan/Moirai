@@ -25,7 +25,7 @@ plyline deliver                                    # what the integration branch
 
 `plyline drop` deletes the task's branch and record on the remote. Remove the worktree afterwards from outside it with `git worktree remove <worktree>`.
 
-`plyline init` writes `--base`, `--check` and `--remote` into `plyline.base`, `plyline.check` and `plyline.remote`, then prints every `plyline.*` setting. `--check` replaces every check set before.
+`plyline init` writes `--base`, `--check` and `--remote` into `plyline.base`, `plyline.check` and `plyline.remote`, then prints every `plyline.*` setting. `--check` replaces every check set before. The first `plyline init` in a repo, while no `plyline.*` setting exists yet, also writes a section between `<!-- plyline:start -->` and `<!-- plyline:end -->` that points agents to `plyline rules`. It goes at the end of `AGENTS.md` and `CLAUDE.md` at the root of the repo, whichever exist, or into a new `AGENTS.md`, and skips a `CLAUDE.md` that imports `@AGENTS.md`. Later runs only rewrite the section where it already is, so a deleted section stays deleted until you pass `--rules`. `init` runs no git command: commit the section or delete it yourself, as [Tell your agents](../README.md#tell-your-agents) describes.
 
 ## What wait does
 

@@ -2,8 +2,9 @@
 import argparse
 import sys
 from importlib import resources
+from pathlib import Path
 
-from . import VERSION, approval, deliver, settings as settings_module, tasks, wait
+from . import VERSION, agent_section, approval, deliver, settings as settings_module, tasks, wait
 from .errors import Stop
 from .git import Git, GitError
 
@@ -27,6 +28,8 @@ def build_parser():
     init.add_argument("--base", help="the integration branch tasks merge into")
     init.add_argument("--check", action="append", default=[], help="a command the merge must pass; repeat for more")
     init.add_argument("--remote", help='where the refs live: a remote name, or "." for this repo itself')
+    init.add_argument("--rules", action="store_true",
+                      help="add the section that points agents to plyline rules, even if it was deleted")
 
     commands.add_parser("rules", help="print the rules agents follow")
 
@@ -55,6 +58,8 @@ def build_parser():
 
 
 def init(git: Git, args):
+    # Only the first init adds the section, so deleting it is how a person says they don't want it
+    first = not git.run("config", "--get-regexp", r"^plyline\.", check=False).stdout.strip()
     if args.base:
         git.run("config", "plyline.base", args.base)
     if args.remote:
@@ -65,6 +70,11 @@ def init(git: Git, args):
             git.run("config", "--add", "plyline.check", command)
     for line in git.out("config", "--get-regexp", r"^plyline\.").splitlines():
         print(line)
+    changed = agent_section.update(Path(git.out("rev-parse", "--show-toplevel")), add=first or args.rules)
+    if changed:
+        print(f"\nWrote the section that points agents to `plyline rules` into {' and '.join(changed)}.")
+        print("To keep it, commit it: agents in task worktrees see it once it is on the integration branch.")
+        print("To leave it out, delete it. plyline init adds it again only with --rules.")
 
 
 def main(argv=None):

@@ -1,0 +1,87 @@
+"""plyline <command>: the one entry point, the same on Linux, macOS and Windows"""
+import argparse
+import sys
+from importlib import resources
+
+from . import VERSION, settings as settings_module, tasks, wait
+from .errors import Stop
+from .git import Git, GitError
+
+# Exit code for anything plyline itself can't do, so an agent never mistakes it for a red check (2)
+FAILED = 8
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"plyline: {message}", file=sys.stderr)
+        raise SystemExit(FAILED)
+
+
+def build_parser():
+    parser = Parser(prog="plyline", description="Several agents, one integration branch, one merge at a time.")
+    parser.add_argument("--version", action="version", version=f"plyline {VERSION}")
+    commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
+
+    init = commands.add_parser("init", help="write this repo's settings into git config")
+    init.add_argument("--base", help="the integration branch tasks merge into")
+    init.add_argument("--check", action="append", default=[], help="a command the merge must pass; repeat for more")
+    init.add_argument("--remote", help='where the refs live: a remote name, or "." for this repo itself')
+
+    commands.add_parser("rules", help="print the rules agents follow")
+
+    start = commands.add_parser("start", help="register a task and open a worktree for it")
+    start.add_argument("branch")
+    start.add_argument("title")
+    start.add_argument("scope")
+    start.add_argument("--base", help="merge into this branch instead of plyline.base")
+
+    status = commands.add_parser("status", help="update the status of the task in this worktree")
+    status.add_argument("text")
+
+    commands.add_parser("drop", help="give up the task in this worktree: delete its branch and record")
+    commands.add_parser("list", help="show who is doing what, and which tasks stalled")
+    commands.add_parser("wait", help="merge the task in this worktree into its base once the checks pass")
+    return parser
+
+
+def init(git: Git, args):
+    if args.base:
+        git.run("config", "plyline.base", args.base)
+    if args.remote:
+        git.run("config", "plyline.remote", args.remote)
+    if args.check:
+        git.run("config", "--unset-all", "plyline.check", check=False)
+        for command in args.check:
+            git.run("config", "--add", "plyline.check", command)
+    for line in git.out("config", "--get-regexp", r"^plyline\.").splitlines():
+        print(line)
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    try:
+        if args.command == "rules":
+            print(resources.files("plyline").joinpath("rules.md").read_text(encoding="utf-8"))
+            return 0
+        settings = settings_module.load(Git("."))
+        git = Git(".", settings.remote)
+        if args.command == "init":
+            init(git, args)
+        elif args.command == "start":
+            tasks.start(git, settings, args.branch, args.title, args.scope, args.base or settings.base)
+        elif args.command == "status":
+            tasks.set_status(git, tasks.current_task(git), status=args.text)
+        elif args.command == "drop":
+            tasks.drop(git, tasks.current_task(git))
+        elif args.command == "list":
+            tasks.list_tasks(git, settings)
+        elif args.command == "wait":
+            return wait.run(git, settings)
+        return 0
+    except Stop as stop:
+        print(stop.message, file=sys.stderr if stop.code else sys.stdout)
+        return stop.code
+    except (GitError, ValueError) as error:
+        print(f"plyline failed: {error}", file=sys.stderr)
+        return FAILED

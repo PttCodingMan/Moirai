@@ -1,0 +1,215 @@
+"""Shared setup for the tests of the plyline package: real git, a bare repo as the remote, nothing on the network."""
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "src"
+PYTHON = sys.executable
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+# Fails while a file named FAIL exists, sleeps as many seconds as a file named SLOW says, and imports every feature_*.py
+# so that two branches can work alone and break together
+CHECK = '''import glob, importlib, os, sys, time
+sys.path.insert(0, os.getcwd())
+if os.path.exists("SLOW"):
+    time.sleep(float(open("SLOW").read()))
+if os.path.exists("FAIL"):
+    print("FAIL is there")
+    sys.exit(1)
+import lib
+assert lib.f() == 1, "lib.f() changed"
+for path in sorted(glob.glob("feature_*.py")):
+    importlib.import_module(path[:-3]).main()
+print("all good")
+'''
+SEED = {"lib.py": "def f(): return 1\n", "check.py": CHECK, ".gitignore": ".venv/\n"}
+CHECK_COMMAND = f'"{PYTHON}" check.py'
+# Short enough for the tests to run quickly, long enough for a slow Windows runner to renew the lock in time
+FAST = {"plyline.every": "0.2", "plyline.turn": "4", "plyline.timeout": "120"}
+
+
+def _remove_read_only(func, path, _):
+    # git marks its object files read-only, and Windows won't delete read-only files
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
+
+
+class Result:
+    def __init__(self, code, out):
+        self.code, self.out = code, out
+
+    def __repr__(self):
+        return f"exit {self.code}\n{self.out}"
+
+
+def git(cwd, *args, check=True, env=None):
+    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True,
+                            env={**os.environ, **(env or {})})
+    if check and result.returncode:
+        raise AssertionError(f"git {' '.join(args)} failed in {cwd}:\n{result.stderr}")
+    return result.stdout.strip()
+
+
+def identify(path, name="agent"):
+    git(path, "config", "user.name", name)
+    git(path, "config", "user.email", f"{name}@example.invalid")
+
+
+def write(path, files, message):
+    """Writes or, for None, deletes the files, and commits them"""
+    for name, text in files.items():
+        target = Path(path) / name
+        if text is None:
+            target.unlink()
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+    git(path, "add", "-A")
+    git(path, "commit", "-q", "-m", message)
+    return git(path, "rev-parse", "HEAD")
+
+
+class PlylineTest(unittest.TestCase):
+    """A remote with beta on it, and helpers to run plyline in clones and worktrees of it"""
+    SELF = False  # True: no remote, everything happens in one repo with plyline.remote set to "."
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="plyline-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, onerror=_remove_read_only)
+        self.remote = self.tmp / "remote.git"
+        seed = self.tmp / "seed"
+        git(self.tmp, "init", "-q", "-b", "main", str(seed))
+        identify(seed, "seed")
+        write(seed, SEED, "seed")
+        git(seed, "branch", "beta")
+        if self.SELF:
+            # The person's own repo: main checked out, beta only a branch, agents in worktrees of it
+            self.main = seed
+            self.configure(self.main, {"plyline.remote": "."})
+        else:
+            git(self.tmp, "clone", "-q", "--bare", str(seed), str(self.remote))
+            self.main = self.clone("main")
+
+    def configure(self, path, extra=None):
+        settings = {"plyline.base": "beta", "plyline.check": CHECK_COMMAND, **FAST, **(extra or {})}
+        for key, value in settings.items():
+            git(path, "config", key, value)
+
+    def clone(self, name, extra=None):
+        """Another machine: its own clone of the remote, with plyline set up"""
+        path = self.tmp / name
+        git(self.tmp, "clone", "-q", str(self.remote), str(path))
+        identify(path, name)
+        self.configure(path, extra)
+        return path
+
+    def plyline(self, cwd, *args, env=None, input=None, timeout=300):
+        environ = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONDONTWRITEBYTECODE": "1", **(env or {})}
+        result = subprocess.run([PYTHON, "-m", "plyline", *args], cwd=cwd, capture_output=True, text=True,
+                                env=environ, input=input, timeout=timeout)
+        return Result(result.returncode, result.stdout + result.stderr)
+
+    def assertExit(self, result, code, text=None):
+        self.assertEqual(result.code, code, result)
+        if text is not None:
+            self.assertIn(text, result.out, result)
+
+    def start(self, branch, files=None, where=None, title=None):
+        """Starts a task from the given clone (main by default), commits the files in its worktree and pushes them"""
+        result = self.plyline(where or self.main, "start", branch, title or f"Task {branch}", f"scope of {branch}")
+        self.assertExit(result, 0)
+        worktree = Path(result.out.split("Worktree: ")[1].splitlines()[0])
+        identify(worktree, branch.replace("/", "-"))
+        if files:
+            write(worktree, files, f"work of {branch}")
+            self.push(worktree)
+        return worktree
+
+    def push(self, worktree):
+        if not self.SELF:
+            git(worktree, "push", "-q", "origin", "HEAD")
+
+    @property
+    def beta(self):
+        """beta as the clone the person works in names it"""
+        return "beta" if self.SELF else "origin/beta"
+
+    @property
+    def store(self):
+        """Where the refs live: the bare remote, or the person's repo itself"""
+        return self.main if self.SELF else self.remote
+
+    def refs(self, prefix=""):
+        out = git(self.store, "for-each-ref", "--format=%(refname) %(objectname)")
+        return dict(line.split() for line in out.splitlines() if line.startswith(prefix))
+
+    def sha(self, ref):
+        return self.refs().get(ref)
+
+    def merges(self, since):
+        """The first-parent commits beta gained since the given commit, oldest first"""
+        return git(self.store, "rev-list", "--reverse", "--first-parent", f"{since}..beta").split()
+
+    def assertBaseSound(self, since, merged):
+        """beta gained one merge commit per task that merged, each passes the check, and no lock is left"""
+        commits = self.merges(since)
+        self.assertEqual(len(commits), merged, commits)
+        probe = self.tmp / "probe"
+        if not probe.exists():
+            git(self.store, "worktree", "add", "-q", "--detach", str(probe), "beta")
+        for sha in commits:
+            git(probe, "checkout", "-q", "--detach", "--force", sha)
+            git(probe, "clean", "-fdxq")
+            ok = subprocess.run([PYTHON, "check.py"], cwd=probe, capture_output=True,
+                                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}).returncode == 0
+            self.assertTrue(ok, f"beta commit {sha} fails the check")
+        self.assertEqual(self.refs("refs/plyline/lock/"), {})
+
+    def concurrently(self, jobs):
+        """Runs {name: function} at once and returns {name: result}"""
+        results = {}
+        threads = [threading.Thread(target=lambda n=n, f=f: results.__setitem__(n, f())) for n, f in jobs.items()]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        return results
+
+
+class LockHolder:
+    """Someone else holding beta's lock: renews it like a live wait does, or not at all like a dead one"""
+
+    def __init__(self, store, base="beta", renew=True, date=None):
+        self.store, self.ref = store, f"refs/plyline/lock/{base}"
+        self.env = {"GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date} if date else {}
+        self.renew = renew
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self._run)
+
+    def _note(self, n):
+        return git(self.store, "commit-tree", EMPTY_TREE, "-m", f"lock: someone-else {n}", env=self.env)
+
+    def __enter__(self):
+        git(self.store, "update-ref", self.ref, self._note(0))
+        self.thread.start()
+        return self
+
+    def _run(self):
+        n = 0
+        while not self.stop.wait(0.5):
+            if self.renew:
+                n += 1
+                git(self.store, "update-ref", self.ref, self._note(n))
+
+    def __exit__(self, *_):
+        self.stop.set()
+        self.thread.join()
+        git(self.store, "update-ref", "-d", self.ref, check=False)

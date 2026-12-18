@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "plyline"
+dynamic = ["version"]
+description = "Several AI agents, one integration branch, one merge at a time, with nothing but git"
+readme = "README.md"
+requires-python = ">=3.9"
+
+[project.scripts]
+plyline = "plyline.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "plyline.VERSION" }
+
+[tool.setuptools.package-data]
+plyline = ["rules.md"]

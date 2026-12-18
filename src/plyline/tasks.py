@@ -1,0 +1,137 @@
+"""Tasks: each is a branch plus a record under refs/plyline/work/, so everyone sees who is doing what"""
+import time
+from pathlib import Path
+from typing import Dict, NamedTuple
+
+from .errors import Stop
+from .git import Git, GitError, Push
+from .settings import Settings
+
+WORK = "refs/plyline/work/"
+LOCKS = "refs/plyline/lock/"
+STATUS_TRIES = 3
+
+
+class Record(NamedTuple):
+    title: str
+    fields: Dict[str, str]
+
+    def text(self):
+        return "\n".join([self.title, ""] + [f"{key}: {value}" for key, value in self.fields.items()])
+
+    @classmethod
+    def parse(cls, text):
+        lines = text.splitlines()
+        fields = dict(line.split(": ", 1) for line in lines[1:] if ": " in line)
+        return cls(lines[0] if lines else "", fields)
+
+
+def worktree_path(git: Git, branch):
+    """Next to the repo, as <repo>-worktrees/<branch with / as ->"""
+    main = Path(git.common_dir()).parent
+    return main.with_name(f"{main.name}-worktrees") / branch.replace("/", "-")
+
+
+def start(git: Git, settings: Settings, branch, title, scope, base):
+    if not git.ok("check-ref-format", "--branch", branch):
+        raise Stop(1, f"{branch} isn't a valid branch name")
+    head_ref, work_ref, base_ref = f"refs/heads/{branch}", f"{WORK}{branch}", f"refs/heads/{base}"
+    refs = git.remote_refs(base_ref, head_ref, work_ref)
+    base_sha = refs.get(base_ref)
+    if base_sha is None:
+        raise Stop(8, f"{base} doesn't exist on {git.remote}; create it first, or pass --base")
+    taken = f"{branch} is taken: another task or branch already has that name; pick another"
+    if head_ref in refs or work_ref in refs or (not git.local and git.ok("rev-parse", "--verify", "-q", head_ref)):
+        raise Stop(1, taken)
+    path = worktree_path(git, branch)
+    if path.exists():
+        raise Stop(1, f"{path} already exists; remove it or pick another branch name")
+    git.fetch(base_ref)
+    record = git.note(Record(title, {"scope": scope, "base": base, "status": "started"}).text())
+    # The branch and its record come into being together, and only if neither exists yet
+    pushed = git.push(f"{base_sha}:{head_ref}", f"{record}:{work_ref}", leases=[(head_ref, None), (work_ref, None)])
+    if pushed is Push.REJECTED:
+        raise Stop(1, taken)
+    if pushed is Push.FAILED:
+        raise GitError(f"can't reach {git.remote} to register {branch}")
+    if git.local:
+        git.run("worktree", "add", "-q", str(path), branch)
+    else:
+        git.run("worktree", "add", "-q", "-b", branch, str(path), base_sha)
+        git.run("config", f"branch.{branch}.remote", git.remote)
+        git.run("config", f"branch.{branch}.merge", head_ref)
+    git.run("config", f"branch.{branch}.plyline-base", base)
+    print(f"Started {branch} from {base} {base_sha[:7]}")
+    print(f"Worktree: {path}")
+
+
+def set_status(git: Git, branch, **fields):
+    """Updates fields of the branch's record, leased on the record as read so no other update is lost"""
+    ref = f"{WORK}{branch}"
+    for _ in range(STATUS_TRIES):
+        old = git.remote_sha(ref)
+        if old is None:
+            raise Stop(1, f"no task is registered for {branch}; start one with plyline start")
+        git.fetch(ref)
+        record = Record.parse(git.message(old))
+        new = git.note(Record(record.title, {**record.fields, **fields}).text(), parent=old)
+        pushed = git.push(f"{new}:{ref}", leases=[(ref, old)])
+        if pushed is Push.OK:
+            return
+        if pushed is Push.FAILED:
+            raise GitError(f"can't reach {git.remote} to update {branch}")
+    raise Stop(8, f"the record of {branch} kept changing while updating it; try again")
+
+
+def drop(git: Git, branch):
+    """Deletes the branch and its record, each only if it is still what was read"""
+    head_ref, work_ref = f"refs/heads/{branch}", f"{WORK}{branch}"
+    refs = git.remote_refs(head_ref, work_ref)
+    if not refs:
+        raise Stop(1, f"no task is registered for {branch}")
+    if git.local:
+        # git won't delete a branch a worktree has checked out
+        git.run("switch", "-q", "--detach")
+    pushed = git.push(*[f":{ref}" for ref in refs], leases=list(refs.items()))
+    if pushed is not Push.OK:
+        if git.local:
+            git.run("switch", "-q", branch)
+        raise Stop(8, f"{branch} changed while dropping it, or {git.remote} can't be reached; try again")
+    print(f"Dropped {branch}. Remove the worktree from outside it: git worktree remove {git.out('rev-parse', '--show-toplevel')}")
+
+
+def current_task(git: Git):
+    branch = git.current_branch()
+    if branch is None:
+        raise Stop(8, "run this in the worktree of your task, with its branch checked out")
+    return branch
+
+
+def idle_text(seconds):
+    return f"{int(seconds // 3600)}h" if seconds >= 3600 else f"{int(seconds // 60)}m"
+
+
+def list_tasks(git: Git, settings: Settings):
+    refs = git.remote_refs(f"{WORK}*", f"{LOCKS}*", "refs/heads/*")
+    works = sorted(ref for ref in refs if ref.startswith(WORK))
+    locks = sorted(ref for ref in refs if ref.startswith(LOCKS))
+    branches = [f"refs/heads/{ref[len(WORK):]}" for ref in works if f"refs/heads/{ref[len(WORK):]}" in refs]
+    # One fetch for everything: one per task takes a second or more each on a hosted remote
+    git.fetch(*works, *branches, *locks)
+    now = time.time()
+    lines = []
+    for ref in works:
+        branch = ref[len(WORK):]
+        present = [sha for sha in (refs[ref], refs.get(f"refs/heads/{branch}")) if sha and git.has(sha)]
+        if refs[ref] not in present:
+            continue  # it moved between the listing and the fetch; the next list shows it
+        record = Record.parse(git.message(refs[ref]))
+        idle = now - max(git.commit_time(sha) for sha in present)
+        mark = f"[stalled {idle_text(idle)}]" if idle > settings.stale else "[in progress]"
+        fields = record.fields
+        lines.append(f"{mark} {branch} -> {fields.get('base', '?')} | {record.title} | {fields.get('scope', '')}"
+                     f" | {fields.get('status', '')} | idle {idle_text(idle)}")
+    for ref in locks:
+        holder = git.message(refs[ref]).split()[1] if git.has(refs[ref]) else "?"
+        lines.append(f"[merging] {holder} into {ref[len(LOCKS):]}")
+    print("\n".join(lines) if lines else "nothing in progress")

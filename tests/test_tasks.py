@@ -1,0 +1,97 @@
+"""start, status, list and init: registering tasks so agents see who is doing what"""
+import time
+from pathlib import Path
+
+from support import PlylineTest, git, write
+
+
+class TasksTest(PlylineTest):
+    def test_start_branches_from_beta_registers_the_task_and_opens_a_worktree(self):
+        result = self.plyline(self.main, "start", "feat/search", "Redo search", "search box and results")
+        self.assertExit(result, 0, "Worktree: ")
+        worktree = Path(result.out.split("Worktree: ")[1].splitlines()[0])
+        self.assertTrue(worktree.is_dir())
+        self.assertEqual(worktree.name, "feat-search")
+        self.assertEqual(git(worktree, "rev-parse", "--abbrev-ref", "HEAD"), "feat/search")
+        self.assertEqual(self.sha("refs/heads/feat/search"), self.sha("refs/heads/beta"))
+        record = self.sha("refs/plyline/work/feat/search")
+        message = git(self.store, "log", "-1", "--format=%B", record)
+        self.assertIn("Redo search", message)
+        self.assertIn("scope: search box and results", message)
+        self.assertIn("base: beta", message)
+        self.assertEqual(git(worktree, "config", "branch.feat/search.plyline-base"), "beta")
+
+    def test_start_refuses_a_name_another_task_took(self):
+        self.start("feat/search")
+        other = self.main if self.SELF else self.clone("other")
+        result = self.plyline(other, "start", "feat/search", "Same name", "anything")
+        self.assertExit(result, 1, "feat/search is taken")
+
+    def test_start_refuses_a_branch_that_already_exists(self):
+        git(self.main, "branch", "old", self.beta)
+        if not self.SELF:
+            git(self.main, "push", "-q", "origin", "old")
+        result = self.plyline(self.main, "start", "old", "Reuse", "anything")
+        self.assertExit(result, 1, "old is taken")
+        self.assertNotIn("refs/plyline/work/old", self.refs())
+
+    def test_start_uses_the_base_given_on_the_command_line(self):
+        git(self.main, "branch", "feat/big", self.beta)
+        if not self.SELF:
+            git(self.main, "push", "-q", "origin", "feat/big")
+        worktree = Path(self.plyline(self.main, "start", "part-a", "A", "a", "--base", "feat/big")
+                        .out.split("Worktree: ")[1].splitlines()[0])
+        self.assertEqual(git(worktree, "config", "branch.part-a.plyline-base"), "feat/big")
+
+    def test_start_explains_a_missing_base(self):
+        git(self.main, "config", "plyline.base", "nope")
+        self.assertExit(self.plyline(self.main, "start", "x", "X", "x"), 8, "nope doesn't exist")
+
+    def test_status_updates_the_record_and_list_shows_it(self):
+        worktree = self.start("feat/search")
+        self.assertExit(self.plyline(worktree, "status", "writing tests"), 0)
+        listed = self.plyline(self.main, "list")
+        self.assertExit(listed, 0)
+        line = next(l for l in listed.out.splitlines() if "feat/search" in l)
+        self.assertIn("Task feat/search", line)
+        self.assertIn("scope of feat/search", line)
+        self.assertIn("writing tests", line)
+        self.assertIn("beta", line)
+        self.assertNotIn("stalled", line)
+
+    def test_list_marks_tasks_idle_past_stale_and_a_push_counts_as_activity(self):
+        quiet = self.start("quiet")
+        busy = self.start("busy")
+        git(self.main, "config", "plyline.stale", "2")
+        time.sleep(3)
+        write(busy, {"feature_busy.py": "def main(): pass\n"}, "more work")
+        self.push(busy)
+        listed = self.plyline(self.main, "list").out.splitlines()
+        self.assertIn("[stalled", next(l for l in listed if " quiet " in f" {l} "))
+        self.assertNotIn("[stalled", next(l for l in listed if " busy " in f" {l} "))
+
+    def test_drop_removes_the_task_so_its_name_is_free_again(self):
+        worktree = self.start("given-up", {"feature_x.py": "def main(): pass\n"})
+        self.assertExit(self.plyline(worktree, "drop"), 0, "git worktree remove")
+        self.assertNotIn("refs/heads/given-up", self.refs())
+        self.assertNotIn("refs/plyline/work/given-up", self.refs())
+        self.assertExit(self.plyline(self.main, "list"), 0, "nothing in progress")
+        git(self.main, "worktree", "remove", "--force", str(worktree))
+        git(self.main, "branch", "-D", "given-up", check=False)
+        self.start("given-up")
+
+    def test_list_says_when_nothing_is_in_progress(self):
+        self.assertExit(self.plyline(self.main, "list"), 0, "nothing in progress")
+
+    def test_init_writes_the_settings_and_rules_prints_the_rules(self):
+        fresh = self.tmp / "fresh"
+        git(self.tmp, "init", "-q", str(fresh))
+        self.assertExit(self.plyline(fresh, "init", "--base", "dev", "--check", "make lint", "--check", "make test"), 0)
+        self.assertEqual(git(fresh, "config", "plyline.base"), "dev")
+        self.assertEqual(git(fresh, "config", "--get-all", "plyline.check").splitlines(), ["make lint", "make test"])
+        rules = self.plyline(fresh, "rules")
+        self.assertExit(rules, 0, "plyline wait")
+
+
+class TasksInOneRepoTest(TasksTest):
+    SELF = True

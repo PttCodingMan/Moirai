@@ -1,0 +1,126 @@
+"""The gate: a worktree kept per base on this machine, where a branch is merged with the base and checked.
+
+It stays between merges so that files git ignores, such as installed dependencies and build caches, are still there.
+"""
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import NamedTuple, Optional
+
+from .errors import Stop
+from .git import Git
+
+TAIL_LINES = 20
+POLL = 0.2
+
+
+class CheckResult(NamedTuple):
+    passed: bool
+    lost_lock: bool = False
+    command: Optional[str] = None
+    log: Optional[Path] = None
+
+
+def _lock_file(handle):
+    """An OS lock on an open file: the kernel lets it go when the process ends, however it ends"""
+    if sys.platform == "win32":
+        import msvcrt
+        # Windows locks a byte range from the current position, so every process must lock the same byte
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _start(command, cwd, env, log):
+    if sys.platform == "win32":
+        return subprocess.Popen(command, cwd=cwd, env=env, shell=True, stdout=log, stderr=subprocess.STDOUT,
+                                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+    return subprocess.Popen(command, cwd=cwd, env=env, shell=True, stdout=log, stderr=subprocess.STDOUT,
+                            start_new_session=True)
+
+
+def _kill_tree(process):
+    """Stops the check and everything it started, such as a test runner's workers"""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    process.wait()
+
+
+class Gate:
+    def __init__(self, git: Git, base):
+        main = Path(git.common_dir()).parent
+        safe = base.replace("/", "-")
+        self.git = git
+        self.path = main.with_name(f"{main.name}-worktrees") / "_gate" / safe
+        self.logs = Path(git.common_dir()) / "plyline" / "logs"
+        self._lock_path = Path(git.common_dir()) / "plyline" / f"gate-{safe}.lock"
+        self._handle = None
+
+    def __enter__(self):
+        """Takes the gate on this machine; a wait that lost the base's lock may still be leaving it"""
+        self._lock_path.parent.mkdir(parents=True, exist_ok=True)
+        self._handle = open(self._lock_path, "a+")
+        while True:
+            try:
+                _lock_file(self._handle)
+                break
+            except OSError:
+                time.sleep(POLL)
+        return self
+
+    def __exit__(self, *_):
+        self._handle.close()
+
+    def merge(self, base_sha, head_sha, message):
+        """The merge commit of head into base_sha, or None when they conflict"""
+        if not (self.path / ".git").exists():
+            self.git.run("worktree", "prune")
+            self.git.run("worktree", "add", "-q", "--detach", str(self.path), base_sha)
+        gate = Git(self.path, self.git.remote)
+        gate.run("merge", "--abort", check=False)
+        gate.run("checkout", "-q", "--detach", "--force", base_sha)
+        # -x is left out on purpose: ignored files are the dependencies and caches worth keeping
+        gate.run("clean", "-fdq")
+        merged = gate.run("merge", "-q", "--no-ff", "--no-edit", "-m", message, head_sha, check=False)
+        if merged.returncode:
+            gate.run("merge", "--abort", check=False)
+            return None
+        return gate.out("rev-parse", "HEAD")
+
+    def check(self, commands, env, lost, branch):
+        """Runs the commands in order until one fails; stops them as soon as the lock is lost"""
+        self.logs.mkdir(parents=True, exist_ok=True)
+        environ = {**os.environ, **env}
+        for index, command in enumerate(commands, 1):
+            log_path = self.logs / f"{branch.replace('/', '-')}-check{index}.log"
+            with open(log_path, "w") as log:
+                process = _start(command, self.path, environ, log)
+                while process.poll() is None:
+                    if lost.wait(POLL):
+                        _kill_tree(process)
+                        return CheckResult(False, lost_lock=True)
+            if process.returncode != 0:
+                return CheckResult(False, command=command, log=log_path)
+        return CheckResult(True)
+
+
+def tail(path, lines=TAIL_LINES):
+    text = Path(path).read_text(errors="replace").splitlines()
+    return "\n".join(text[-lines:])
+
+
+def require_free(git: Git, base):
+    """With no remote, git refuses to move a branch some worktree has checked out"""
+    if git.local and base in git.checked_out():
+        raise Stop(8, f"{base} is checked out in a worktree of this repo, and git won't move a checked-out branch;"
+                      f" switch that worktree to another branch, then wait again")

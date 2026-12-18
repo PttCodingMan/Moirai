@@ -146,14 +146,6 @@ class WaitTest(PlylineTest):
         self.assertEqual(codes, {"x": 0, "y": 0})
         self.assertBaseSound(seeded, 1)
 
-    def test_unpushed_commits_are_pushed_before_the_merge(self):
-        if self.SELF:
-            self.skipTest("one repo has nothing to push")
-        worktree = self.start("unpushed")
-        write(worktree, B, "not pushed yet")
-        self.assertExit(self.plyline(worktree, "wait"), 0)
-        self.assertIn("feature_b.py", git(self.store, "ls-tree", "--name-only", "beta").split())
-
     def test_a_failure_while_holding_the_lock_releases_it_and_ends_with_8(self):
         worktree = self.start("blocked", B)
         # The gate's worktree can't be made where a plain file is in the way
@@ -163,6 +155,16 @@ class WaitTest(PlylineTest):
         blocker.write_text("in the way")
         self.assertExit(self.plyline(worktree, "wait"), 8)
         self.assertEqual(self.refs("refs/plyline/lock/"), {})
+
+
+class WaitWithRemoteTest(PlylineTest):
+    """What only happens with a remote in between"""
+
+    def test_unpushed_commits_are_pushed_before_the_merge(self):
+        worktree = self.start("unpushed")
+        write(worktree, B, "not pushed yet")
+        self.assertExit(self.plyline(worktree, "wait"), 0)
+        self.assertIn("feature_b.py", git(self.store, "ls-tree", "--name-only", "beta").split())
 
 
 class WaitInOneRepoTest(WaitTest):

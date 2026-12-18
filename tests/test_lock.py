@@ -67,22 +67,6 @@ class LockTest(PlylineTest):
         time.sleep(5)
         self.assertFalse(marker.exists(), "the check's child kept running after the lock was lost")
 
-    def test_a_remote_out_of_reach_for_a_moment_while_waiting_doesnt_end_the_wait(self):
-        if self.SELF:
-            self.skipTest("one repo has no remote to lose")
-        worktree = self.start("patient", B)
-        away = self.tmp / "remote-away.git"
-
-        def outage():
-            time.sleep(1.5)
-            self.remote.rename(away)
-            time.sleep(2)
-            away.rename(self.remote)
-
-        with LockHolder(self.store, renew=False):
-            results = self.concurrently({"wait": lambda: self.plyline(worktree, "wait"), "outage": outage})
-        self.assertExit(results["wait"], 0)
-
     def test_each_base_has_its_own_lock(self):
         git(self.main, "branch", "feat/big", self.beta)
         if not self.SELF:
@@ -95,6 +79,24 @@ class LockTest(PlylineTest):
         with LockHolder(self.store, base="beta"):
             self.assertExit(self.plyline(worktree, "wait"), 0)
         self.assertIn("feature_b.py", git(self.store, "ls-tree", "--name-only", "feat/big").split())
+
+
+class LockWithRemoteTest(PlylineTest):
+    """What only happens with a remote in between"""
+
+    def test_a_remote_out_of_reach_for_a_moment_while_waiting_doesnt_end_the_wait(self):
+        worktree = self.start("patient", B)
+        away = self.tmp / "remote-away.git"
+
+        def outage():
+            time.sleep(1.5)
+            self.remote.rename(away)
+            time.sleep(2)
+            away.rename(self.remote)
+
+        with LockHolder(self.store, renew=False):
+            results = self.concurrently({"wait": lambda: self.plyline(worktree, "wait"), "outage": outage})
+        self.assertExit(results["wait"], 0)
 
 
 class LockInOneRepoTest(LockTest):

@@ -4,6 +4,7 @@ Exit codes: 0 merged  2 a check failed  4 timed out  5 conflict  8 plyline faile
             10 it loses tests or adds skip markers, and no person approved that  11 risky changes have no reason
 """
 import os
+import signal
 import time
 from pathlib import Path
 from typing import Optional
@@ -258,5 +259,12 @@ class Waiter:
         raise GitError(f"can't reach {self.git.remote} to learn whether the merge of {self.branch} landed")
 
 
+def _end(number, _frame):
+    raise SystemExit(128 + number)
+
+
 def run(git: Git, settings: Settings):
+    # Ctrl-C unwinds through the finally blocks that stop the check and give the lock back; a plain kill must too,
+    # or others wait plyline.turn seconds for a lock nobody holds
+    signal.signal(signal.SIGTERM, _end)
     return Waiter(git, settings, os.getcwd()).wait()

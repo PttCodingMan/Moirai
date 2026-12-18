@@ -3,7 +3,6 @@
 It stays between merges so that files git ignores, such as installed dependencies and build caches, are still there.
 """
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -15,6 +14,7 @@ from .git import Git, GitError
 
 TAIL_LINES = 20
 POLL = 0.2
+GUARD = Path(__file__).with_name("guard.py")
 
 
 class CheckResult(NamedTuple):
@@ -37,23 +37,21 @@ def _lock_file(handle):
 
 
 def _start(command, cwd, env, log):
-    if sys.platform == "win32":
-        return subprocess.Popen(command, cwd=cwd, env=env, shell=True, stdout=log, stderr=subprocess.STDOUT,
-                                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
-    return subprocess.Popen(command, cwd=cwd, env=env, shell=True, stdout=log, stderr=subprocess.STDOUT,
-                            start_new_session=True)
+    """Starts the check under a guard that stops it, and everything it started, when this process lets go of the
+    guard's stdin; the system does that however this process ends"""
+    # Its own session or process group keeps a Ctrl-C or a kill aimed at the wait's group from taking the guard
+    # along before it has stopped the check; -I keeps PYTHONPATH and the package's own modules from shadowing
+    # the standard ones it imports
+    flags = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32"
+             else {"start_new_session": True})
+    return subprocess.Popen([sys.executable, "-I", str(GUARD), command], cwd=cwd, env=env, stdin=subprocess.PIPE,
+                            stdout=log, stderr=subprocess.STDOUT, **flags)
 
 
-def _kill_tree(process):
+def _stop(guard):
     """Stops the check and everything it started, such as a test runner's workers"""
-    if sys.platform == "win32":
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
-    else:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-    process.wait()
+    guard.stdin.close()
+    guard.wait()
 
 
 class Gate:
@@ -113,12 +111,14 @@ class Gate:
         for index, command in enumerate(commands, 1):
             log_path = self.logs / f"{branch.replace('/', '-')}-check{index}.log"
             with open(log_path, "w") as log:
-                process = _start(command, self.path, environ, log)
-                while process.poll() is None:
-                    if lost.wait(POLL):
-                        _kill_tree(process)
-                        return CheckResult(False, lost_lock=True)
-            if process.returncode != 0:
+                guard = _start(command, self.path, environ, log)
+                try:
+                    while guard.poll() is None:
+                        if lost.wait(POLL):
+                            return CheckResult(False, lost_lock=True)
+                finally:
+                    _stop(guard)
+            if guard.returncode != 0:
                 return CheckResult(False, command=command, log=log_path)
         return CheckResult(True)
 

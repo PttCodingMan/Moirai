@@ -8,7 +8,23 @@ A release is a version of `beta` sent into `main` with a higher `VERSION` in `sr
 
 1. `VERSION` is raised, without a `.dev` suffix: the workflow releases whatever `VERSION` reaches `main`. PyPI takes each version once, so a release that went out wrong can only be fixed by a higher one. If users have to do anything by hand to update, [Moving from the scripts](upgrading.md) or the release notes say what.
 2. CI passed on the `beta` commit you send. `tests-passed` covers the tests on Ubuntu with Python 3.9 and on Windows, the playground's tests, and installing the package. A push to `beta` that changes only `docs/` or `playground/README.md` doesn't run CI; the pull request into `main` still runs it on that commit.
-3. When the release changes how `plyline` talks to a remote (pushes, fetches, the refs under `refs/plyline/`), run the flow once against a real one, such as `plyline-flow/Plyline-e2e`: two tasks from two clones waiting at once, one of them conflicting, then `plyline list` and `plyline deliver`.
+3. When the release changes how `plyline` talks to a remote (pushes, fetches, the refs under `refs/plyline/`, the lock), run `release/remote.py` on GitHub and on GitLab. The tests run against a bare repo on disk, so this is the only check of what a real forge does: accept and list the refs under `refs/plyline/`, renew the lock under real latency, and refuse a push to a protected base. It runs nine scenarios from two clones: start, list and drop, two tasks waiting at once with a conflict, a red check, a risk reason, a lost test approved at a terminal, a check longer than `plyline.turn` with another task queued behind it, an unpushed and a stalled task, `plyline deliver`, and a base the forge protects. It prints PASS or FAIL with the time for each and ends with 0 only when all pass.
+
+   It tests the `plyline` on `PATH`, or the executable `--plyline` names, such as the one `uv tool install` put in a throwaway `UV_TOOL_BIN_DIR`. Each run makes its own base and deliver target, named after the time it started, and touches no other branch. At the end it deletes every branch and ref it made and removes the protection it added, also when a scenario fails. It takes about five minutes on GitHub and two on GitLab, most of it in the slow check.
+
+   On GitHub the repo is `plyline-flow/Plyline-e2e`, or the one `PLYLINE_E2E_GITHUB_REPO` names. `gh` has to be logged in with admin rights on it, to add and delete a ruleset, and git has to push to it over HTTPS, such as through `gh auth setup-git`:
+
+   ```bash
+   python3 release/remote.py github --plyline "$UV_TOOL_BIN_DIR/plyline"
+   ```
+
+   On GitLab, `gitlab_env.py` starts GitLab CE 18.5 in the Kubernetes namespace `plyline-release` and deletes the namespace afterwards. It needs `kubectl` with `$KUBECONFIG` pointing at a cluster whose NodePorts answer on localhost, such as k3s, and about 8 GiB of memory. `PLYLINE_GITLAB_NAMESPACE` and `PLYLINE_GITLAB_PORT` set another namespace and port. `up` keeps root's token in `~/.cache/plyline-release`, or the folder `PLYLINE_GITLAB_DIR` names, and `down` deletes it:
+
+   ```bash
+   python3 release/gitlab_env.py up      # a few minutes
+   python3 release/remote.py gitlab --plyline "$UV_TOOL_BIN_DIR/plyline"
+   python3 release/gitlab_env.py down
+   ```
 
 ## Sending it
 

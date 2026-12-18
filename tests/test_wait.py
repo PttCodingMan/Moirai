@@ -166,6 +166,17 @@ class WaitWithRemoteTest(PlylineTest):
         self.assertExit(self.plyline(worktree, "wait"), 0)
         self.assertIn("feature_b.py", git(self.store, "ls-tree", "--name-only", BASE).split())
 
+    def test_a_base_the_remote_protects_ends_with_8_and_says_so(self):
+        hook = self.remote / "hooks" / "pre-receive"
+        hook.write_text(f'#!/bin/sh\nwhile read old new ref; do\n  [ "$ref" = "refs/heads/{BASE}" ] && exit 1\n'
+                        "done\nexit 0\n")
+        hook.chmod(0o755)
+        worktree = self.start("protected", B)
+        git(self.main, "config", "plyline.timeout", "30")
+        result = self.plyline(worktree, "wait")
+        self.assertExit(result, 8, f"refused to move {BASE}")
+        self.assertEqual(self.refs("refs/plyline/lock/"), {})
+
 
 class WaitInOneRepoTest(WaitTest):
     SELF = True

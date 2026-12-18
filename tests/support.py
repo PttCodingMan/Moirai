@@ -32,6 +32,12 @@ print("all good")
 '''
 SEED = {"lib.py": "def f(): return 1\n", "check.py": CHECK, ".gitignore": ".venv/\n"}
 CHECK_COMMAND = f'"{PYTHON}" check.py'
+# Tests see git as a fresh CI runner does, without the identity or settings of whoever runs them
+_EMPTY_CONFIG = Path(tempfile.mkdtemp(prefix="plyline-gitconfig-")) / "config"
+_EMPTY_CONFIG.write_text("")
+os.environ["GIT_CONFIG_GLOBAL"] = str(_EMPTY_CONFIG)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+
 # Short enough for the tests to run quickly, long enough for a slow Windows runner to renew the lock in time
 FAST = {"plyline.every": "0.2", "plyline.turn": "4", "plyline.timeout": "120"}
 
@@ -189,7 +195,11 @@ class LockHolder:
 
     def __init__(self, store, base="beta", renew=True, date=None):
         self.store, self.ref = store, f"refs/plyline/lock/{base}"
-        self.env = {"GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date} if date else {}
+        # The holder is another process on another machine; it writes into the remote with an identity of its own
+        self.env = {"GIT_AUTHOR_NAME": "someone-else", "GIT_AUTHOR_EMAIL": "someone-else@example.invalid",
+                    "GIT_COMMITTER_NAME": "someone-else", "GIT_COMMITTER_EMAIL": "someone-else@example.invalid"}
+        if date:
+            self.env.update(GIT_COMMITTER_DATE=date, GIT_AUTHOR_DATE=date)
         self.renew = renew
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run)

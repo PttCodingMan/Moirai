@@ -32,8 +32,9 @@ def main():
     found = list(flatten(unittest.defaultTestLoader.discover(str(directory), top_level_dir=str(directory))))
     mine = share(found, number, count)
     print(f"share {number} of {count}: {len(mine)} of {len(found)} tests", flush=True)
-    # Each test's name in the log shows which share ran it
-    result = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(mine))
+    # unittest's own output names tests differently from one Python version to the next
+    print("".join(f"  {test.id()}\n" for test in mine), end="", flush=True)
+    result = unittest.TextTestRunner().run(unittest.TestSuite(mine))
     sys.exit(0 if result.wasSuccessful() else 1)
 
 

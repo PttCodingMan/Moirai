@@ -111,6 +111,26 @@ class RiskTest(Reasons, PlylineTest):
         self.assertExit(refused, 8, "terminal")
         self.assertNotIn("refs/plyline/approved/lost", self.refs())
 
+    def test_an_agent_relays_a_persons_approval_with_the_digest_wait_printed_and_the_merge_says_so(self):
+        worktree = self.start("lost", {"test_lib.py": DROP_THREE})
+        self.give_reason(worktree)
+        stopped = self.plyline(worktree, "wait")
+        self.assertExit(stopped, 10, "test_three")
+        digest = re.search(r"plyline approve lost --digest ([0-9a-f]{8})", stopped.out)[1]
+        self.assertExit(self.plyline(worktree, "approve", "lost", "--digest", digest), 0, "test_three")
+        self.assertExit(self.plyline(worktree, "wait"), 0)
+        message = git(self.store, "log", "-1", "--format=%B", BASE)
+        self.assertRegex(message, rf"approved: {digest} \(1 test lost\) by \S+ relayed by an agent")
+        self.assertIn("relayed by an agent", self.plyline(self.main, "deliver", "--into", "main").out)
+
+    def test_a_relayed_approval_of_another_digest_approves_nothing(self):
+        worktree = self.start("lost", {"test_lib.py": DROP_THREE})
+        self.give_reason(worktree)
+        refused = self.plyline(worktree, "approve", "lost", "--digest", "0123abcd")
+        self.assertExit(refused, 1, "0123abcd")
+        self.assertNotIn("refs/plyline/approved/lost", self.refs())
+        self.assertExit(self.plyline(worktree, "wait"), 10)
+
 
 if hasattr(os, "openpty"):
     class ApprovalTest(Reasons, PlylineTest):
@@ -125,6 +145,7 @@ if hasattr(os, "openpty"):
             self.assertExit(self.plyline(worktree, "wait"), 0)
             message = git(self.store, "log", "-1", "--format=%B", BASE)
             self.assertRegex(message, r"approved: [0-9a-f]{8} \(1 test lost\) by \S+")
+            self.assertNotIn("relayed", message)
             self.assertEqual(self.refs("refs/plyline/approved/"), {})
 
         def test_no_leaves_nothing_approved(self):

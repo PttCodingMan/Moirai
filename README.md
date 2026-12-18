@@ -25,6 +25,7 @@ Two branches can each pass their tests and still break when combined. Without Pl
 | Integration | Each branch merges once it passes on its own; together they may break | Each task is merged with the latest integration branch and checked there, one at a time |
 | Broken integration branch | Nobody owns it | The branch moves only to a merge that passed; a task that fails stays on its own branch for its agent to fix |
 | When an agent is stuck | It waits for a person to look | `plyline wait` ends with an exit code that tells it what to do next |
+| Long tasks | You check on each agent to see whether it is still working | An agent can run for hours, through merges and failed checks, without you. It updates its status at least hourly, and `plyline list` marks a task stalled after 3 hours without an update |
 | Human review of N features | N reviews, plus a check of the combined result | One review of the combined version, with the changes to read first marked |
 
 Without Plyline, a person reviews each branch and then checks the combined result once more. With Plyline, a person reviews only the combined version:
@@ -100,7 +101,7 @@ plyline status "writing tests"                     # update the status, at least
 plyline wait                                       # done: merge once the checks pass on the merge
 ```
 
-`plyline wait` ends with an exit code that tells the agent what to do next, such as fixing a check that failed on the merge or resolving a conflict. A task that changes risky files, such as CI files or the checks' own scripts, needs a reason from its agent first, and one that loses tests needs your approval: run `plyline approve <branch>` at a terminal. See [Commands and settings](docs/commands.md).
+`plyline wait` ends with an exit code that tells the agent what to do next, such as fixing a check that failed on the merge or resolving a conflict. A task that changes risky files, such as CI files or the checks' own scripts, needs a reason from its agent first, and one that loses tests needs your approval, which you give the agent in the conversation or at a terminal with `plyline approve <branch>`. See [Commands and settings](docs/commands.md).
 
 When you want to send the integration branch on, ask an agent or run:
 
@@ -133,4 +134,4 @@ It lists each task merged since the branch forked from the remote's default bran
 
 ## Status
 
-Early. The `plyline` command is tested with real git repos on Linux, macOS and Windows, and has run against a repo on GitHub and one on GitLab; see [Status and tests](docs/status.md).
+Early. The `plyline` command is tested with real git repos on Linux and Windows, and has run against a repo on GitHub and one on GitLab; see [Status and tests](docs/status.md).

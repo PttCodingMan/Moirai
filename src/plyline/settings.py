@@ -42,8 +42,3 @@ def load(git: Git):
     risk_paths = git.config_all("plyline.riskPath") or risk.RISK_PATHS
     return Settings(value("remote"), value("base"), git.config_all("plyline.check"), risk_paths,
                     seconds(value("every")), seconds(value("turn")), seconds(value("stale")), seconds(value("timeout")))
-
-
-def task_base(git: Git, branch, default):
-    """The base a task merges into, as start recorded it for the branch"""
-    return git.config(f"branch.{branch}.plyline-base", default)

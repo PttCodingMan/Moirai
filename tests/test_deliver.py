@@ -2,7 +2,7 @@
 import os
 import re
 
-from support import BASE, TESTS, PlylineTest, git, write
+from support import BASE, EMPTY_TREE, TESTS, PlylineTest, git, write
 
 WORKFLOW = {".github/workflows/ci.yml": "on: push\n"}
 DROP_THREE = TESTS.replace("    def test_three(self):\n        self.assertEqual(1, 1)\n\n", "")
@@ -70,6 +70,16 @@ class DeliverTest(PlylineTest):
         self.merge("only", {"feature_only.py": "def main(): pass\n"}, title="Only task")
         self.assertExit(self.plyline(self.main, "deliver", "--into", "main"), 0, "Only task")
         self.assertExit(self.plyline(self.main, "deliver", "--into", "nope"), 8, "nope")
+
+    def test_a_target_that_shares_no_history_with_the_base_is_explained(self):
+        unrelated = git(self.main, "commit-tree", EMPTY_TREE, "-m", "a history of its own")
+        if self.SELF:
+            git(self.main, "branch", "elsewhere", unrelated)
+        else:
+            git(self.main, "push", "-q", "origin", f"{unrelated}:refs/heads/elsewhere")
+        result = self.plyline(self.main, "deliver", "--into", "elsewhere")
+        self.assertExit(result, 8, "share no history")
+        self.assertIn("--since <commit>", result.out)
 
 
 if hasattr(os, "openpty"):

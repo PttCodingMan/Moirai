@@ -7,7 +7,7 @@ import re
 
 from . import risk
 from .errors import Stop
-from .git import Git
+from .git import Git, GitError
 from .settings import Settings
 
 MERGE_SUBJECT = re.compile(r"Merge (\S+) into (\S+)$")
@@ -36,7 +36,14 @@ def start_point(git: Git, base, base_sha, since, into):
     if target_sha is None:
         raise Stop(8, f"{target} doesn't exist on {git.remote}")
     git.fetch(target_ref)
-    return git.out("merge-base", base_sha, target_sha), f"where it forked from {target}"
+    forked = git.run("merge-base", base_sha, target_sha, check=False)
+    # git answers 1, and nothing else, when the two have no commit in common
+    if forked.returncode == 1:
+        raise Stop(8, f"{base} and {target} share no history, so {base} never forked from it; pass --since <commit>"
+                      f" to list what {base} brings after that commit")
+    if forked.returncode:
+        raise GitError(f"git merge-base {base_sha} {target_sha} failed:\n{forked.stderr.strip()}")
+    return forked.stdout.strip(), f"where it forked from {target}"
 
 
 def fields(body):

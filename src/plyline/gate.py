@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import NamedTuple, Optional
 
 from .errors import Stop
-from .git import Git
+from .git import Git, GitError
 
 TAIL_LINES = 20
 POLL = 0.2
@@ -91,9 +91,14 @@ class Gate:
         gate.run("checkout", "-q", "--detach", "--force", base_sha)
         # -x is left out on purpose: ignored files are the dependencies and caches worth keeping
         gate.run("clean", "-fdq")
-        merged = gate.run("merge", "-q", "--no-ff", "--no-edit", "-m", message, head_sha, check=False)
+        # Hooks are the repo's rules for commits people write; plyline writes this message, and the checks vet the merge
+        merged = gate.run("merge", "-q", "--no-ff", "--no-edit", "--no-verify", "-m", message, head_sha, check=False)
         if merged.returncode:
+            conflicted = bool(gate.out("ls-files", "--unmerged"))
             gate.run("merge", "--abort", check=False)
+            if not conflicted:
+                raise GitError(f"merging {head_sha[:7]} into {base_sha[:7]} failed without a conflict:\n"
+                               f"{(merged.stdout + merged.stderr).strip()}")
             return None
         return gate.out("rev-parse", "HEAD")
 

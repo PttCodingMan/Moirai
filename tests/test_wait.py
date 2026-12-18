@@ -1,13 +1,21 @@
 """wait: one branch at a time is merged with the latest beta, checked, and only then moves beta"""
 from pathlib import Path
 
-from support import BASE, CORE, PYTHON, PlylineTest, git, write
+from support import BASE, CORE, PYTHON, PlylineTest, git, identify, write
 
 # A renames f to g; D calls f; C changes the line A changes; B touches nothing the others do
 A = {"lib.py": "def g(): return 1\n", "feature_core.py": CORE.replace("lib.f()", "lib.g()")}
 B = {"feature_b.py": "def main(): pass\n"}
 C = {"lib.py": "def f(): return 1  # tuned by C\n"}
 D = {"feature_d.py": "import lib\ndef main():\n    assert lib.f() == 1\n"}
+
+
+def hook(hooks, name, body):
+    """A hook as git runs it on every system: Git for Windows runs shell scripts with its own sh"""
+    path = Path(hooks) / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/bin/sh\n{body}")
+    path.chmod(0o755)
 
 
 class WaitTest(PlylineTest):
@@ -156,6 +164,28 @@ class WaitTest(PlylineTest):
         self.assertExit(self.plyline(worktree, "wait"), 8)
         self.assertEqual(self.refs("refs/plyline/lock/"), {})
 
+    def test_hooks_that_reject_the_merge_commit_neither_run_nor_stop_the_merge(self):
+        seeded = self.sha(f"refs/heads/{BASE}")
+        worktree = self.start("hooked", B)
+        ran = self.tmp / "hook-ran"
+        for name in ("commit-msg", "pre-merge-commit"):
+            hook(self.main / ".git" / "hooks", name,
+                 f'echo {name} >> "{ran.as_posix()}"\necho "subject must be lower case" >&2\nexit 1\n')
+        self.assertExit(self.plyline(worktree, "wait"), 0)
+        self.assertFalse(ran.exists(), ran.read_text() if ran.exists() else "")
+        self.assertBaseSound(seeded, 1)
+
+    def test_a_merge_that_fails_without_a_conflict_ends_with_8_and_shows_why(self):
+        seeded = self.sha(f"refs/heads/{BASE}")
+        worktree = self.start("unmergeable", B)
+        # --no-verify leaves this hook to run, so it stands in for any failure that isn't a conflict
+        hook(self.main / ".git" / "hooks", "prepare-commit-msg", 'echo "no message template here" >&2\nexit 1\n')
+        result = self.plyline(worktree, "wait")
+        self.assertExit(result, 8, "no message template here")
+        self.assertNotIn("conflicts with", result.out)
+        self.assertEqual(self.sha(f"refs/heads/{BASE}"), seeded)
+        self.assertEqual(self.refs("refs/plyline/lock/"), {})
+
     def test_wait_on_a_branch_that_isnt_a_task_ends_with_8_and_moves_nothing(self):
         git(self.main, "switch", "-q", "-c", "develop", self.beta)
         for branch in ("develop", "main"):
@@ -206,6 +236,27 @@ class WaitWithRemoteTest(PlylineTest):
         result = self.plyline(worktree, "wait")
         self.assertExit(result, 8, f"refused to move {BASE}")
         self.assertEqual(self.refs("refs/plyline/lock/"), {})
+
+    def test_a_refused_push_of_local_commits_ends_with_8_and_shows_the_remotes_reason(self):
+        worktree = self.start("guarded")
+        hook(self.remote / "hooks", "pre-receive",
+             'while read old new ref; do\n  if [ "$ref" = "refs/heads/guarded" ]; then\n'
+             '    echo "token lacks the workflow scope"\n    exit 1\n  fi\ndone\nexit 0\n')
+        write(worktree, B, "not pushed yet")
+        result = self.plyline(worktree, "wait")
+        self.assertExit(result, 8, "token lacks the workflow scope")
+        self.assertNotIn("commits this worktree lacks", result.out)
+        self.assertEqual(self.refs("refs/plyline/lock/"), {})
+
+    def test_commits_on_the_remote_branch_the_worktree_lacks_are_explained(self):
+        worktree = self.start("ahead")
+        other = self.clone("other")
+        git(other, "switch", "-q", "ahead")
+        identify(other, "other")
+        write(other, {"feature_other.py": "def main(): pass\n"}, "pushed from elsewhere")
+        git(other, "push", "-q", "origin", "HEAD")
+        write(worktree, B, "not pushed yet")
+        self.assertExit(self.plyline(worktree, "wait"), 8, "has commits this worktree lacks")
 
     def test_wait_again_after_the_merge_says_it_is_already_merged(self):
         worktree = self.start("done", B)

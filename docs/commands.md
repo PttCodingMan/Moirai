@@ -33,7 +33,7 @@ plyline deliver                                    # what the integration branch
 2. Pushes what the worktree committed and didn't push yet.
 3. Looks at what the task itself changes and asks for a reason or an approval when it needs one; see [Reasons and approvals](#reasons-and-approvals).
 4. Waits for the integration branch's lock, looking every `plyline.every` seconds.
-5. With the lock, merges the task with the latest integration branch, runs the checks on the merge, and pushes that merge commit to the integration branch. The same push deletes the lock, the task's branch, its record and its approval, and goes through only if none of them changed since they were read. If something did change, the task queues again.
+5. With the lock, merges the task with the latest integration branch without running the repo's git hooks, runs the checks on the merge, and pushes that merge commit to the integration branch. The same push deletes the lock, the task's branch, its record and its approval, and goes through only if none of them changed since they were read. If something did change, the task queues again.
 
 The merge commit's message holds the task's title, scope, reason, approval and the checks that ran, which is where `plyline deliver` reads them.
 
@@ -45,7 +45,7 @@ The merge commit's message holds the task's title, scope, reason, approval and t
 | 2 | A check failed on the merge. Plyline printed the check, the end of its output and the path of the full log | Merges the integration branch into its own if the failure came from a task merged earlier, fixes it, pushes and waits again |
 | 4 | Timed out after `plyline.timeout` | Tells the person |
 | 5 | The branch conflicts with the integration branch | Merges the integration branch into its own, resolves, tests, pushes and waits again |
-| 8 | Plyline couldn't go on; the message says why, such as a branch that isn't a registered task, uncommitted changes, commits on the remote branch the worktree lacks, a shallow clone, no check set, or an integration branch the remote protects from pushes | Fixes what the message names, or tries once more and then tells the person |
+| 8 | Plyline couldn't go on; the message says why, such as a branch that isn't a registered task, uncommitted changes, commits on the remote branch the worktree lacks, a push of the task's commits the remote refused (its reason follows), a merge that failed without a conflict (git's output follows), a shallow clone, no check set, or an integration branch the remote protects from pushes | Fixes what the message names, or tries once more and then tells the person |
 | 10 | The task loses tests or adds markers that skip tests, and no person approved that | Undoes it, or asks the person to approve |
 | 11 | The task changes risky files and its record has no reason for that | Undoes it, or writes the reason |
 
@@ -74,6 +74,8 @@ Tests are counted in Python, JavaScript and TypeScript, Go, Rust, Ruby, Java and
 | `--base <branch>` | List another integration branch than `plyline.base` |
 | `--into <branch>` | Compare with this branch instead of the remote's default branch |
 | `--since <commit>` | List what came after this commit instead |
+
+A target that shares no history with the integration branch has no fork point, so `deliver` ends with 8 and asks for `--since`.
 
 Sending the branch on, such as opening a pull request into `main`, is up to your team's own process. The rules tell agents to pass the whole list on and never to merge it themselves.
 

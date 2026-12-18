@@ -2,7 +2,7 @@
 
 Part of the [Plyline](../README.md) docs.
 
-Early. The `plyline` command is tested with real git: each test sets up a bare repo as the remote, or a repo with `plyline.remote` set to `.`, and runs the commands in clones and worktrees of it, nothing on the network. CI runs the tests on Ubuntu with Python 3.9 and git 2.31, the oldest versions supported, and on macOS and Windows with a recent git, then installs the package and runs `plyline rules`. The flow has also run against a test repo on GitHub and on GitLab CE 18.5.
+Early. The `plyline` command is tested with real git: each test sets up a bare repo as the remote, or a repo with `plyline.remote` set to `.`, and runs the commands in clones and worktrees of it, nothing on the network. CI runs the tests on Ubuntu with Python 3.9 and git 2.31, the oldest versions supported, and on macOS and Windows with a recent git, split there into parallel shares by `tests/shard.py`, then installs the package and runs `plyline rules`. The flow has also run against a test repo on GitHub and on GitLab CE 18.5.
 
 To try the flow with a few agents, use [`playground/`](../playground/).
 

@@ -28,6 +28,13 @@ class Record(NamedTuple):
         return cls(lines[0] if lines else "", fields)
 
 
+def require_one_line(**values):
+    """A line break in a value would start a line of its own in the record, which reads back as another field"""
+    for name, value in values.items():
+        if value and value.splitlines() != [value]:
+            raise Stop(1, f"the {name} can't contain a line break")
+
+
 def worktree_path(git: Git, branch):
     """Next to the repo, as <repo>-worktrees/<branch with / as ->"""
     main = Path(git.common_dir()).parent
@@ -35,6 +42,7 @@ def worktree_path(git: Git, branch):
 
 
 def start(git: Git, settings: Settings, branch, title, scope, base):
+    require_one_line(title=title, scope=scope)
     if not git.ok("check-ref-format", "--branch", branch):
         raise Stop(1, f"{branch} isn't a valid branch name")
     if branch.startswith(RESERVED):
@@ -67,13 +75,13 @@ def start(git: Git, settings: Settings, branch, title, scope, base):
         git.run("worktree", "add", "-q", "-b", branch, str(path), base_sha)
         git.run("config", f"branch.{branch}.remote", git.remote)
         git.run("config", f"branch.{branch}.merge", head_ref)
-    git.run("config", f"branch.{branch}.plyline-base", base)
     print(f"Started {branch} from {base} {base_sha[:7]}")
     print(f"Worktree: {path}")
 
 
 def set_status(git: Git, branch, **fields):
     """Updates fields of the branch's record, leased on the record as read so no other update is lost"""
+    require_one_line(**fields)
     ref = f"{WORK}{branch}"
     for _ in range(STATUS_TRIES):
         old = git.remote_sha(ref)
@@ -94,7 +102,7 @@ def drop(git: Git, branch):
     """Deletes the branch and its record, each only if it is still what was read"""
     head_ref, work_ref = f"refs/heads/{branch}", f"{WORK}{branch}"
     refs = git.remote_refs(head_ref, work_ref)
-    if not refs:
+    if work_ref not in refs:
         raise Stop(1, f"no task is registered for {branch}")
     if git.local:
         # git won't delete a branch a worktree has checked out

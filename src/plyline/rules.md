@@ -37,7 +37,7 @@ The person who set this up chose the checks. Plyline runs on your machine and ca
 
 **Deliver**
 
-- A person decides when the integration branch goes on, and how. When they ask what it brings, run `plyline deliver` and pass on all of it, including the entries marked `[risk]` and `[without plyline wait]`. Never merge it into another branch yourself.
+- A person decides when the integration branch goes on, and how. When they ask what it brings, run `plyline deliver` and pass on all of it, including the entries marked `[risk]`, `[checks differ]` and `[without plyline wait]`. Never merge it into another branch yourself.
 
 **Never**
 

@@ -69,18 +69,21 @@ Tests are counted in Python, JavaScript and TypeScript, Go, Rust, Ruby, Java and
 
 ## Deliver
 
-`plyline deliver` lists what the integration branch brings since it forked from the remote's default branch, one entry per commit on its first-parent line:
+`plyline deliver` lists what the integration branch brings since it forked from the remote's default branch, one entry per commit on its first-parent line. The first line names the branch, the commit the list ends at, and how many tasks and other commits it holds. The `check set here` lines under it show your `plyline.check` commands, or say that none is set.
 
-- Each merge made by `plyline wait`, with its title, branch, scope, reason, approval and the checks that ran. It is marked `[risk]` when it changes risky paths, files the checks name or tests, and the files to read first follow.
-- Each commit that reached the branch without `plyline wait`, such as a direct push, marked `[without plyline wait]`: no check vouches for it.
+- Each merge made by `plyline wait`, with its title, branch, scope, reason and approval. It is marked `[risk]` when it changes risky paths, files the checks name or tests, and the files to read first follow. When the checks it ran aren't the same commands in the same order as yours, it is marked `[checks differ]` and lists them. With no check set, every merge lists its checks and none is marked.
+- Each commit that reached the branch without `plyline wait`, marked `[without plyline wait]`: no check vouches for it. Besides a direct push, that covers a commit with the subject of a plyline merge but without the two parents and the `check:` lines that `plyline wait` always writes.
 
 | Option | Purpose |
 |---|---|
 | `--base <branch>` | List another integration branch than `plyline.base` |
 | `--into <branch>` | Compare with this branch instead of the remote's default branch |
 | `--since <commit>` | List what came after this commit instead |
+| `--until <commit>` | End the list at this commit instead of the tip |
 
-A target that shares no history with the integration branch has no fork point, so `deliver` ends with 8 and asks for `--since`.
+A target that shares no history with the integration branch has no fork point, so `deliver` ends with 8 and asks for `--since`. `--until` takes only a commit the list would show, on the integration branch's first-parent line; any other, such as a commit inside a task, ends with 8.
+
+The worktrees of one clone share its git config. An agent that changes `plyline.check` there and doesn't change it back changes your checks too, so its merges match them, and the change shows only in the `check set here` lines.
 
 Sending the branch on, such as opening a pull request into `main`, is up to your team's own process. The rules tell agents to pass the whole list on and never to merge it themselves.
 

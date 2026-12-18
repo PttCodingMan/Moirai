@@ -1,0 +1,184 @@
+"""wait: one branch at a time is merged with the latest beta, checked, and only then moves beta"""
+from pathlib import Path
+
+from support import CHECK, PYTHON, PlylineTest, git, write
+
+# A renames f to g; D calls f; C changes the line A changes; B touches nothing the others do
+A = {"lib.py": "def g(): return 1\n", "check.py": CHECK.replace("lib.f()", "lib.g()")}
+B = {"feature_b.py": "def main(): pass\n"}
+C = {"lib.py": "def f(): return 1  # tuned by C\n"}
+D = {"feature_d.py": "import lib\ndef main():\n    assert lib.f() == 1\n"}
+
+
+class WaitTest(PlylineTest):
+    def test_merges_a_green_branch_as_one_merge_commit_and_cleans_up(self):
+        seeded = self.sha("refs/heads/beta")
+        worktree = self.start("feat/b", B)
+        head = git(worktree, "rev-parse", "HEAD")
+        result = self.plyline(worktree, "wait")
+        self.assertExit(result, 0, "merged into beta")
+        merge = self.sha("refs/heads/beta")
+        self.assertEqual(git(self.store, "rev-list", "--parents", "-n1", merge).split()[1:], [seeded, head])
+        message = git(self.store, "log", "-1", "--format=%B", merge)
+        self.assertIn("Task feat/b", message)
+        self.assertIn("scope: scope of feat/b", message)
+        self.assertIn("check: ", message)
+        self.assertNotIn("refs/heads/feat/b", self.refs())
+        self.assertEqual(self.refs("refs/plyline/"), {})
+        self.assertBaseSound(seeded, 1)
+
+    def test_a_failing_check_ends_with_2_shows_its_output_and_leaves_beta_alone(self):
+        seeded = self.sha("refs/heads/beta")
+        worktree = self.start("broken", {"FAIL": "x"})
+        result = self.plyline(worktree, "wait")
+        self.assertExit(result, 2, "FAIL is there")
+        log = Path(result.out.split("Output: ")[1].splitlines()[0])
+        self.assertIn("FAIL is there", log.read_text())
+        self.assertEqual(self.sha("refs/heads/beta"), seeded)
+        self.assertIn("refs/plyline/work/broken", self.refs())
+        self.assertEqual(self.refs("refs/plyline/lock/"), {})
+
+    def test_a_branch_that_breaks_with_one_merged_before_it_is_red(self):
+        seeded = self.sha("refs/heads/beta")
+        d = self.start("d", D)
+        a = self.start("a", A)
+        self.assertExit(self.plyline(d, "wait"), 0)
+        self.assertExit(self.plyline(a, "wait"), 2, "lib")
+        self.assertBaseSound(seeded, 1)
+
+    def test_a_branch_that_conflicts_with_one_merged_before_it_ends_with_5(self):
+        seeded = self.sha("refs/heads/beta")
+        c = self.start("c", C)
+        a = self.start("a", A)
+        self.assertExit(self.plyline(c, "wait"), 0)
+        self.assertExit(self.plyline(a, "wait"), 5, "conflict")
+        self.assertBaseSound(seeded, 1)
+        self.assertEqual(self.refs("refs/plyline/lock/"), {})
+
+    def test_a_red_branch_merges_once_its_agent_merges_beta_and_fixes_it(self):
+        seeded = self.sha("refs/heads/beta")
+        d = self.start("d", D)
+        a = self.start("a", A)
+        self.plyline(d, "wait")
+        self.assertExit(self.plyline(a, "wait"), 2)
+        if not self.SELF:
+            git(a, "pull", "-q", "--no-rebase", "--no-edit", "origin", "beta")
+        else:
+            git(a, "merge", "-q", "--no-edit", "beta")
+        write(a, {"feature_d.py": "import lib\ndef main():\n    assert lib.g() == 1\n"}, "use g")
+        self.push(a)
+        self.assertExit(self.plyline(a, "wait"), 0)
+        self.assertBaseSound(seeded, 2)
+
+    def test_several_agents_at_once_never_let_two_conflicting_or_breaking_branches_in(self):
+        seeded = self.sha("refs/heads/beta")
+        trees = {name: self.start(name, files) for name, files in (("a", A), ("b", B), ("c", C), ("d", D))}
+        codes = self.concurrently({n: (lambda t=t: self.plyline(t, "wait").code) for n, t in trees.items()})
+        self.assertEqual(codes["b"], 0, codes)
+        self.assertFalse(codes["a"] == 0 and codes["d"] == 0, codes)
+        self.assertFalse(codes["a"] == 0 and codes["c"] == 0, codes)
+        self.assertTrue(set(codes.values()) <= {0, 2, 5}, codes)
+        self.assertBaseSound(seeded, list(codes.values()).count(0))
+        left = {ref.rsplit("/", 1)[1] for ref in self.refs("refs/plyline/work/")}
+        self.assertEqual(left, {n for n, c in codes.items() if c != 0})
+
+    def test_the_check_runs_on_the_merge_result_with_the_task_in_its_environment(self):
+        seen = self.tmp / "seen.txt"
+        probe = self.tmp / "probe_env.py"
+        probe.write_text("import os, sys\nkeys = ['PLYLINE_BASE', 'PLYLINE_BRANCH', 'PLYLINE_BASE_SHA', "
+                         "'PLYLINE_HEAD_SHA', 'PLYLINE_ROOT']\n"
+                         f"open({str(seen)!r}, 'w').write('\\n'.join(k + '=' + os.environ.get(k, '') for k in keys)"
+                         " + '\\nfiles=' + ','.join(sorted(os.listdir('.'))))\n")
+        git(self.main, "config", "--add", "plyline.check", f'"{PYTHON}" "{probe}"')
+        seeded = self.sha("refs/heads/beta")
+        worktree = self.start("feat/env", B)
+        head = git(worktree, "rev-parse", "HEAD")
+        self.assertExit(self.plyline(worktree, "wait"), 0)
+        values = dict(line.split("=", 1) for line in seen.read_text().splitlines())
+        self.assertEqual(values["PLYLINE_BASE"], "beta")
+        self.assertEqual(values["PLYLINE_BRANCH"], "feat/env")
+        self.assertEqual(values["PLYLINE_BASE_SHA"], seeded)
+        self.assertEqual(values["PLYLINE_HEAD_SHA"], head)
+        self.assertEqual(Path(values["PLYLINE_ROOT"]).resolve(), worktree.resolve())
+        self.assertIn("feature_b.py", values["files"].split(","))
+
+    def test_files_git_ignores_stay_in_the_gate_between_merges(self):
+        marker = self.tmp / "venv_seen.txt"
+        probe = self.tmp / "probe_venv.py"
+        probe.write_text("import os\nfirst = not os.path.exists('.venv/ready')\nos.makedirs('.venv', exist_ok=True)\n"
+                         "open('.venv/ready', 'w').write('x')\n"
+                         f"open({str(marker)!r}, 'a').write('fresh\\n' if first else 'kept\\n')\n")
+        git(self.main, "config", "--add", "plyline.check", f'"{PYTHON}" "{probe}"')
+        for name in ("one", "two"):
+            self.assertExit(self.plyline(self.start(name, {f"feature_{name}.py": "def main(): pass\n"}), "wait"), 0)
+        self.assertEqual(marker.read_text().splitlines(), ["fresh", "kept"])
+
+    def test_without_a_check_it_says_how_to_set_one(self):
+        git(self.main, "config", "--unset-all", "plyline.check")
+        worktree = self.start("x", B)
+        self.assertExit(self.plyline(worktree, "wait"), 8, "git config --add plyline.check")
+
+    def test_a_push_during_the_check_is_merged_too_never_lost(self):
+        # The check pushes another commit to the branch the first time it runs, as an agent still at work would
+        worktree = self.start("late", B)
+        pusher = self.tmp / "push_once.py"
+        done = self.tmp / "pushed"
+        pusher.write_text(
+            "import os, subprocess, sys\n"
+            f"done = {str(done)!r}\n"
+            "if not os.path.exists(done):\n"
+            "    open(done, 'w').write('x')\n"
+            f"    wt = {str(worktree)!r}\n"
+            "    open(os.path.join(wt, 'feature_late.py'), 'w').write('def main(): pass\\n')\n"
+            "    subprocess.run(['git', 'add', '-A'], cwd=wt, check=True)\n"
+            "    subprocess.run(['git', 'commit', '-qm', 'late commit'], cwd=wt, check=True)\n"
+            + ("" if self.SELF else "    subprocess.run(['git', 'push', '-q', 'origin', 'HEAD'], cwd=wt, check=True)\n"))
+        git(self.main, "config", "--add", "plyline.check", f'"{PYTHON}" "{pusher}"')
+        seeded = self.sha("refs/heads/beta")
+        self.assertExit(self.plyline(worktree, "wait"), 0)
+        self.assertIn("feature_late.py", git(self.store, "ls-tree", "--name-only", "beta").split())
+        self.assertBaseSound(seeded, 1)
+
+    def test_two_waits_for_one_branch_merge_it_once(self):
+        seeded = self.sha("refs/heads/beta")
+        worktree = self.start("twice", B)
+        codes = self.concurrently({n: (lambda: self.plyline(worktree, "wait").code) for n in "xy"})
+        self.assertEqual(codes, {"x": 0, "y": 0})
+        self.assertBaseSound(seeded, 1)
+
+    def test_a_failure_while_holding_the_lock_releases_it_and_ends_with_8(self):
+        worktree = self.start("blocked", B)
+        # The gate's worktree can't be made where a plain file is in the way
+        gate = Path(git(self.main, "rev-parse", "--path-format=absolute", "--git-common-dir")).parent
+        blocker = gate.with_name(f"{gate.name}-worktrees") / "_gate"
+        blocker.parent.mkdir(parents=True, exist_ok=True)
+        blocker.write_text("in the way")
+        self.assertExit(self.plyline(worktree, "wait"), 8)
+        self.assertEqual(self.refs("refs/plyline/lock/"), {})
+
+
+class WaitWithRemoteTest(PlylineTest):
+    """What only happens with a remote in between"""
+
+    def test_unpushed_commits_are_pushed_before_the_merge(self):
+        worktree = self.start("unpushed")
+        write(worktree, B, "not pushed yet")
+        self.assertExit(self.plyline(worktree, "wait"), 0)
+        self.assertIn("feature_b.py", git(self.store, "ls-tree", "--name-only", "beta").split())
+
+
+class WaitInOneRepoTest(WaitTest):
+    SELF = True
+
+    def test_beta_checked_out_somewhere_is_explained(self):
+        worktree = self.start("x", B)
+        git(self.main, "switch", "-q", "beta")
+        self.assertExit(self.plyline(worktree, "wait"), 8, "beta is checked out")
+
+    def test_the_merged_branch_is_gone_and_its_name_can_be_used_again(self):
+        worktree = self.start("again", B)
+        self.assertExit(self.plyline(worktree, "wait"), 0)
+        self.assertEqual(git(worktree, "rev-parse", "--abbrev-ref", "HEAD"), "HEAD")
+        self.assertNotIn("refs/heads/again", self.refs())
+        git(self.main, "worktree", "remove", str(worktree))
+        self.start("again", {"feature_again.py": "def main(): pass\n"})

@@ -1,0 +1,105 @@
+"""Running git, and the few remote operations everything else is built from"""
+import enum
+import os
+import subprocess
+
+# git's well-known empty tree: notes such as task records and locks are commits that carry no files
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+
+class GitError(Exception):
+    """A git command failed in a way the caller can't act on; the wait ends with 8"""
+
+
+class Push(enum.Enum):
+    OK = "ok"
+    REJECTED = "rejected"  # a lease didn't hold or the remote refused a ref: someone else moved it
+    FAILED = "failed"  # the remote couldn't be reached; whether anything changed is unknown
+
+
+class Git:
+    def __init__(self, cwd, remote="origin"):
+        self.cwd = str(cwd)
+        self.remote = remote
+
+    def run(self, *args, check=True, env=None):
+        result = subprocess.run(["git", *args], cwd=self.cwd, capture_output=True, text=True,
+                                env={**os.environ, **env} if env else None)
+        if check and result.returncode:
+            raise GitError(f"git {' '.join(args)} failed:\n{result.stderr.strip()}")
+        return result
+
+    def out(self, *args):
+        return self.run(*args).stdout.strip()
+
+    def ok(self, *args):
+        return self.run(*args, check=False).returncode == 0
+
+    @property
+    def local(self):
+        """Whether the refs live in this repo itself, with no remote in between"""
+        return self.remote == "."
+
+    def remote_refs(self, *patterns):
+        """{ref: sha} on the remote; ls-remote, so nothing local such as FETCH_HEAD is written or read"""
+        result = self.run("ls-remote", self.remote, *patterns, check=False)
+        if result.returncode:
+            raise GitError(f"can't read {self.remote}:\n{result.stderr.strip()}")
+        return {ref: sha for sha, ref in (line.split("\t") for line in result.stdout.splitlines())}
+
+    def remote_sha(self, ref):
+        return self.remote_refs(ref).get(ref)
+
+    def fetch(self, *refs):
+        """Brings the refs' objects over without touching any ref or FETCH_HEAD, which other worktrees share"""
+        if self.local or not refs:
+            return True
+        return self.ok("fetch", "-q", "--no-write-fetch-head", "--no-tags", "--refmap=", self.remote, *refs)
+
+    def has(self, sha):
+        return self.ok("cat-file", "-e", f"{sha}^{{commit}}")
+
+    def push(self, *refspecs, leases=()):
+        """One atomic push; each lease is (ref, expected sha), None meaning the ref must not exist yet"""
+        args = ["push", "--porcelain", "--atomic", "--no-verify",
+                *[f"--force-with-lease={ref}:{sha or ''}" for ref, sha in leases], self.remote, *refspecs]
+        result = self.run(*args, check=False)
+        if result.returncode == 0:
+            return Push.OK
+        # --porcelain marks a ref the remote turned down with "!"; without such a line the push never got there
+        if any(line.startswith("!") for line in result.stdout.splitlines()):
+            return Push.REJECTED
+        return Push.FAILED
+
+    def note(self, message, parent=None):
+        """A commit with no files whose message is the data"""
+        return self.out("commit-tree", EMPTY_TREE, "-m", message, *(["-p", parent] if parent else []))
+
+    def message(self, sha):
+        return self.out("log", "-1", "--format=%B", sha)
+
+    def commit_time(self, sha):
+        return int(self.out("log", "-1", "--format=%ct", sha))
+
+    def is_ancestor(self, older, newer):
+        return self.ok("merge-base", "--is-ancestor", older, newer)
+
+    def config(self, key, default=None):
+        result = self.run("config", "--get", key, check=False)
+        return result.stdout.strip() if result.returncode == 0 else default
+
+    def config_all(self, key):
+        return self.run("config", "--get-all", key, check=False).stdout.splitlines()
+
+    def common_dir(self):
+        """The repo's .git, shared by all its worktrees"""
+        return self.out("rev-parse", "--path-format=absolute", "--git-common-dir")
+
+    def current_branch(self):
+        result = self.run("symbolic-ref", "-q", "--short", "HEAD", check=False)
+        return result.stdout.strip() or None
+
+    def checked_out(self):
+        """The branches some worktree of this repo has checked out"""
+        lines = self.out("worktree", "list", "--porcelain").splitlines()
+        return {line[len("branch refs/heads/"):] for line in lines if line.startswith("branch refs/heads/")}

@@ -1,0 +1,59 @@
+# How it works
+
+Part of the [Plyline](../README.md) docs.
+
+## What the agents share
+
+Everything the agents share lives in refs on the remote, `plyline.remote`, or in the repo itself when that is `.`:
+
+| Ref | What it holds |
+|---|---|
+| `refs/heads/<branch>` | The task's branch |
+| `refs/plyline/work/<branch>` | The task's record: a commit whose message holds its title, scope, integration branch, status and reason |
+| `refs/plyline/lock/<base>` | The lock of an integration branch, held by the task merging into it |
+| `refs/plyline/approved/<branch>` | A person's approval of the tests a task loses |
+
+Refs under `refs/plyline/` don't show up in branch lists, and pushing them triggers no GitHub Actions workflow or GitLab pipeline; pushing a branch does.
+
+Every change is one atomic push with a lease on each ref it touches, so it goes through only if none of those refs changed since they were read. Two agents starting the same branch name, two status updates at once, two waits taking a free lock: in each case one push wins and the other learns it lost. Reading is one listing of the remote and one fetch of everything that look needs; `plyline list` fetches every task at once, because one fetch per task takes a second or more each on a hosted remote. Fetches write no ref and no `FETCH_HEAD`, which every worktree of a clone shares.
+
+## The lock
+
+`plyline wait` takes the integration branch's lock before it merges. Taking it is a push that holds only if the lock is still free, or still the one just read when its holder is gone, so of several waits only one wins.
+
+The holder renews the lock with a new commit every quarter of `plyline.turn`. Without renewals, a check that runs longer than the turn would let the next wait take over, and the two would keep taking the lock from each other. A holder counts as gone when its lock's commit hasn't changed for `plyline.turn` seconds on the waiting machine's own monotonic clock. Commit times aren't used, because clocks differ between machines.
+
+A wait that loses the lock while checking, because its renewals didn't reach the remote in time, stops its checks and everything they started, and queues again. A short outage doesn't cost a waiting agent its place: `wait` keeps trying for up to five minutes before it ends with 8. When the final push gets no answer, `wait` looks at the integration branch to learn whether the merge landed before it decides.
+
+## The gate
+
+Checks run in a worktree kept for each integration branch on the machine that runs `wait`, `<repo>-worktrees/_gate/<base>`. Before each merge it is reset to the integration branch and cleaned of untracked files, but not of files git ignores, so installed dependencies and build caches survive between merges. An OS file lock keeps two waits on one machine out of it at the same time, and the system lets that lock go however the process ends.
+
+## Design choices
+
+**Register the task before writing code.** The records are the work in progress. Their titles, scopes and statuses show who is doing what, so there is no separate board to keep up, and an agent can see that a feature is taken before it starts on it.
+
+**No limit on tasks.** A person dispatches the agents and already decides how many run at once; Plyline blocking them again would only leave agents idle. More parallel work means a longer wait for the lock, more conflicts and a bigger version to review at once, and the person dispatching weighs those costs.
+
+**Quiet tasks are marked, not dropped.** An agent can stop halfway and never drop its task. When neither its record nor its branch has changed for `plyline.stale`, `plyline list` marks it stalled so the person sees it. Nothing removes it automatically: Plyline can't tell whether the agent is gone or waiting for a reply.
+
+**Checks run on the merge, one at a time.** Two branches can each pass and still break when combined, so each task is checked merged with the latest integration branch, and the branch moves to exactly the merge commit that was checked. Checking several merges at once would need a queue of speculative merges; one at a time keeps the state to a single lock.
+
+**Most risky changes need a reason, and only lost tests need a person.** Nobody reviews the tasks one by one, and each task's checks run the tests and scripts it brings. Replayed on the past pull requests of three repos, stopping every such change for a person would have stopped 30 to 45 percent of them, nearly all fine, and approvals that frequent turn into a rubber stamp. So most go on record: the agent states its reason before the task merges, and the person reads it in `plyline deliver` next to the files. Only fewer tests or skipped tests, the plainest way to turn a task green, wait for a person.
+
+**Digests cover the task's own changes.** A reason or an approval names a digest of the changes it covers. The digest leaves out what the task merged in from its integration branch, file headers and line numbers, so an update from the integration branch doesn't ask again, while any further change to those files does.
+
+**Delivery is left to the team.** Sending the integration branch on, to `main` or elsewhere, brings a person back to review it, and teams already have their own way of doing that. Plyline lists what goes and marks what to read first, and stays out of the rest.
+
+**Nothing in the repo or its settings.** Plyline touches no rulesets, protected branches, CI or files in the repo. One person can use it for their own agents in a repo the rest of the team works on as before.
+
+## Limits
+
+- **One review means fewer rounds, not less code.** The combined diff is as long as the separate ones together. What you save is switching between branches, waiting, and checking again after they are combined. If you read every line, deliver more often to keep each version small, and start with the changes `plyline deliver` marks.
+- **Plyline can't stop anyone who goes around it.** It runs on the agent's machine with the agent's credentials. An agent that pushes to the integration branch directly, merges by hand or changes the checks bypasses it, and the rules are all that ask it not to. `plyline deliver` marks commits that reached the branch without `plyline wait`, so they don't pass unseen. If you need the remote to enforce the flow, the [GitHub and GitLab flow](forge.md) uses the forge's branch rules.
+- **Checks run on the machine that runs `wait`, one merge at a time.** Agents on different machines share the lock through the remote, but each runs the checks in its own environment, so a check that depends on the machine can pass on one and fail on another. Merges into one integration branch happen one after another: each takes the checks' time plus about half a second on a local remote, three seconds on GitLab and six on GitHub. Long checks make the others wait, up to `plyline.timeout`. To run the checks somewhere else, see [CI as a check](ci.md).
+- **An agent writes its own reasons, and nothing but the rules stops it from approving its own task.** The reason is only as honest as the agent. `plyline approve` refuses to run without a terminal, which stops an agent approving by accident, not one that sets out to.
+- **Most weakened tests are only recorded.** A task that adds as many tests as it removes, but deletes someone else's test or replaces one with a hollow one, needs only a reason; you see it in `plyline deliver`, with the names and the reason. An assertion such as `assertEqual(1 + 1, 2)` turned into `assertEqual(2, 2)` reads as an edited line, so it doesn't even go on record. Rows of a parametrized test aren't counted, only the test that holds them, and test files in languages Plyline doesn't read only go on record.
+- **Test settings in files that hold other settings aren't checked by default.** `pyproject.toml`, `setup.cfg`, `tox.ini`, `package.json` and a `Makefile` can turn tests off too, but they also change with every dependency bump. Add the ones your tests read to `plyline.riskPath`; see [Settings](commands.md#settings).
+- **Problems without tests go unnoticed.** When another agent breaks your feature, only a test catches it, so every feature ships with tests.
+- **Numbered files such as database migrations collide.** Give such tasks to one agent at a time.

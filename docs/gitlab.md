@@ -1,6 +1,6 @@
 # On GitLab
 
-Part of the [Plyline](../README.md) docs.
+Part of the [GitHub and GitLab flow](forge.md) docs.
 
 `setup.py`, `start.py`, `pr-line.py`, `wait.py`, `promote.py` and `hotfix.py` also work on GitLab, Free tier included, on gitlab.com or your own instance. Merge requests from forks, the release check in `start.py` and GitLab's merge trains, which need Premium, aren't supported.
 

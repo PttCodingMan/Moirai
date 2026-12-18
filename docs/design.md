@@ -1,6 +1,6 @@
 # Design choices
 
-Part of the [Plyline](../README.md) docs.
+Part of the [GitHub and GitLab flow](forge.md) docs.
 
 **Open the PR before writing code.** The open PRs are the work in progress. Their titles, scopes and statuses show who is doing what, so there is no separate board to keep up.
 

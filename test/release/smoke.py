@@ -1,4 +1,4 @@
-"""smoke.py: after a release, installs Plyline into an empty folder with the command from README.md, as a new user
+"""smoke.py: after a release, installs Plyline into an empty folder with the command from docs/forge.md, as a new user
 does, and checks that it got the release just published and that start.py doesn't offer a newer one."""
 import json
 import re
@@ -15,8 +15,9 @@ VERSION = re.compile(r'^VERSION = "([^"]*)"', re.M)
 
 
 def install_command():
-    """The install command as README.md gives it"""
-    return re.search(r"^\s*(curl -fsSL \S+/bin/update\.py \| python3 -)$", (ROOT / "README.md").read_text(), re.M)[1]
+    """The install command as docs/forge.md gives it"""
+    text = (ROOT / "docs" / "forge.md").read_text()
+    return re.search(r"^\s*(curl -fsSL \S+/bin/update\.py \| python3 -)$", text, re.M)[1]
 
 
 def main():

@@ -1,6 +1,6 @@
 # Requirements and setup
 
-Part of the [Plyline](../README.md) docs.
+Part of the [GitHub and GitLab flow](forge.md) docs.
 
 ## Requirements
 

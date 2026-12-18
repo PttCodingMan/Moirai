@@ -1,6 +1,6 @@
 # Merge queue (optional)
 
-Part of the [Plyline](../README.md) docs.
+Part of the [GitHub and GitLab flow](forge.md) docs.
 
 GitHub's merge queue can take PRs into `beta` in place of `wait.py`'s updates. It tests each PR merged with `beta` and the PRs ahead of it, several PRs at a time, and merges the commit it tested. PRs no longer wait for each other to be updated and retested. GitHub offers it in public repos owned by an organization, and in private ones on GitHub Enterprise Cloud.
 

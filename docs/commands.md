@@ -1,0 +1,112 @@
+# Commands and settings
+
+Part of the [Plyline](../README.md) docs.
+
+## Commands
+
+```bash
+plyline init --base beta --check "npm test"        # write this repo's settings into git config
+plyline rules                                      # print the rules agents follow
+plyline list                                       # who is doing what; stalled tasks; who is merging
+plyline start feat/search "Redo search" "search"   # register the task, open its worktree
+plyline status "writing tests"                     # in the worktree: update the task's status
+plyline status --risk "1a2b3c4d why"               # in the worktree: the reason wait asked for
+plyline wait                                       # in the worktree: merge once the checks pass
+plyline drop                                       # in the worktree: give the task up
+plyline approve feat/search                        # a person, at a terminal: approve lost tests
+plyline deliver                                    # what the integration branch brings, to send it on
+```
+
+`status`, `wait` and `drop` work on the task whose worktree you run them in.
+
+`plyline start <branch> <title> <scope>` registers the task and creates its branch from the integration branch, both in one push that goes through only if neither exists yet, so two agents can't take the same branch name. It opens the worktree at `<repo>-worktrees/<branch>`, next to the repo, with `/` in the branch name turned into `-`, and leaves your current directory alone. `--base <branch>` merges this task into another integration branch than `plyline.base`; the worktree remembers it, so `wait` needs nothing more.
+
+`plyline list` shows one line per task: its branch, its integration branch after the `->`, title, scope, status and how long nothing has changed. A task idle for longer than `plyline.stale` is marked `[stalled ...]`. Agents keep it fresh with `plyline status` or a push. A task being merged shows as `[merging]`.
+
+`plyline drop` deletes the task's branch and record on the remote. Remove the worktree afterwards from outside it with `git worktree remove <worktree>`.
+
+`plyline init` writes `--base`, `--check` and `--remote` into `plyline.base`, `plyline.check` and `plyline.remote`, then prints every `plyline.*` setting. `--check` replaces every check set before.
+
+## What wait does
+
+1. Pushes what the worktree committed and didn't push yet.
+2. Looks at what the task itself changes and asks for a reason or an approval when it needs one; see [Reasons and approvals](#reasons-and-approvals).
+3. Waits for the integration branch's lock, looking every `plyline.every` seconds.
+4. With the lock, merges the task with the latest integration branch, runs the checks on the merge, and pushes that merge commit to the integration branch. The same push deletes the lock, the task's branch, its record and its approval, and goes through only if none of them changed since they were read. If something did change, the task queues again.
+
+The merge commit's message holds the task's title, scope, reason, approval and the checks that ran, which is where `plyline deliver` reads them.
+
+### Exit codes
+
+| Code | Meaning | What the agent does |
+|---|---|---|
+| 0 | Merged | Tells the person what to try, then removes the worktree |
+| 2 | A check failed on the merge. Plyline printed the check, the end of its output and the path of the full log | Merges the integration branch into its own if the failure came from a task merged earlier, fixes it, pushes and waits again |
+| 4 | Timed out after `plyline.timeout` | Tells the person |
+| 5 | The branch conflicts with the integration branch | Merges the integration branch into its own, resolves, tests, pushes and waits again |
+| 8 | Plyline couldn't go on; the message says why, such as commits on the remote branch the worktree lacks, a shallow clone or no check set | Fixes what the message names, or tries once more and then tells the person |
+| 10 | The task loses tests or adds markers that skip tests, and no person approved that | Undoes it, or asks the person to approve |
+| 11 | The task changes risky files and its record has no reason for that | Undoes it, or writes the reason |
+
+The other commands end with 0 when they did what they were asked, 1 when the request can't be done, such as a branch name already taken or no task registered for the branch, and 8 when Plyline itself failed or can't reach the remote. `plyline rules` gives the agents the full instructions for each code.
+
+## Reasons and approvals
+
+Before it waits for the lock, `plyline wait` looks at what the task itself changes. An agent can turn its own task green by changing the tests or the files the checks run, so these changes go on record, and the plainest of them wait for a person.
+
+- Changes to the risky paths, to repo files a check command names (such as `scripts/gate.sh` in `bash scripts/gate.sh`), and test files that lose lines need a reason. The agent writes it with `plyline status --risk "<digest> <reason>"`, where the digest covers exactly those changes; `wait` ends with 11 until it does. Files a script reads without the command naming them aren't found: add them to `plyline.riskPath`.
+- A task that removes more tests than it adds, or adds a marker that skips tests or runs only some, needs a person's approval as well; `wait` ends with 10 until then. Run `plyline approve <branch>` at a terminal: it lists the tests lost and the markers added, and asks for a yes. It refuses to run without a terminal, which keeps an agent from approving its own task by accident, though not on purpose.
+- The digests leave out what the task merges in from its integration branch, so neither a reason nor an approval has to be given again after that branch moves. A further change to those files needs both again.
+- Reverts are checked like any other change.
+
+Tests are counted in Python, JavaScript and TypeScript, Go, Rust, Ruby, Java and Kotlin. Test files in other languages only need a reason when they lose lines.
+
+## Deliver
+
+`plyline deliver` lists what the integration branch brings since it forked from the remote's default branch, one entry per commit on its first-parent line:
+
+- Each merge made by `plyline wait`, with its title, branch, scope, reason, approval and the checks that ran. It is marked `[risk]` when it changes risky paths, files the checks name or tests, and the files to read first follow.
+- Each commit that reached the branch without `plyline wait`, such as a direct push, marked `[without plyline wait]`: no check vouches for it.
+
+| Option | Purpose |
+|---|---|
+| `--base <branch>` | List another integration branch than `plyline.base` |
+| `--into <branch>` | Compare with this branch instead of the remote's default branch |
+| `--since <commit>` | List what came after this commit instead |
+
+Sending the branch on, such as opening a pull request into `main`, is up to your team's own process. The rules tell agents to pass the whole list on and never to merge it themselves.
+
+## Settings
+
+Settings live in git config, so they stay out of the repo's files. Set a value for every repo with `git config --global`.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `plyline.base` | `beta` | The integration branch `start` uses; `--base` overrides it for one task |
+| `plyline.check` | none | Commands the merge must pass, run in order at the root of the merge; set one or more. `wait` ends with 8 while none is set |
+| `plyline.riskPath` | `.github/` and `.gitlab-ci.yml` at the root, and test runner configs (`conftest.py`, `pytest.ini`, `jest.config.*`, `vitest.config.*`) at any depth | Git pathspecs whose changes need a reason; setting any replaces the defaults |
+| `plyline.remote` | `origin` | Where the refs live; `.` keeps everything in this repo, for agents in worktrees of one clone |
+| `plyline.turn` | `60` | Seconds a lock may go unrenewed before its holder counts as gone |
+| `plyline.every` | `10` | Seconds between looks at a lock someone else holds |
+| `plyline.stale` | `3h` | Idle time after which `list` marks a task stalled |
+| `plyline.timeout` | `90m` | How long `wait` waits at most |
+
+Durations take `s`, `m` or `h`; a bare number is seconds.
+
+Files such as `pyproject.toml`, `package.json` or a `Makefile` can turn tests off too, but they also change with every dependency bump, so they aren't risky paths by default. Add the ones your tests read with `git config --add plyline.riskPath <path>`; since that replaces the defaults, add those you want to keep as well.
+
+## Checks
+
+Checks get these environment variables:
+
+| Variable | Value |
+|---|---|
+| `PLYLINE_BASE` | The integration branch |
+| `PLYLINE_BRANCH` | The task's branch |
+| `PLYLINE_BASE_SHA` | The integration branch's commit the task was merged with |
+| `PLYLINE_HEAD_SHA` | The task's commit |
+| `PLYLINE_ROOT` | The agent's worktree |
+
+They run in a worktree kept for each integration branch, `<repo>-worktrees/_gate/<base>`, where files git ignores survive between merges, so installed dependencies and build caches are reused. The lock is held while they run, so write checks that install dependencies only when they changed. Each check's output goes to a log under the repo's `.git/plyline/logs/`.
+
+With `plyline.remote` set to `.`, git won't move a branch that a worktree has checked out, so keep the integration branch checked out nowhere.

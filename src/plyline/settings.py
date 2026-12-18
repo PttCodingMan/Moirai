@@ -10,7 +10,7 @@ DEFAULTS = {
     "base": "plyline/beta",
     "every": "10",  # seconds between looks at a lock someone else holds
     "turn": "60",  # seconds a lock may go unrenewed before its holder counts as gone
-    "stale": "3h",  # idle time after which list marks a task stalled
+    "stale": "2h",  # idle time after which list marks a task stalled
     "timeout": "90m",  # how long wait waits at most
 }
 UNITS = {"": 1, "s": 1, "m": 60, "h": 3600}

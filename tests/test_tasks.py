@@ -2,7 +2,7 @@
 import time
 from pathlib import Path
 
-from support import BASE, PlylineTest, git, write
+from support import BASE, PlylineTest, git, identify, write
 
 
 class TasksTest(PlylineTest):
@@ -88,6 +88,26 @@ class TasksTest(PlylineTest):
         listed = self.plyline(self.main, "list").out.splitlines()
         self.assertIn("[stalled", next(l for l in listed if " quiet " in f" {l} "))
         self.assertNotIn("[stalled", next(l for l in listed if " busy " in f" {l} "))
+
+    def started_hours_ago(self, branch, hours):
+        """A task whose record and last commit are both as old as the given hours"""
+        date = f"@{int(time.time() - hours * 3600)} +0000"
+        aged = {"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date}
+        result = self.plyline(self.main, "start", branch, f"Task {branch}", f"scope of {branch}", env=aged)
+        self.assertExit(result, 0)
+        worktree = Path(result.out.split("Worktree: ")[1].splitlines()[0])
+        identify(worktree, branch)
+        (worktree / f"feature_{branch}.py").write_text("def main(): pass\n")
+        git(worktree, "add", "-A")
+        git(worktree, "commit", "-q", "-m", f"work of {branch}", env=aged)
+        self.push(worktree)
+
+    def test_list_without_a_stale_setting_marks_tasks_idle_over_two_hours(self):
+        self.started_hours_ago("older", 2.5)
+        self.started_hours_ago("newer", 1.5)
+        listed = self.plyline(self.main, "list").out.splitlines()
+        self.assertIn("[stalled 2h]", next(l for l in listed if " older " in f" {l} "))
+        self.assertNotIn("[stalled", next(l for l in listed if " newer " in f" {l} "))
 
     def test_drop_removes_the_task_so_its_name_is_free_again(self):
         worktree = self.start("given-up", {"feature_x.py": "def main(): pass\n"})

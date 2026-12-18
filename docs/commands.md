@@ -43,7 +43,7 @@ The merge commit's message holds the task's title, scope, reason, approval and t
 | Code | Meaning | What the agent does |
 |---|---|---|
 | 0 | Merged | Tells the person what to try, then removes the worktree |
-| 2 | A check failed on the merge. Plyline printed the check, the end of its output and the path of the full log | Merges the integration branch into its own if the failure came from a task merged earlier, fixes it, pushes and waits again |
+| 2 | A check failed on the merge. Plyline printed the check, the end of its output and the path of the full log | Runs `plyline wait` once more unchanged if the failure looks unrelated to its change, such as a flaky test or one that depends on the machine. Merges the integration branch into its own if the failure came from a task merged earlier, fixes it, pushes and waits again. If an unrelated failure comes back, tells the person and shows the output, without changing other tasks' tests to get through |
 | 4 | Timed out after `plyline.timeout` | Tells the person |
 | 5 | The branch conflicts with the integration branch | Merges the integration branch into its own, resolves, tests, pushes and waits again |
 | 8 | Plyline couldn't go on; the message says why, such as a branch that isn't a registered task, uncommitted changes, commits on the remote branch the worktree lacks, a push of the task's commits the remote refused (its reason follows), a merge that failed without a conflict (git's output follows), a shallow clone, no check set, or an integration branch the remote protects from pushes | Fixes what the message names, or tries once more and then tells the person |
@@ -96,7 +96,24 @@ git push
 plyline wait
 ```
 
+The revert is checked like any other change. Reverting a task that added tests takes those lines out of test files again, and reverting one that changed risky paths or files a check names changes them back, so `wait` ends with 11 until the revert has a reason on record. Name the merge being reverted in it, such as `revert of <merge commit>, feat/search`. A revert that removes more tests than it adds then ends with 10, and the approval comes from the person who asked for the undo.
+
 Git counts the commits of a reverted merge as merged, so merging the same branch again would bring nothing back. Plyline deletes a task's branch when it merges and later changes come as new tasks, so this rarely comes up. To bring reverted work back, revert the revert.
+
+### Bringing in a fix made on main
+
+A fix made directly on `main`, or on whatever branch the integration branch is delivered to, comes back into the integration branch as a task of its own too:
+
+```bash
+plyline start sync-main "Bring in main's fix" "main's <sha>"
+cd ../<repo>-worktrees/sync-main
+git fetch origin
+git merge --no-edit origin/main    # main when plyline.remote is .
+git push
+plyline wait
+```
+
+`wait` looks at everything the task brings since it forked from the integration branch, so the changes from `main` count as the task's own. If they remove lines from test files or touch risky paths, `wait` ends with 11, and the reason says the task brings in `main`'s `<sha>`. If they lose tests, it also ends with 10 until a person approves. Don't push the merge to the integration branch directly: it would skip the checks.
 
 ## Settings
 
@@ -129,6 +146,6 @@ Checks get these environment variables:
 | `PLYLINE_HEAD_SHA` | The task's commit |
 | `PLYLINE_ROOT` | The agent's worktree |
 
-They run in a worktree kept for each integration branch, `<repo>-worktrees/_gate/<base>`, where files git ignores survive between merges, so installed dependencies and build caches are reused. The lock is held while they run, so write checks that install dependencies only when they changed. Each check's output goes to a log under the repo's `.git/plyline/logs/`.
+They run in a worktree kept for each integration branch, `<repo>-worktrees/_gate/<base>`, where files git ignores survive between merges, so installed dependencies and build caches are reused. That includes ignored files left by a task whose checks failed and that didn't merge, so a check that needs a clean state cleans what it needs first, for example with `git clean -fdX <path>`. The lock is held while they run, so write checks that install dependencies only when they changed. Each check's output goes to a log under the repo's `.git/plyline/logs/`.
 
 With `plyline.remote` set to `.`, git won't move a branch that a worktree has checked out, so keep the integration branch checked out nowhere.

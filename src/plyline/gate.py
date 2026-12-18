@@ -64,6 +64,7 @@ class Gate:
         self.path = main.with_name(f"{main.name}-worktrees") / "_gate" / safe
         self.logs = Path(git.common_dir()) / "plyline" / "logs"
         self._lock_path = Path(git.common_dir()) / "plyline" / f"gate-{safe}.lock"
+        self._no_hooks = Path(git.common_dir()) / "plyline" / "no-hooks"
         self._handle = None
 
     def __enter__(self):
@@ -91,8 +92,11 @@ class Gate:
         gate.run("checkout", "-q", "--detach", "--force", base_sha)
         # -x is left out on purpose: ignored files are the dependencies and caches worth keeping
         gate.run("clean", "-fdq")
-        # Hooks are the repo's rules for commits people write; plyline writes this message, and the checks vet the merge
-        merged = gate.run("merge", "-q", "--no-ff", "--no-edit", "--no-verify", "-m", message, head_sha, check=False)
+        # Hooks are the repo's rules for commits people write; plyline writes this message, and the checks vet the merge.
+        # An empty hooks folder keeps out every hook, also the ones --no-verify still runs, such as prepare-commit-msg
+        self._no_hooks.mkdir(parents=True, exist_ok=True)
+        merged = gate.run("-c", f"core.hooksPath={self._no_hooks}", "merge", "-q", "--no-ff", "--no-edit", "-m", message,
+                          head_sha, check=False)
         if merged.returncode:
             conflicted = bool(gate.out("ls-files", "--unmerged"))
             gate.run("merge", "--abort", check=False)

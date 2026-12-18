@@ -168,7 +168,7 @@ class WaitTest(PlylineTest):
         seeded = self.sha(f"refs/heads/{BASE}")
         worktree = self.start("hooked", B)
         ran = self.tmp / "hook-ran"
-        for name in ("commit-msg", "pre-merge-commit"):
+        for name in ("commit-msg", "pre-merge-commit", "prepare-commit-msg", "post-merge"):
             hook(self.main / ".git" / "hooks", name,
                  f'echo {name} >> "{ran.as_posix()}"\necho "subject must be lower case" >&2\nexit 1\n')
         self.assertExit(self.plyline(worktree, "wait"), 0)
@@ -178,10 +178,10 @@ class WaitTest(PlylineTest):
     def test_a_merge_that_fails_without_a_conflict_ends_with_8_and_shows_why(self):
         seeded = self.sha(f"refs/heads/{BASE}")
         worktree = self.start("unmergeable", B)
-        # --no-verify leaves this hook to run, so it stands in for any failure that isn't a conflict
-        hook(self.main / ".git" / "hooks", "prepare-commit-msg", 'echo "no message template here" >&2\nexit 1\n')
+        # A setting that refuses unsigned merges stands in for any failure that isn't a conflict
+        git(self.main, "config", "merge.verifySignatures", "true")
         result = self.plyline(worktree, "wait")
-        self.assertExit(result, 8, "no message template here")
+        self.assertExit(result, 8, "does not have a GPG signature")
         self.assertNotIn("conflicts with", result.out)
         self.assertEqual(self.sha(f"refs/heads/{BASE}"), seeded)
         self.assertEqual(self.refs("refs/plyline/lock/"), {})

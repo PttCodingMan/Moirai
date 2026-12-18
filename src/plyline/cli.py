@@ -3,7 +3,7 @@ import argparse
 import sys
 from importlib import resources
 
-from . import VERSION, settings as settings_module, tasks, wait
+from . import VERSION, approval, settings as settings_module, tasks, wait
 from .errors import Stop
 from .git import Git, GitError
 
@@ -37,7 +37,11 @@ def build_parser():
     start.add_argument("--base", help="merge into this branch instead of plyline.base")
 
     status = commands.add_parser("status", help="update the status of the task in this worktree")
-    status.add_argument("text")
+    status.add_argument("text", nargs="?")
+    status.add_argument("--risk", help='"<digest> <reason>": why the task makes the changes plyline wait listed')
+
+    approve = commands.add_parser("approve", help="for a person: approve the tests a task loses")
+    approve.add_argument("branch")
 
     commands.add_parser("drop", help="give up the task in this worktree: delete its branch and record")
     commands.add_parser("list", help="show who is doing what, and which tasks stalled")
@@ -71,7 +75,12 @@ def main(argv=None):
         elif args.command == "start":
             tasks.start(git, settings, args.branch, args.title, args.scope, args.base or settings.base)
         elif args.command == "status":
-            tasks.set_status(git, tasks.current_task(git), status=args.text)
+            fields = {key: value for key, value in (("status", args.text), ("risk", args.risk)) if value}
+            if not fields:
+                raise Stop(8, "give a status, --risk, or both")
+            tasks.set_status(git, tasks.current_task(git), **fields)
+        elif args.command == "approve":
+            approval.approve(git, settings, args.branch)
         elif args.command == "drop":
             tasks.drop(git, tasks.current_task(git))
         elif args.command == "list":

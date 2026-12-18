@@ -1,13 +1,16 @@
 """wait: merges the current task into its base once the merge passes the checks, one task at a time per base.
 
 Exit codes: 0 merged  2 a check failed  4 timed out  5 conflict  8 plyline failed or can't go on (the message says why)
+            10 it loses tests or adds skip markers, and no person approved that  11 risky changes have no reason
 """
 import os
 import time
 from pathlib import Path
 from typing import Optional
 
+from . import approval
 from . import gate as gates
+from .approval import APPROVALS, Vetted
 from .errors import Stop
 from .git import Git, GitError, Push
 from .lock import Lock
@@ -21,10 +24,12 @@ CONFIRM_WAIT = 2.0
 OUTAGE_LIMIT = 300
 
 
-def merge_message(branch, base, record: Optional[Record], checks):
+def merge_message(branch, base, record: Optional[Record], vetted: Vetted, checks):
     lines = [f"Merge {branch} into {base}", ""]
     if record is not None:
         lines += [record.title, ""] + [f"{key}: {value}" for key, value in record.fields.items() if key != "status"]
+    if vetted.approval:
+        lines.append(vetted.approval)
     lines += [f"check: {command}" for command in checks]
     return "\n".join(lines)
 
@@ -38,11 +43,36 @@ class Waiter:
         self.head_ref = f"refs/heads/{self.branch}"
         self.work_ref = f"{WORK}{self.branch}"
         self.base_ref = f"refs/heads/{self.base}"
+        self.approval_ref = f"{APPROVALS}{self.branch}"
+        self.vetted: Optional[Vetted] = None
+
+    def read(self, lock: Lock):
+        """Everything one look needs, in one read of the remote"""
+        refs = self.git.remote_refs(self.base_ref, self.head_ref, self.work_ref, self.approval_ref, lock.ref)
+        if self.base_ref not in refs:
+            raise Stop(8, f"{self.base} doesn't exist on {self.git.remote}")
+        self.git.fetch(*[ref for ref in (self.base_ref, self.head_ref, self.work_ref, self.approval_ref) if ref in refs])
+        return refs
+
+    def record(self, refs):
+        sha = refs.get(self.work_ref)
+        return Record.parse(self.git.message(sha)) if sha else None
+
+    def vet(self, refs):
+        """Reasons and approvals are settled before taking the lock, so nobody waits on a task that can't merge"""
+        head = refs.get(self.head_ref)
+        if head is None or (self.vetted and self.vetted.head == head):
+            return
+        self.vetted = approval.vet(self.git, self.settings, self.branch, refs[self.base_ref], head, self.record(refs),
+                                   refs.get(self.approval_ref))
 
     def wait(self):
         if not self.settings.checks:
             raise Stop(8, "no check is set, so nothing would test the merge. Set one or more, run in order:\n"
                           '  git config --add plyline.check "<command that exits 0 when all is well>"')
+        if self.git.out("rev-parse", "--is-shallow-repository") == "true":
+            raise Stop(8, "this clone is shallow, so the task's changes can't be compared with its base:"
+                          " run git fetch --unshallow")
         gates.require_free(self.git, self.base)
         self.push_local_commits()
         lock = Lock(self.git, self.base, self.branch, self.settings.turn)
@@ -51,7 +81,7 @@ class Waiter:
         out_of_reach = None
         while time.monotonic() < end:
             try:
-                acquired = lock.acquire()
+                refs = self.read(lock)
                 out_of_reach = None
             except GitError:
                 # A moment without network shouldn't cost an agent its place; a long outage still ends the wait
@@ -60,7 +90,8 @@ class Waiter:
                     raise
                 time.sleep(self.settings.every)
                 continue
-            if not acquired:
+            self.vet(refs)
+            if not lock.acquire(refs.get(lock.ref)):
                 if not waiting_said:
                     print(f"Another task is merging into {self.base}; waiting for the lock")
                     waiting_said = True
@@ -89,15 +120,14 @@ class Waiter:
 
     def attempt(self, lock: Lock):
         """One try while holding the lock: an exit code, or None to queue again"""
-        refs = self.git.remote_refs(self.base_ref, self.head_ref, self.work_ref)
-        base_sha, head, record_sha = refs.get(self.base_ref), refs.get(self.head_ref), refs.get(self.work_ref)
-        if base_sha is None:
-            raise Stop(8, f"{self.base} doesn't exist on {self.git.remote}")
-        self.git.fetch(*[ref for ref in (self.base_ref, self.head_ref, self.work_ref) if ref in refs])
+        refs = self.read(lock)
+        base_sha, head = refs[self.base_ref], refs.get(self.head_ref)
         if head is None:
             return self.gone(base_sha)
-        record = Record.parse(self.git.message(record_sha)) if record_sha else None
-        message = merge_message(self.branch, self.base, record, self.settings.checks)
+        if self.vetted is None or self.vetted.head != head:
+            return None  # the branch moved since it was vetted: vet it again before merging
+        record = self.record(refs)
+        message = merge_message(self.branch, self.base, record, self.vetted, self.settings.checks)
         with gates.Gate(self.git, self.base) as gate:
             merged = gate.merge(base_sha, head, message)
             if merged is None:
@@ -112,7 +142,7 @@ class Waiter:
             return None
         if not result.passed:
             raise Stop(2, f"check failed: {result.command}\nOutput: {result.log}\n{gates.tail(result.log)}")
-        return self.land(lock, base_sha, head, record_sha, merged)
+        return self.land(lock, refs, merged)
 
     def gone(self, base_sha):
         """The branch is no longer there: fine if its last commit is already in the base"""
@@ -122,17 +152,19 @@ class Waiter:
             return 0
         raise Stop(8, f"{self.branch} is gone from {self.git.remote} without being merged into {self.base}")
 
-    def land(self, lock: Lock, base_sha, head, record_sha, merged):
+    def land(self, lock: Lock, refs, merged):
         """Moves the base to the checked merge commit, and cleans up, in one push that holds only if nothing moved"""
         lock.stop_heartbeat()
         if lock.lost.is_set():
             print(f"{self.branch}: lost the lock while checking; queueing again")
             return None
-        refspecs = [f"{merged}:{self.base_ref}", f":{lock.ref}", f":{self.head_ref}"]
-        leases = [(self.base_ref, base_sha), (lock.ref, lock.sha), (self.head_ref, head)]
-        if record_sha:
-            refspecs.append(f":{self.work_ref}")
-            leases.append((self.work_ref, record_sha))
+        head = refs[self.head_ref]
+        refspecs = [f"{merged}:{self.base_ref}", f":{lock.ref}"]
+        leases = [(self.base_ref, refs[self.base_ref]), (lock.ref, lock.sha)]
+        for ref in (self.head_ref, self.work_ref, self.approval_ref):
+            if ref in refs:
+                refspecs.append(f":{ref}")
+                leases.append((ref, refs[ref]))
         detached = self.detach_for_local_merge(head)
         pushed = self.git.push(*refspecs, leases=leases)
         if pushed is Push.FAILED:

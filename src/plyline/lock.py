@@ -21,9 +21,9 @@ class Lock:
         # A fresh token makes every lock commit unique, so a renewal always changes the sha others watch
         return self.git.note(f"lock: {self.branch} {secrets.token_hex(4)}", parent=parent)
 
-    def acquire(self):
-        """True once the lock is ours. Only reads while someone else holds it and keeps renewing it."""
-        held = self.git.remote_sha(self.ref)
+    def acquire(self, held):
+        """True once the lock is ours; held is the lock's sha as just read. Pushes nothing while someone else holds it
+        and keeps renewing it."""
         if held is not None:
             # Clocks differ between machines, so a holder counts as gone only when its sha stays the same
             # for `turn` seconds on this machine's own monotonic clock

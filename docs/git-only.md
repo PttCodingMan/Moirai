@@ -34,6 +34,7 @@ plyline init --base feat/search --check "npm run lint" --check "npm test"
 |---|---|---|
 | `plyline.base` | `beta` | The integration branch `start` uses; `--base` overrides it for one task |
 | `plyline.check` | none | Commands the merge must pass, run in order at the root of the merge; set one or more |
+| `plyline.riskPath` | `.github/ .gitlab-ci.yml` and test runner configs (`conftest.py`, `pytest.ini`, `jest.config.*`, `vitest.config.*`) | Git pathspecs whose changes need a reason; setting any replaces the defaults |
 | `plyline.remote` | `origin` | Where the refs live; `.` keeps everything in this repo, for agents in worktrees of one clone |
 | `plyline.turn` | `60` | Seconds a lock may go unrenewed before its holder counts as gone |
 | `plyline.every` | `10` | Seconds between looks at a lock someone else holds |
@@ -48,6 +49,17 @@ With `plyline.remote` set to `.`, git won't move a branch that a worktree has ch
 
 To have CI decide, make a check that pushes the merge to a branch your CI runs on and waits for the result, for example with `gh run watch --exit-status`. Push to a branch: pushes to `refs/plyline/` trigger nothing.
 
+## Reasons and approvals
+
+Before it waits for the lock, `plyline wait` looks at what the task itself changes, the same way the forge-based `wait.py` does:
+
+- Changes to the risky paths, to repo files a check command names (such as `scripts/gate.sh` in `bash scripts/gate.sh`), and test files that lose lines need a reason. The agent writes it with `plyline status --risk "<digest> <reason>"`, where the digest covers exactly those changes; `wait` ends with 11 until it does. Files a script reads without the command naming them aren't found: add them to `plyline.riskPath`.
+- A task that removes more tests than it adds, or adds a marker that skips tests or runs only some, needs a person's approval as well; `wait` ends with 10 until then. Run `plyline approve <branch>` at a terminal: it lists the tests lost and asks for a yes. It refuses to run without a terminal, which keeps an agent from approving its own task by accident, though not on purpose.
+- The digests leave out what the task merges in from its base, so neither a reason nor an approval has to be given again after the base moves. A further change to those files needs both again.
+- The merge commit records the reason, the approval and the checks that ran.
+
+Reverts are checked like any other change; the forge-based exemption for a whole revert needs a production branch, which this flow doesn't have.
+
 ## Tell your agents
 
 `plyline rules` prints the rules agents follow. Put one line in your global agent instructions, for example in `~/.claude/CLAUDE.md`: "In a repo where `git config plyline.check` is set, run `plyline rules` first and follow them." The rules then match the installed version.
@@ -60,6 +72,8 @@ plyline start feat/search "Redo search" "search"   # register the task, open its
 plyline status "writing tests"                     # in the worktree
 plyline wait                                       # in the worktree: merge once the checks pass
 plyline drop                                       # in the worktree: give the task up
+plyline status --risk "1a2b3c4d why"               # in the worktree: the reason wait asked for
+plyline approve feat/search                        # a person, at a terminal: approve lost tests
 ```
 
-`wait` ends with 0 merged, 2 a check failed, 4 timed out, 5 conflict, or 8 plyline couldn't go on.
+`wait` ends with 0 merged, 2 a check failed, 4 timed out, 5 conflict, 8 plyline couldn't go on, 10 lost tests or new markers without a person's approval, or 11 risky changes without a reason.

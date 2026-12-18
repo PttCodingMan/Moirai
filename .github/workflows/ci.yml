@@ -4,6 +4,10 @@ on:
     branches: [beta, main]
   push:
     branches: [beta]
+    # Nothing the tests, the package or `plyline rules` read; README.md stays out of this list because
+    # pyproject.toml makes it the package's readme, which `pip install .` reads. Pull requests run
+    # whatever they change, so a pull request into main always reports tests-passed
+    paths-ignore: [docs/**, playground/README.md]
 
 # A newer push to a PR makes its running tests moot. Runs on beta are never cancelled: each one checks a merge
 concurrency:
@@ -36,6 +40,8 @@ jobs:
           - {os: windows-latest, python: "3.12", share: 3, shares: 4}
           - {os: windows-latest, python: "3.12", share: 4, shares: 4}
     runs-on: ${{ matrix.os }}
+    # A job takes about 4 minutes; without a limit a hung test holds a runner for GitHub's 6 hours
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -78,9 +84,21 @@ jobs:
     if: always()
     needs: [test-core]
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         run: exit 1
+      # GitHub reports needs.test-core.result as success when a leg was cancelled because no runner took it, even
+      # beside a failed leg (https://github.com/orgs/community/discussions/211624), so each leg is judged on its own
+      - run: |
+          gh run view "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" --attempt "$GITHUB_RUN_ATTEMPT" --json jobs \
+            --jq '.jobs[] | select(.name | startswith("test-core")) | "\(.conclusion)\t\(.name)"' | tee legs
+          test -s legs
+          ! grep -v '^success' legs
+        env:
+          GH_TOKEN: ${{ github.token }}
       # A PR into main must be a version of beta: gh pr create without --base aims at main
       - if: github.event_name == 'pull_request' && github.base_ref == 'main'
         run: |

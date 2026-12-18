@@ -25,7 +25,7 @@ Two branches can each pass their tests and still break when combined. Without Pl
 | Integration | Each branch merges once it passes on its own; together they may break | Each task is merged with the latest integration branch and checked there, one at a time |
 | Broken integration branch | Nobody owns it | The branch moves only to a merge that passed; a task that fails stays on its own branch for its agent to fix |
 | When an agent is stuck | It waits for a person to look | `plyline wait` ends with an exit code that tells it what to do next |
-| Long tasks | You check on each agent to see whether it is still working | An agent can run for hours, through merges and failed checks, without you. It updates its status at least hourly, and `plyline list` marks a task stalled after 3 hours without an update |
+| Long tasks | You split the work, start each agent and check on each one | One agent splits a long task into subtasks and hands each to a subagent on its own branch, starting the next once the ones it depends on have merged. It can run for hours without you, and `plyline list` marks a task stalled after 3 hours without an update. It stops for you only when a subtask really needs to remove or skip tests: its agent is first told to undo the change if the task didn't need it, and a person approves the rest |
 | Human review of N features | N reviews, plus a check of the combined result | One review of the combined version, with the changes to read first marked |
 
 Without Plyline, a person reviews each branch and then checks the combined result once more. With Plyline, a person reviews only the combined version:

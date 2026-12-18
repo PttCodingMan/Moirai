@@ -13,9 +13,13 @@ concurrency:
 jobs:
   # Real git and local repos only, so it runs as is on each system agents use
   test-core:
+    name: test-core (${{ matrix.os }}, share ${{ matrix.share }} of ${{ matrix.shares }})
     strategy:
       fail-fast: false
       matrix:
+        # Starting git is slow on macOS and slower on Windows, so their tests run in shares that each take about
+        # as long as the Ubuntu job. More shares would barely shorten the run, which waits on Ubuntu, and would
+        # leave fewer of the account's concurrent jobs, macOS ones above all, for a second run
         include:
           # The oldest Python the package supports, on the Ubuntu that setup-python still builds it for.
           # The oldest git too: no distro ships 2.31, so it is built from source. macOS and Windows keep
@@ -24,10 +28,14 @@ jobs:
             python: "3.9"
             git: "2.31.8"
             git-sha256: c7a0c77fa63de669494b10a6b2a7f85d1e9ba69add501c89e035a36ded14d1d5
-          - os: macos-latest
-            python: "3.12"
-          - os: windows-latest
-            python: "3.12"
+            share: 1
+            shares: 1
+          - {os: macos-latest, python: "3.12", share: 1, shares: 2}
+          - {os: macos-latest, python: "3.12", share: 2, shares: 2}
+          - {os: windows-latest, python: "3.12", share: 1, shares: 4}
+          - {os: windows-latest, python: "3.12", share: 2, shares: 4}
+          - {os: windows-latest, python: "3.12", share: 3, shares: 4}
+          - {os: windows-latest, python: "3.12", share: 4, shares: 4}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -56,11 +64,15 @@ jobs:
       # A wrong PATH would quietly test the runner's git instead
       - if: matrix.git
         run: test "$(git --version)" = "git version ${{ matrix.git }}"
-      - run: python -m unittest discover -s tests
-      - run: python -m unittest discover -s playground
+      - run: python tests/shard.py ${{ matrix.share }} ${{ matrix.shares }}
+      # The rest is quick, so one share per system runs it
+      - if: matrix.share == 1
+        run: python -m unittest discover -s playground
       # Installs it the way users do, so the command and the rules shipped with it are checked too
-      - run: python -m pip install .
-      - run: plyline rules
+      - if: matrix.share == 1
+        run: python -m pip install .
+      - if: matrix.share == 1
+        run: plyline rules
 
   tests-passed:
     # If this job were skipped after an upstream failure, GitHub would count it as passing

@@ -110,7 +110,7 @@ Settings live in git config, so they stay out of the repo's files. Set a value f
 | `plyline.remote` | `origin` | Where the refs live; `.` keeps everything in this repo, for agents in worktrees of one clone |
 | `plyline.turn` | `60` | Seconds a lock may go unrenewed before its holder counts as gone |
 | `plyline.every` | `10` | Seconds between looks at a lock someone else holds |
-| `plyline.stale` | `3h` | Idle time after which `list` marks a task stalled |
+| `plyline.stale` | `2h` | Idle time after which `list` marks a task stalled |
 | `plyline.timeout` | `90m` | How long `wait` waits at most |
 
 Durations take `s`, `m` or `h`; a bare number is seconds.

@@ -35,7 +35,7 @@ Checks run in a worktree kept for each integration branch on the machine that ru
 
 **No limit on tasks.** A person dispatches the agents and already decides how many run at once; Plyline blocking them again would only leave agents idle. More parallel work means a longer wait for the lock, more conflicts and a bigger version to review at once, and the person dispatching weighs those costs.
 
-**Quiet tasks are marked, not dropped.** An agent can stop halfway and never drop its task. When neither its record nor its branch has changed for `plyline.stale`, `plyline list` marks it stalled so the person sees it. Nothing removes it automatically: Plyline can't tell whether the agent is gone or waiting for a reply.
+**Quiet tasks are marked, not dropped.** An agent can stop halfway and never drop its task. When neither its record nor its branch has changed for `plyline.stale`, `plyline list` marks it stalled, and the next agent that runs `plyline list` tells the person. Nothing removes it automatically: Plyline can't tell whether the agent is gone or waiting for a reply. To have another agent finish it, first make sure the old agent has stopped, or two agents will work in one worktree. Then hand the task over in that agent's conversation, and it carries on in the task's worktree.
 
 **Checks run on the merge, one at a time.** Two branches can each pass and still break when combined, so each task is checked merged with the latest integration branch, and the branch moves to exactly the merge commit that was checked. Checking several merges at once would need a queue of speculative merges; one at a time keeps the state to a single lock.
 

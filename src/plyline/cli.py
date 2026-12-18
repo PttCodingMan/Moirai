@@ -3,7 +3,7 @@ import argparse
 import sys
 from importlib import resources
 
-from . import VERSION, approval, settings as settings_module, tasks, wait
+from . import VERSION, approval, deliver, settings as settings_module, tasks, wait
 from .errors import Stop
 from .git import Git, GitError
 
@@ -46,6 +46,11 @@ def build_parser():
     commands.add_parser("drop", help="give up the task in this worktree: delete its branch and record")
     commands.add_parser("list", help="show who is doing what, and which tasks stalled")
     commands.add_parser("wait", help="merge the task in this worktree into its base once the checks pass")
+
+    send = commands.add_parser("deliver", help="list what the integration branch brings, to send it on")
+    send.add_argument("--base", help="the integration branch, instead of plyline.base")
+    send.add_argument("--into", help="the branch it goes to, instead of the remote's default branch")
+    send.add_argument("--since", help="list from this commit instead of where the base forked from --into")
     return parser
 
 
@@ -87,6 +92,8 @@ def main(argv=None):
             tasks.list_tasks(git, settings)
         elif args.command == "wait":
             return wait.run(git, settings)
+        elif args.command == "deliver":
+            deliver.deliver(git, settings, args.base or settings.base, args.since, args.into)
         return 0
     except Stop as stop:
         print(stop.message, file=sys.stderr if stop.code else sys.stdout)

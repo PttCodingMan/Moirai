@@ -60,6 +60,12 @@ Before it waits for the lock, `plyline wait` looks at what the task itself chang
 
 Reverts are checked like any other change; the forge-based exemption for a whole revert needs a production branch, which this flow doesn't have.
 
+## Deliver
+
+When the integration branch is ready to go on, `plyline deliver` lists what it brings since it forked from the remote's default branch: each merge with its title, scope, reason, approval and the checks that ran, marked `[risk]` with the files to read first. A commit that reached the branch without `plyline wait`, such as a direct push, shows as `[without plyline wait]`: no check vouches for it. `--into <branch>` compares with another branch, and `--since <commit>` starts the list after that commit.
+
+Sending it on, such as opening a pull request into `main`, is up to your team's own process.
+
 ## Tell your agents
 
 `plyline rules` prints the rules agents follow. Put one line in your global agent instructions, for example in `~/.claude/CLAUDE.md`: "In a repo where `git config plyline.check` is set, run `plyline rules` first and follow them." The rules then match the installed version.
@@ -74,6 +80,7 @@ plyline wait                                       # in the worktree: merge once
 plyline drop                                       # in the worktree: give the task up
 plyline status --risk "1a2b3c4d why"               # in the worktree: the reason wait asked for
 plyline approve feat/search                        # a person, at a terminal: approve lost tests
+plyline deliver                                    # what the integration branch brings, to send it on
 ```
 
 `wait` ends with 0 merged, 2 a check failed, 4 timed out, 5 conflict, 8 plyline couldn't go on, 10 lost tests or new markers without a person's approval, or 11 risky changes without a reason.

@@ -33,6 +33,10 @@ The person who set this up chose the checks. Plyline runs on your machine and ca
   - 8: plyline couldn't go on, and the message says why. Fix what it names if it is yours to fix, such as commits on the remote branch your worktree lacks, then run `plyline wait` again. Otherwise run it once more, and if it ends with 8 again, tell the person who gave you the task and include the output.
 - To change something after your task merged, start a new task.
 
+**Deliver**
+
+- A person decides when the integration branch goes on, and how. When they ask what it brings, run `plyline deliver` and pass on all of it, including the entries marked `[risk]` and `[without plyline wait]`. Never merge it into another branch yourself.
+
 **Never**
 
 - Never push to the integration branch or merge into it other than through `plyline wait`.

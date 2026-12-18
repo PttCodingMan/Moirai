@@ -2,7 +2,7 @@
 import os
 import re
 
-from support import TESTS, PlylineTest, git, write
+from support import BASE, TESTS, PlylineTest, git, write
 
 WORKFLOW = {".github/workflows/ci.yml": "on: push\n"}
 DROP_THREE = TESTS.replace("    def test_three(self):\n        self.assertEqual(1, 1)\n\n", "")
@@ -23,15 +23,15 @@ class DeliverTest(PlylineTest):
         """A commit that reaches beta without plyline wait, as a direct push does"""
         if self.SELF:
             tree = self.tmp / "outside"
-            git(self.main, "worktree", "add", "-q", str(tree), "beta")
+            git(self.main, "worktree", "add", "-q", str(tree), BASE)
         else:
             tree = self.tmp / "outside"
-            git(self.tmp, "clone", "-q", "-b", "beta", str(self.remote), str(tree))
+            git(self.tmp, "clone", "-q", "-b", BASE, str(self.remote), str(tree))
         git(tree, "config", "user.name", "someone")
         git(tree, "config", "user.email", "someone@example.invalid")
         write(tree, files, message)
         if not self.SELF:
-            git(tree, "push", "-q", "origin", "HEAD:beta")
+            git(tree, "push", "-q", "origin", f"HEAD:{BASE}")
         else:
             git(self.main, "worktree", "remove", str(tree))
 
@@ -57,7 +57,7 @@ class DeliverTest(PlylineTest):
 
     def test_since_limits_the_list(self):
         self.merge("first", {"feature_first.py": "def main(): pass\n"}, title="First task")
-        since = git(self.store, "rev-parse", "beta")
+        since = git(self.store, "rev-parse", BASE)
         self.merge("second", {"feature_second.py": "def main(): pass\n"}, title="Second task")
         out = self.plyline(self.main, "deliver", "--since", since).out
         self.assertIn("Second task", out)

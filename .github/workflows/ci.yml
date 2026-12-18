@@ -17,21 +17,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Starting git is slow on macOS and slower on Windows, so their tests run in shares that each take about
-        # as long as the Ubuntu job. More shares would barely shorten the run, which waits on Ubuntu, and would
-        # leave fewer of the account's concurrent jobs, macOS ones above all, for a second run
+        # Starting git is slow on Windows, so its tests run in shares that each take about as long as the Ubuntu
+        # job. More shares would barely shorten the run, which waits on Ubuntu, and would leave fewer of the
+        # account's concurrent jobs for a second run. macOS is left out for now: its jobs waited 10 to 15 minutes in
+        # the queue for a runner on some runs
         include:
           # The oldest Python the package supports, on the Ubuntu that setup-python still builds it for.
-          # The oldest git too: no distro ships 2.31, so it is built from source. macOS and Windows keep
-          # the runner's recent git, which covers the newest end
+          # The oldest git too: no distro ships 2.31, so it is built from source. Windows keeps the
+          # runner's recent git, which covers the newest end
           - os: ubuntu-24.04
             python: "3.9"
             git: "2.31.8"
             git-sha256: c7a0c77fa63de669494b10a6b2a7f85d1e9ba69add501c89e035a36ded14d1d5
             share: 1
             shares: 1
-          - {os: macos-latest, python: "3.12", share: 1, shares: 2}
-          - {os: macos-latest, python: "3.12", share: 2, shares: 2}
           - {os: windows-latest, python: "3.12", share: 1, shares: 4}
           - {os: windows-latest, python: "3.12", share: 2, shares: 4}
           - {os: windows-latest, python: "3.12", share: 3, shares: 4}

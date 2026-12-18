@@ -133,4 +133,4 @@ It lists each task merged since the branch forked from the remote's default bran
 
 ## Status
 
-Early. The `plyline` command is tested with real git repos on Linux, macOS and Windows, and has run against a repo on GitHub and one on GitLab; see [Status and tests](docs/status.md).
+Early. The `plyline` command is tested with real git repos on Linux and Windows, and has run against a repo on GitHub and one on GitLab; see [Status and tests](docs/status.md).

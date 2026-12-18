@@ -7,7 +7,7 @@ A release is a version of `beta` sent into `main` with a higher `VERSION` in `sr
 ## Before
 
 1. `VERSION` is raised, without a `.dev` suffix: the workflow releases whatever `VERSION` reaches `main`. If users have to do anything by hand to update, [Moving from the scripts](upgrading.md) or the release notes say what.
-2. CI passed on the `beta` commit you send. `tests-passed` covers the tests on Ubuntu with Python 3.9, macOS and Windows, the playground's tests, and installing the package.
+2. CI passed on the `beta` commit you send. `tests-passed` covers the tests on Ubuntu with Python 3.9 and on Windows, the playground's tests, and installing the package.
 3. When the release changes how `plyline` talks to a remote (pushes, fetches, the refs under `refs/plyline/`), run the flow once against a real one, such as `plyline-flow/Plyline-e2e`: two tasks from two clones waiting at once, one of them conflicting, then `plyline list` and `plyline deliver`.
 
 ## Sending it

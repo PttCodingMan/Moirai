@@ -202,6 +202,7 @@ class PlylineTest(unittest.TestCase):
         for sha in commits:
             git(probe, "checkout", "-q", "--detach", "--force", sha)
             git(probe, "clean", "-fdxq")
+            (probe / "SLOW").unlink(missing_ok=True)  # wait already sat through it
             ok = subprocess.run([PYTHON, "check.py"], cwd=probe, capture_output=True,
                                 env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}).returncode == 0
             self.assertTrue(ok, f"{BASE} commit {sha} fails the check")

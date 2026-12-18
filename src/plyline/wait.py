@@ -14,7 +14,7 @@ from .approval import APPROVALS, Vetted
 from .errors import Stop
 from .git import Git, GitError, Push
 from .lock import Lock
-from .settings import Settings, task_base
+from .settings import Settings
 from .tasks import WORK, Record, current_task
 
 # Seconds between looks at the remote after a push whose answer never came
@@ -39,10 +39,9 @@ class Waiter:
         self.git, self.settings = git, settings
         self.root = Path(root)
         self.branch = current_task(git)
-        self.base = task_base(git, self.branch, settings.base)
+        self.base = self.base_ref = None
         self.head_ref = f"refs/heads/{self.branch}"
         self.work_ref = f"{WORK}{self.branch}"
-        self.base_ref = f"refs/heads/{self.base}"
         self.approval_ref = f"{APPROVALS}{self.branch}"
         self.vetted: Optional[Vetted] = None
 
@@ -73,7 +72,10 @@ class Waiter:
         if self.git.out("rev-parse", "--is-shallow-repository") == "true":
             raise Stop(8, "this clone is shallow, so the task's changes can't be compared with its base:"
                           " run git fetch --unshallow")
+        if not self.identify():
+            return 0
         gates.require_free(self.git, self.base)
+        self.require_committed()
         self.push_local_commits()
         lock = Lock(self.git, self.base, self.branch, self.settings.turn)
         end = time.monotonic() + self.settings.timeout
@@ -104,6 +106,51 @@ class Waiter:
             if code is not None:
                 return code
         raise Stop(4, f"timed out after {self.settings.timeout / 60:.0f} minutes waiting to merge {self.branch}")
+
+    def identify(self):
+        """Sets the base the task's record names; False when the task already merged. Without a record the branch
+        isn't a task, and merging it would delete it from the remote"""
+        refs = self.git.remote_refs(self.head_ref, self.work_ref)
+        if self.work_ref in refs:
+            self.git.fetch(self.work_ref)
+            base = self.record(refs).fields.get("base")
+            if not base:
+                raise Stop(8, f"the record of {self.branch} names no integration branch")
+            self.base, self.base_ref = base, f"refs/heads/{base}"
+            return True
+        if self.head_ref not in refs:
+            merged = self.merged_into()
+            if merged:
+                print(f"{self.branch} is already merged into {merged}")
+                return False
+        raise Stop(8, f"{self.branch} isn't a task registered with plyline start, so plyline wait won't merge it:"
+                      f" run plyline wait in the worktree of your task")
+
+    def merged_into(self):
+        """The remote branch that holds the worktree's last commit, if any. The record, and the base it named, went
+        away with the merge, so plyline.base is fetched and looked at first, then the branches whose commits this
+        repo has, such as an integration branch another worktree of it merged into"""
+        local = self.git.out("rev-parse", "HEAD")
+        heads = self.git.remote_refs("refs/heads/*")
+        first = f"refs/heads/{self.settings.base}"
+        if first in heads:
+            self.git.fetch(first)
+        for ref in sorted(heads, key=lambda ref: ref != first):
+            if self.git.is_ancestor(local, heads[ref]):
+                return f"{ref[len('refs/heads/'):]} {heads[ref][:7]}"
+        return None
+
+    def require_committed(self):
+        """wait merges commits only: changes left in the worktree would silently stay out of the merge"""
+        changed = self.git.run("status", "--porcelain", "--untracked-files=no").stdout.splitlines()
+        if changed:
+            listed = "".join(f"\n  {line}" for line in changed)
+            raise Stop(8, f"{self.branch} has changes that aren't committed, and plyline wait merges only commits:"
+                          f"{listed}\nCommit them, or stash them, then run plyline wait again")
+        untracked = self.git.run("ls-files", "--others", "--exclude-standard").stdout.splitlines()
+        if untracked:
+            listed = "".join(f"\n  {name}" for name in untracked)
+            print(f"Left out of the merge, since git doesn't track them:{listed}")
 
     def push_local_commits(self):
         """What the agent committed but didn't push yet would otherwise be left out of the merge"""

@@ -186,6 +186,36 @@ class WaitTest(PlylineTest):
         self.assertEqual(self.sha(f"refs/heads/{BASE}"), seeded)
         self.assertEqual(self.refs("refs/plyline/lock/"), {})
 
+    def test_wait_on_a_branch_that_isnt_a_task_ends_with_8_and_moves_nothing(self):
+        git(self.main, "switch", "-q", "-c", "develop", self.beta)
+        for branch in ("develop", "main"):
+            git(self.main, "switch", "-q", branch)
+            write(self.main, {f"feature_{branch}.py": "def main(): pass\n"}, f"work on {branch}")
+            if not self.SELF:
+                git(self.main, "push", "-q", "origin", branch)
+            before = self.refs()
+            result = self.plyline(self.main, "wait")
+            self.assertExit(result, 8, f"{branch} isn't a task registered with plyline start")
+            self.assertIn("worktree", result.out)
+            self.assertEqual(self.refs(), before)
+
+    def test_uncommitted_changes_to_tracked_files_end_with_8_before_anything_moves(self):
+        worktree = self.start("dirty", B)
+        write(worktree, {"feature_more.py": "def main(): pass\n"}, "committed, not pushed")
+        (worktree / "lib.py").write_text("def f(): return 2\n")
+        before = self.refs()
+        result = self.plyline(worktree, "wait")
+        self.assertExit(result, 8, "lib.py")
+        self.assertIn("commit", result.out)
+        self.assertEqual(self.refs(), before)
+
+    def test_untracked_files_are_listed_and_the_wait_goes_on(self):
+        worktree = self.start("loose", B)
+        (worktree / "notes.txt").write_text("scratch\n")
+        result = self.plyline(worktree, "wait")
+        self.assertExit(result, 0, "notes.txt")
+        self.assertNotIn("notes.txt", git(self.store, "ls-tree", "--name-only", BASE).split())
+
 
 class WaitWithRemoteTest(PlylineTest):
     """What only happens with a remote in between"""
@@ -227,6 +257,24 @@ class WaitWithRemoteTest(PlylineTest):
         git(other, "push", "-q", "origin", "HEAD")
         write(worktree, B, "not pushed yet")
         self.assertExit(self.plyline(worktree, "wait"), 8, "has commits this worktree lacks")
+
+    def test_wait_again_after_the_merge_says_it_is_already_merged(self):
+        worktree = self.start("done", B)
+        self.assertExit(self.plyline(worktree, "wait"), 0)
+        self.assertExit(self.plyline(worktree, "wait"), 0, f"done is already merged into {BASE}")
+
+    def test_wait_from_another_clone_merges_into_the_base_the_record_names(self):
+        git(self.main, "push", "-q", "origin", f"origin/{BASE}:refs/heads/feat/big")
+        beta = self.sha(f"refs/heads/{BASE}")
+        result = self.plyline(self.main, "start", "part-b", "Part B", "b", "--base", "feat/big")
+        self.assertExit(result, 0)
+        other = self.clone("other")
+        worktree = self.tmp / "other-part-b"
+        git(other, "worktree", "add", "-q", str(worktree), "part-b")
+        write(worktree, B, "work of part-b")
+        self.assertExit(self.plyline(worktree, "wait"), 0, "merged into feat/big")
+        self.assertIn("feature_b.py", git(self.store, "ls-tree", "--name-only", "feat/big").split())
+        self.assertEqual(self.sha(f"refs/heads/{BASE}"), beta)
 
 
 class WaitInOneRepoTest(WaitTest):

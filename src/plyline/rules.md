@@ -19,7 +19,7 @@ The person who set this up chose the checks. Plyline runs on your machine and ca
 
 **Merge**
 
-- When the task is done and tested, run `plyline wait` in its worktree, in the background if you can. It pushes what you committed, looks at what the task does to tests and risky files, waits its turn, merges and checks. Act on its exit code:
+- When the task is done and tested, run `plyline wait` in its worktree, in the background if you can. It pushes what you committed, and ends with 8 while tracked files have uncommitted changes, so commit everything first. It looks at what the task does to tests and risky files, waits its turn, merges and checks. Act on its exit code:
   - 0: merged. Tell the person who gave you the task what to try. Then remove the worktree from outside it: `git worktree remove <worktree>`, and `git branch -D <branch>` if the branch is still there.
   - 2: a check failed on the merge; plyline printed the check, the end of its output and the path of the full log. If the failure comes from a task that merged before yours, first merge the integration branch into yours: `git pull --no-rebase origin <integration branch>`, or `git merge <integration branch>` when `git config plyline.remote` is `.`. Fix it, test, commit, push, and run `plyline wait` again.
   - 5: your branch conflicts with the integration branch. Merge it into yours as above, resolve, test, commit, push, and run `plyline wait` again.
@@ -30,7 +30,7 @@ The person who set this up chose the checks. Plyline runs on your machine and ca
     - If your task didn't need that change, undo it, commit, push, and run `plyline wait` again.
     - Otherwise set your status (`plyline status "waiting: approval"`), and tell the person who gave you the task what `plyline wait` listed and why each test goes or is skipped. They approve it at a terminal with `plyline approve <branch>`. Then stop. Once they say they approved it, run `plyline wait` again. Another change to those tests needs a new approval.
   - 4: it timed out waiting for its turn. Tell the person who gave you the task.
-  - 8: plyline couldn't go on, and the message says why, with what git or the remote said. Fix what it names if it is yours to fix, such as commits on the remote branch your worktree lacks, then run `plyline wait` again. Otherwise, such as when the remote refuses your commits because the token may not change workflow files, run it once more, and if it ends with 8 again, tell the person who gave you the task and include the output.
+  - 8: plyline couldn't go on, and the message says why, with what git or the remote said. Fix what it names if it is yours to fix, such as uncommitted changes or commits on the remote branch your worktree lacks, then run `plyline wait` again. Otherwise, such as when the remote refuses your commits because the token may not change workflow files, run it once more, and if it ends with 8 again, tell the person who gave you the task and include the output.
 - To change something after your task merged, start a new task.
 
 **Deliver**

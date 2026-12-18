@@ -17,9 +17,9 @@ plyline approve feat/search                        # a person, at a terminal: ap
 plyline deliver                                    # what the integration branch brings, to send it on
 ```
 
-`status`, `wait` and `drop` work on the task whose worktree you run them in.
+`status`, `wait` and `drop` work on the task whose worktree you run them in. On a branch that `plyline start` didn't register, `wait` ends with 8 and `drop` with 1, and neither changes anything on the remote.
 
-`plyline start <branch> <title> <scope>` registers the task and creates its branch from the integration branch, both in one push that goes through only if neither exists yet, so two agents can't take the same branch name. It refuses names under `plyline/`, which are kept for Plyline, and names git can't keep beside the integration branch: with `feat/big` as the integration branch, neither `feat` nor `feat/big/part` can be a task. Either ends with 1. It opens the worktree at `<repo>-worktrees/<branch>`, next to the repo, with `/` in the branch name turned into `-`, and leaves your current directory alone. `--base <branch>` merges this task into another integration branch than `plyline.base`; the worktree remembers it, so `wait` needs nothing more.
+`plyline start <branch> <title> <scope>` registers the task and creates its branch from the integration branch, both in one push that goes through only if neither exists yet, so two agents can't take the same branch name. It refuses names under `plyline/`, which are kept for Plyline, and names git can't keep beside the integration branch: with `feat/big` as the integration branch, neither `feat` nor `feat/big/part` can be a task. It also refuses a title or scope with a line break, as `plyline status` does for its text and `--risk`, since each field of the task's record is one line. These end with 1. It opens the worktree at `<repo>-worktrees/<branch>`, next to the repo, with `/` in the branch name turned into `-`, and leaves your current directory alone. `--base <branch>` merges this task into another integration branch than `plyline.base`; the task's record keeps it, so `wait` merges there from any clone or worktree of the branch.
 
 `plyline list` shows one line per task: its branch, its integration branch after the `->`, title, scope, status and how long nothing has changed. A task idle for longer than `plyline.stale` is marked `[stalled ...]`. Agents keep it fresh with `plyline status` or a push. A task being merged shows as `[merging]`.
 
@@ -29,10 +29,11 @@ plyline deliver                                    # what the integration branch
 
 ## What wait does
 
-1. Pushes what the worktree committed and didn't push yet.
-2. Looks at what the task itself changes and asks for a reason or an approval when it needs one; see [Reasons and approvals](#reasons-and-approvals).
-3. Waits for the integration branch's lock, looking every `plyline.every` seconds.
-4. With the lock, merges the task with the latest integration branch without running the repo's git hooks, runs the checks on the merge, and pushes that merge commit to the integration branch. The same push deletes the lock, the task's branch, its record and its approval, and goes through only if none of them changed since they were read. If something did change, the task queues again.
+1. Ends with 8 if tracked files in the worktree have changes that aren't committed, since only commits are merged. Untracked files are listed and left out of the merge.
+2. Pushes what the worktree committed and didn't push yet.
+3. Looks at what the task itself changes and asks for a reason or an approval when it needs one; see [Reasons and approvals](#reasons-and-approvals).
+4. Waits for the integration branch's lock, looking every `plyline.every` seconds.
+5. With the lock, merges the task with the latest integration branch without running the repo's git hooks, runs the checks on the merge, and pushes that merge commit to the integration branch. The same push deletes the lock, the task's branch, its record and its approval, and goes through only if none of them changed since they were read. If something did change, the task queues again.
 
 The merge commit's message holds the task's title, scope, reason, approval and the checks that ran, which is where `plyline deliver` reads them.
 
@@ -44,7 +45,7 @@ The merge commit's message holds the task's title, scope, reason, approval and t
 | 2 | A check failed on the merge. Plyline printed the check, the end of its output and the path of the full log | Merges the integration branch into its own if the failure came from a task merged earlier, fixes it, pushes and waits again |
 | 4 | Timed out after `plyline.timeout` | Tells the person |
 | 5 | The branch conflicts with the integration branch | Merges the integration branch into its own, resolves, tests, pushes and waits again |
-| 8 | Plyline couldn't go on; the message says why, such as commits on the remote branch the worktree lacks, a push of the task's commits the remote refused (its reason follows), a merge that failed without a conflict (git's output follows), a shallow clone, no check set, or an integration branch the remote protects from pushes | Fixes what the message names, or tries once more and then tells the person |
+| 8 | Plyline couldn't go on; the message says why, such as a branch that isn't a registered task, uncommitted changes, commits on the remote branch the worktree lacks, a push of the task's commits the remote refused (its reason follows), a merge that failed without a conflict (git's output follows), a shallow clone, no check set, or an integration branch the remote protects from pushes | Fixes what the message names, or tries once more and then tells the person |
 | 10 | The task loses tests or adds markers that skip tests, and no person approved that | Undoes it, or asks the person to approve |
 | 11 | The task changes risky files and its record has no reason for that | Undoes it, or writes the reason |
 

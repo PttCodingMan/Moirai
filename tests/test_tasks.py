@@ -19,7 +19,6 @@ class TasksTest(PlylineTest):
         self.assertIn("Redo search", message)
         self.assertIn("scope: search box and results", message)
         self.assertIn(f"base: {BASE}", message)
-        self.assertEqual(git(worktree, "config", "branch.feat/search.plyline-base"), BASE)
 
     def test_start_refuses_a_name_another_task_took(self):
         self.start("feat/search")
@@ -39,9 +38,8 @@ class TasksTest(PlylineTest):
         git(self.main, "branch", "feat/big", self.beta)
         if not self.SELF:
             git(self.main, "push", "-q", "origin", "feat/big")
-        worktree = Path(self.plyline(self.main, "start", "part-a", "A", "a", "--base", "feat/big")
-                        .out.split("Worktree: ")[1].splitlines()[0])
-        self.assertEqual(git(worktree, "config", "branch.part-a.plyline-base"), "feat/big")
+        self.assertExit(self.plyline(self.main, "start", "part-a", "A", "a", "--base", "feat/big"), 0)
+        self.assertExit(self.plyline(self.main, "list"), 0, "part-a -> feat/big")
 
     def test_start_without_a_base_set_merges_into_plyline_beta(self):
         self.assertEqual(git(self.main, "config", "plyline.base", check=False), "")
@@ -100,6 +98,30 @@ class TasksTest(PlylineTest):
         git(self.main, "worktree", "remove", "--force", str(worktree))
         git(self.main, "branch", "-D", "given-up", check=False)
         self.start("given-up")
+
+    def test_drop_on_a_branch_that_isnt_a_task_ends_with_1_and_leaves_it(self):
+        git(self.main, "switch", "-q", "-c", "develop", self.beta)
+        write(self.main, {"feature_develop.py": "def main(): pass\n"}, "work on develop")
+        if not self.SELF:
+            git(self.main, "push", "-q", "origin", "develop")
+        before = self.refs()
+        self.assertExit(self.plyline(self.main, "drop"), 1, "no task is registered for develop")
+        self.assertEqual(self.refs(), before)
+
+    def test_start_refuses_line_breaks_in_the_title_or_scope(self):
+        for title, scope in (("Search\nbase: main", "search"), ("Search", "search\rbase: main")):
+            result = self.plyline(self.main, "start", "feat/search", title, scope)
+            self.assertExit(result, 1, "line break")
+        self.assertEqual(self.refs("refs/plyline/work/"), {})
+        self.assertNotIn("refs/heads/feat/search", self.refs())
+
+    def test_status_refuses_line_breaks_and_leaves_the_record_alone(self):
+        worktree = self.start("feat/search")
+        record = self.sha("refs/plyline/work/feat/search")
+        for args in (("writing\nbase: main",), ("--risk", "1a2b3c4d why\nbase: main")):
+            self.assertExit(self.plyline(worktree, "status", *args), 1, "line break")
+        self.assertEqual(self.sha("refs/plyline/work/feat/search"), record)
+        self.assertExit(self.plyline(self.main, "list"), 0, f"feat/search -> {BASE}")
 
     def test_list_says_when_nothing_is_in_progress(self):
         self.assertExit(self.plyline(self.main, "list"), 0, "nothing in progress")

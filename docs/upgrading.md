@@ -2,9 +2,9 @@
 
 Part of the [Plyline](../README.md) docs.
 
-Up to version 0.5.0, Plyline was a set of scripts copied into a repo's `plyline/` folder. They ran the flow on pull requests, with GitHub or GitLab branch rules and auto-merge doing the merging and CI as the check. Version 1.0.0 replaced them with the `plyline` command, which needs only git.
+Up to version 0.5.0, Plyline was a set of scripts copied into a repo's `plyline/` folder. They ran the flow on pull requests, with GitHub or GitLab branch rules and auto-merge doing the merging and CI as the check. Version 0.6.0 replaced them with the `plyline` command, which needs only git.
 
-A repo can keep the scripts it has: they don't depend on this repo and keep working. `plyline/start.py` will announce 1.0.0, but `plyline/update.py` refuses it, since it no longer has scripts to install. The docs of 0.5.0 are at [the v0.5.0 tag](https://github.com/plyline-flow/Plyline/tree/v0.5.0).
+A repo can keep the scripts it has: they don't depend on this repo and keep working. `plyline/start.py` will announce 0.6.0, but `plyline/update.py` refuses it, since it no longer has scripts to install. The docs of 0.5.0 are at [the v0.5.0 tag](https://github.com/plyline-flow/Plyline/tree/v0.5.0).
 
 ## Moving a repo over
 

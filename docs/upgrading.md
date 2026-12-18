@@ -1,12 +1,20 @@
-# Updating from older versions
+# Moving from the scripts
 
-Part of the [GitHub and GitLab flow](forge.md) docs.
+Part of the [Plyline](../README.md) docs.
 
-Plyline was called Moirai up to version 0.3.0, and before 0.1.0 its scripts were bash scripts (`scripts/*.sh`). To update from either:
+Up to version 0.5.0, Plyline was a set of scripts copied into a repo's `plyline/` folder. They ran the flow on pull requests, with GitHub or GitLab branch rules and auto-merge doing the merging and CI as the check. Version 1.0.0 replaced them with the `plyline` command, which needs only git.
 
-1. Delete the old scripts from `scripts/`: `moirai.py`, `pr-line.py`, `promote.py`, `setup.py`, `start.py`, `wait.py`, `watch.py` and, from 0.3.0, `hotfix.py`; or, for the bash scripts, every `scripts/*.sh` that came with Moirai. Keep your own files there.
-2. In your `AGENTS.md` or `CLAUDE.md`, change the heading `## Moirai flow` to `## Plyline flow`, leaving the rest of the line as it is.
-3. Run the `curl` command from [Set up](setup.md#set-up) step 1. It installs Plyline into `plyline/` and replaces that section with the new rules, wrapped in the lines that later updates look for. The values you set under **Branches** stay.
-4. Run `plyline/setup.py` once. It renames the rulesets Moirai made, `moirai-base: beta` and `moirai-prod: main` (or `moirai-base` and `moirai-prod` from Moirai's first versions), to `plyline-base: beta` and `plyline-prod: main`.
+A repo can keep the scripts it has: they don't depend on this repo and keep working. `plyline/start.py` will announce 1.0.0, but `plyline/update.py` refuses it, since it no longer has scripts to install. The docs of 0.5.0 are at [the v0.5.0 tag](https://github.com/plyline-flow/Plyline/tree/v0.5.0).
 
-If you use the [watch workflow](watch.md), change `scripts/watch.py` or `scripts/watch.sh` in it to `plyline/watch.py`. `watch.py` takes over the issue Moirai opened, if one is open.
+## Moving a repo over
+
+The scripts' branch rules keep everyone off the integration branch, `plyline wait` included, so the two can't run on one branch. In the repo:
+
+1. Let open Plyline PRs finish with `plyline/wait.py`, or close them.
+2. Delete the rulesets `plyline-base: <base>` and `plyline-prod: <prod>` (Settings, Rules, Rulesets), or, from Moirai, `moirai-base` and `moirai-prod`. On GitLab, unprotect the branches `setup.py` protected, or allow pushes to the integration branch.
+3. Undo the repo settings `setup.py` turned on, unless something else needs them: auto-merge, and "Automatically delete head branches". Turn the second off in any case: the deleted ruleset was what kept a pull request from the integration branch into `main` from deleting the integration branch when it merges. On GitLab, `setup.py` set "Merge commit with semi-linear history", "Pipelines must succeed" and "Enable 'Delete source branch' option by default"; turn the last one off for the same reason.
+4. Protect `main` again if you want it protected, with a ruleset of your own that requires a pull request. Leave the integration branch without one: `plyline wait` pushes to it.
+5. Delete the `plyline/` folder, the rules between `<!-- plyline:start -->` and `<!-- plyline:end -->` in `AGENTS.md` or `CLAUDE.md`, and the watch workflow if there is one. Keep the CI job: it can stay as a check on pull requests into `main`, or become a check for `plyline wait`, see [CI as a check](ci.md).
+6. [Install](../README.md#install) the `plyline` command, run `plyline init --base <base> --check "<command>"` with the integration branch you used, and [tell your agents](../README.md#tell-your-agents).
+
+`plyline wait` ends with a merge commit on the integration branch, as the scripts did, so `main` can keep receiving that branch the way it did.

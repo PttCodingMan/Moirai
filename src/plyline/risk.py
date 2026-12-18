@@ -1,8 +1,8 @@
 """The changes a person reads first, because an agent can turn its own task green with them.
 
-Ported from bin/risk.py, which the forge-based scripts still use. A task that changes a risky path, or whose test
-files lose lines, needs a reason on its record that names the digest of those changes. One that removes more tests
-than it adds, or adds a marker that skips tests or runs only some, needs a person's approval of its digest.
+A task that changes a risky path, or whose test files lose lines, needs a reason on its record that names the digest
+of those changes. One that removes more tests than it adds, or adds a marker that skips tests or runs only some, needs
+a person's approval of its digest.
 """
 import hashlib
 import re

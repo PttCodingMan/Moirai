@@ -14,6 +14,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 PYTHON = sys.executable
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+# release/candidate.py names an installed plyline here, so the tests also cover the package as users get it:
+# the console script, the rules shipped as package data, and only the files the wheel holds
+INSTALLED = os.environ.get("PLYLINE_EXECUTABLE")
 # The integration branch, left to the default so every test also checks it
 BASE = "plyline/beta"
 
@@ -59,6 +62,14 @@ class Result:
 
     def __repr__(self):
         return f"exit {self.code}\n{self.out}"
+
+
+def plyline_command(*args):
+    """The command that runs plyline with the given arguments, and its environment"""
+    environ = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    if INSTALLED:
+        return [INSTALLED, *args], environ
+    return [PYTHON, "-m", "plyline", *args], {**environ, "PYTHONPATH": str(SRC)}
 
 
 def git(cwd, *args, check=True, env=None):
@@ -123,16 +134,16 @@ class PlylineTest(unittest.TestCase):
         return path
 
     def plyline(self, cwd, *args, env=None, input=None, timeout=300):
-        environ = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONDONTWRITEBYTECODE": "1", **(env or {})}
-        result = subprocess.run([PYTHON, "-m", "plyline", *args], cwd=cwd, capture_output=True, text=True,
-                                env=environ, input=input, timeout=timeout)
+        command, environ = plyline_command(*args)
+        result = subprocess.run(command, cwd=cwd, capture_output=True, text=True,
+                                env={**environ, **(env or {})}, input=input, timeout=timeout)
         return Result(result.returncode, result.stdout + result.stderr)
 
     def approve(self, cwd, branch, answer="y"):
         """A person runs plyline approve at a terminal and answers; there is no pseudo terminal on Windows"""
         master, slave = os.openpty()
-        environ = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONDONTWRITEBYTECODE": "1"}
-        process = subprocess.Popen([PYTHON, "-m", "plyline", "approve", branch], cwd=cwd, env=environ, stdin=slave,
+        command, environ = plyline_command("approve", branch)
+        process = subprocess.Popen(command, cwd=cwd, env=environ, stdin=slave,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         os.close(slave)
         os.write(master, f"{answer}\n".encode())

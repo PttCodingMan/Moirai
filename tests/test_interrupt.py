@@ -1,12 +1,11 @@
 """A wait that ends before its check does: by Ctrl-C, a kill, or a kill nobody can catch"""
-import os
 import signal
 import subprocess
 import sys
 import time
 import unittest
 
-from support import PYTHON, SRC, PlylineTest, git
+from support import PYTHON, PlylineTest, git, plyline_command
 
 NAP = 4
 
@@ -33,10 +32,10 @@ class InterruptTest(PlylineTest):
         git(self.main, "config", "--add", "plyline.check", f'"{PYTHON}" "{script}"')
 
     def wait_in_background(self, worktree, **popen):
-        environ = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONDONTWRITEBYTECODE": "1"}
+        command, environ = plyline_command("wait")
         log = open(self.tmp / "background-wait.log", "w")
         self.addCleanup(log.close)
-        process = subprocess.Popen([PYTHON, "-m", "plyline", "wait"], cwd=worktree, env=environ, stdout=log,
+        process = subprocess.Popen(command, cwd=worktree, env=environ, stdout=log,
                                    stderr=subprocess.STDOUT, **popen)
         self.addCleanup(process.kill)
         deadline = time.monotonic() + 60

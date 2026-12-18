@@ -77,7 +77,7 @@ def check_files(git: Git, commits, checks):
             while path.startswith("./"):
                 path = path[2:]
             if path and not path.startswith(("/", "-")) and ":" not in path and any(
-                    blob(git, commit, path) for commit in commits):
+                    is_file(git, commit, path) for commit in commits):
                 found.add(f":(literal){path}")
     return sorted(found)
 
@@ -243,6 +243,12 @@ def describe(found, tests):
         notes += [f"marker added: {line}" for where, line in tests.markers if where == path]
         described[path] = f"{path} ({'; '.join(notes)})" if notes else path
     return described
+
+
+def is_file(git: Git, commit, path):
+    """Whether the commit has a file at the path; a folder a command names, such as tests in -s tests, isn't one"""
+    found = git.run("cat-file", "-t", f"{commit}:{path}", check=False)
+    return found.returncode == 0 and found.stdout.strip() == "blob"
 
 
 def blob(git: Git, commit, path):

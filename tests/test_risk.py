@@ -62,6 +62,15 @@ class RiskTest(Reasons, PlylineTest):
         self.assertExit(self.plyline(self.start("loosen", {"tools/gate.py": "pass\n"}), "wait"), 11, "tools/gate.py")
         self.assertExit(self.plyline(self.start("check", {"check.py": "print('ok')\n"}), "wait"), 11, "check.py")
 
+    def test_a_folder_a_check_command_names_is_not_risky(self):
+        git(self.main, "config", "--add", "plyline.check", f'"{PYTHON}" check.py tools')
+        write(self.main, {"tools/helper.py": "VALUE = 1\n"}, "add a folder the check names")
+        if self.SELF:
+            git(self.main, "branch", "-f", BASE, "HEAD")
+        else:
+            git(self.main, "push", "-q", "origin", f"HEAD:{BASE}")
+        self.assertExit(self.plyline(self.start("helper", {"tools/helper.py": "VALUE = 2\n"}), "wait"), 0)
+
     def test_a_test_file_losing_assertions_needs_a_reason(self):
         hollow = TESTS.replace("self.assertEqual(1, 1)", "pass", 1)
         worktree = self.start("hollow", {"test_lib.py": hollow})

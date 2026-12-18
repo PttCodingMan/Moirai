@@ -32,12 +32,12 @@ class InterruptTest(PlylineTest):
             "    child.wait()\n")
         git(self.main, "config", "--add", "plyline.check", f'"{PYTHON}" "{script}"')
 
-    def wait_in_background(self, worktree):
+    def wait_in_background(self, worktree, **popen):
         environ = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONDONTWRITEBYTECODE": "1"}
         log = open(self.tmp / "background-wait.log", "w")
         self.addCleanup(log.close)
         process = subprocess.Popen([PYTHON, "-m", "plyline", "wait"], cwd=worktree, env=environ, stdout=log,
-                                   stderr=subprocess.STDOUT)
+                                   stderr=subprocess.STDOUT, **popen)
         self.addCleanup(process.kill)
         deadline = time.monotonic() + 60
         while not self.started.exists():
@@ -77,7 +77,8 @@ class InterruptTest(PlylineTest):
     @unittest.skipIf(sys.platform == "win32", "Ctrl-C can't be sent to one process alone on Windows")
     def test_ctrl_c_stops_the_check_and_gives_the_lock_back_at_once(self):
         worktree = self.start("interrupted", {"feature_i.py": "def main(): pass\n", "NAP": str(NAP)})
-        wait = self.wait_in_background(worktree)
+        # A shell starts background jobs with Ctrl-C ignored, and the test runner may be one of them
+        wait = self.wait_in_background(worktree, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
         wait.send_signal(signal.SIGINT)
         wait.wait(timeout=30)
         ended = time.monotonic()

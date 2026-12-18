@@ -56,11 +56,11 @@ Only one task merges into an integration branch at a time, and each waits for th
 Python 3.9 or later and git 2.31 or later. With [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/):
 
 ```bash
-uv tool install git+https://github.com/plyline-flow/Plyline@beta
-pipx install git+https://github.com/plyline-flow/Plyline@beta
+uv tool install plyline
+pipx install plyline
 ```
 
-Either gives you a `plyline` command.
+Either gives you a `plyline` command. To try what is on `beta` before it is released, install from git instead: `uv tool install git+https://github.com/plyline-flow/Plyline@beta`.
 
 ## Set up a repo
 

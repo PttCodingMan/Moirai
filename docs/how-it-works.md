@@ -27,7 +27,7 @@ A wait that loses the lock while checking, because its renewals didn't reach the
 
 ## The gate
 
-Checks run in a worktree kept for each integration branch on the machine that runs `wait`, `<repo>-worktrees/_gate/<base>`. Before each merge it is reset to the integration branch and cleaned of untracked files, but not of files git ignores, so installed dependencies and build caches survive between merges. An OS file lock keeps two waits on one machine out of it at the same time, and the system lets that lock go however the process ends.
+Checks run in a worktree kept for each integration branch on the machine that runs `wait`, `<repo>-worktrees/_gate/<base>`. Before each merge it is reset to the integration branch and cleaned of untracked files, but not of files git ignores, so installed dependencies and build caches survive between merges. The merge runs with `--no-verify`, so hooks such as commit-msg and pre-merge-commit don't run: the merge message is Plyline's own, the checks are what test the merge, and the merge buttons of hosted remotes skip local hooks too. An OS file lock keeps two waits on one machine out of it at the same time, and the system lets that lock go however the process ends.
 
 ## Design choices
 

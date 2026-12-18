@@ -169,7 +169,8 @@ class WaitTest(PlylineTest):
         worktree = self.start("hooked", B)
         ran = self.tmp / "hook-ran"
         for name in ("commit-msg", "pre-merge-commit"):
-            hook(self.main / ".git" / "hooks", name, f'echo {name} >> "{ran.as_posix()}"\necho "subject must be lower case" >&2\nexit 1\n')
+            hook(self.main / ".git" / "hooks", name,
+                 f'echo {name} >> "{ran.as_posix()}"\necho "subject must be lower case" >&2\nexit 1\n')
         self.assertExit(self.plyline(worktree, "wait"), 0)
         self.assertFalse(ran.exists(), ran.read_text() if ran.exists() else "")
         self.assertBaseSound(seeded, 1)

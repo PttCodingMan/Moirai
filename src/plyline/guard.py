@@ -43,7 +43,9 @@ def _windows(command):
         os._exit(1)
 
     threading.Thread(target=end_with_stdin, daemon=True).start()
-    return process.wait()
+    # A normal exit shuts the interpreter down while the reader thread still holds stdin's lock, which Python
+    # turns into a fatal error and a failing exit code even after the check passed
+    os._exit(process.wait())
 
 
 def _join_job_killed_on_close():

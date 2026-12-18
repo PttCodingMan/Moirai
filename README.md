@@ -13,7 +13,7 @@ A flow for several AI agents developing in the same repo at once, with nothing b
 - **Everything meets on the integration branch.** Each task is merged with everything merged before it and checked there, one at a time, so the branch always holds all the agents' work combined.
 - **You review once, not once per task.** When the integration branch is ready to go on, `plyline deliver` lists what it brings and marks the changes to read first, such as removed tests and changed CI files.
 
-Plyline needs no GitHub or GitLab, no rulesets, no CI and no files in your repo. Its settings live in git config, and what the agents share, such as who works on what and who is merging, lives in refs on your remote, or in the repo itself when there is no remote. It runs on Linux, macOS and Windows.
+Plyline needs no GitHub or GitLab, no rulesets and no CI. Its settings live in git config, and what the agents share, such as who works on what and who is merging, lives in refs on your remote, or in the repo itself when there is no remote. The only thing it writes into your files is a short section in `AGENTS.md` or `CLAUDE.md` that tells agents to follow its rules, and you decide whether to keep it. It runs on Linux, macOS and Windows.
 
 ## Why
 
@@ -75,11 +75,15 @@ The checks run on the merge, in a worktree Plyline keeps on your machine. To hav
 
 ## Tell your agents
 
-`plyline rules` prints the rules agents follow. Put one line in your global agent instructions, for example in `~/.claude/CLAUDE.md`:
+`plyline rules` prints the rules agents follow. The first `plyline init` in a repo adds a short section to `AGENTS.md` and `CLAUDE.md`, whichever the repo has, or creates `AGENTS.md` when it has neither. It leaves a `CLAUDE.md` that imports `@AGENTS.md` alone; without that import, Claude Code reads only `CLAUDE.md` when both exist. The section tells agents to run `plyline rules` and follow them when `git config plyline.check` is set in their clone. The rules they get then match the installed version, and the agents of teammates who don't use Plyline skip the section.
+
+`plyline init` commits nothing. To keep the section, commit it to the branch you create the integration branch from, or, once the integration branch exists, as a task through `plyline start` and `plyline wait`. Agents in task worktrees read the copy on the integration branch. To leave it out, delete it: a later `plyline init` only updates the section where it already is, and `plyline init --rules` adds it again.
+
+Without the section, put one line in your global agent instructions instead, for example in `~/.claude/CLAUDE.md`:
 
 > In a repo where `git config plyline.check` is set, run `plyline rules` first and follow them.
 
-The rules then match the installed version. After that, give your agents tasks; the rules tell them the rest.
+After that, give your agents tasks; the rules tell them the rest.
 
 ## Day to day
 

@@ -15,8 +15,6 @@ A flow for several AI agents developing in the same repo at once, with nothing b
 
 Plyline needs no GitHub or GitLab, no rulesets, no CI and no files in your repo. Its settings live in git config, and what the agents share, such as who works on what and who is merging, lives in refs on your remote, or in the repo itself when there is no remote. It runs on Linux, macOS and Windows.
 
-If you run the older flow built on pull requests, branch rules and CI, it still works; see [GitHub and GitLab flow](docs/forge.md).
-
 ## Why
 
 Two branches can each pass their tests and still break when combined. Without Plyline both merge, and every agent after that builds on a broken branch. With Plyline the second task is merged with the first and checked before the integration branch moves, so its agent finds the break and fixes it.
@@ -126,7 +124,7 @@ It lists each task merged since the branch forked from the remote's default bran
 - [Commands and settings](docs/commands.md), with every exit code
 - [How it works](docs/how-it-works.md): design choices and limits
 - [CI as a check](docs/ci.md): letting GitHub Actions or GitLab CI decide
-- [GitHub and GitLab flow](docs/forge.md): the older flow on pull requests, branch rules and CI, and how to switch from it
+- [Moving from the scripts](docs/upgrading.md): for repos that ran Plyline's scripts in `plyline/`
 - [Status and tests](docs/status.md)
 
 ## Status

@@ -9,6 +9,8 @@ from .settings import Settings
 from .tasks import WORK, Record
 
 APPROVALS = "refs/plyline/approved/"
+# Marks an approval the person gave in a conversation and their agent recorded, for whoever reads the merge
+RELAYED = "relayed by an agent"
 
 
 class Vetted(NamedTuple):
@@ -56,16 +58,22 @@ def vet(git: Git, settings: Settings, branch, base_sha, head, record: Optional[R
         if tests.markers:
             why.append("adds markers that skip tests or run only some")
         raise Stop(10, f"{branch} {' and '.join(why)}, so a person approves it before it merges.{listing(tests)}\n"
-                       f"A person reads these changes and approves them at a terminal with:\n"
+                       f"Tell the person who gave you the task what is listed and why. Once they approve it in the"
+                       f" conversation, record their approval with:\n"
+                       f"  plyline approve {branch} --digest {review.approval_digest}\n"
+                       f"Or they approve at a terminal with:\n"
                        f"  plyline approve {branch}\nThen run plyline wait again")
     who = git.out("log", "-1", "--format=%an", approved_sha)
-    return Vetted(head, f"approved: {review.approval_digest} ({summary(review.tests)}) by {who}")
+    relayed = f" {RELAYED}" if RELAYED in git.message(approved_sha).splitlines() else ""
+    return Vetted(head, f"approved: {review.approval_digest} ({summary(review.tests)}) by {who}{relayed}")
 
 
-def approve(git: Git, settings: Settings, branch):
-    """Run by a person: shows what the task loses and records their yes for exactly these changes"""
-    if not sys.stdin.isatty():
-        raise Stop(8, "plyline approve needs a person at a terminal: it asks them, and only them, to say yes")
+def approve(git: Git, settings: Settings, branch, digest=None):
+    """Records a person's yes for exactly these changes: asked at a terminal, or relayed by their agent with the
+    digest of the changes the person was shown"""
+    if digest is None and not sys.stdin.isatty():
+        raise Stop(8, "plyline approve needs a person at a terminal, or --digest <digest> when the person approved"
+                      " in a conversation with their agent")
     head_ref, work_ref, approval_ref = f"refs/heads/{branch}", f"{WORK}{branch}", f"{APPROVALS}{branch}"
     found = git.remote_refs(head_ref, work_ref, approval_ref)
     if work_ref not in found or head_ref not in found:
@@ -80,11 +88,17 @@ def approve(git: Git, settings: Settings, branch):
     if not review.approval_digest:
         raise Stop(1, f"{branch} loses no tests and adds no markers, so there is nothing to approve")
     print(f"{branch}: {record.title}\n{summary(review.tests)}{listing(review.tests)}")
-    answer = input(f"Approve these changes ({review.approval_digest}) for {branch}? [y/N] ")
-    if answer.strip().lower() not in ("y", "yes"):
-        raise Stop(1, "Not approved")
+    if digest is None:
+        answer = input(f"Approve these changes ({review.approval_digest}) for {branch}? [y/N] ")
+        if answer.strip().lower() not in ("y", "yes"):
+            raise Stop(1, "Not approved")
+    elif digest != review.approval_digest:
+        raise Stop(1, f"{branch}'s changes have the digest {review.approval_digest} now, not {digest}: they changed"
+                      f" since the person saw them. Run plyline wait, show the person what it lists, and ask again")
     old = found.get(approval_ref)
     lines = [f"{path}: {name}" for path, name in review.tests.lost() + review.tests.markers]
+    if digest is not None:
+        lines.append(RELAYED)
     note = git.note("\n".join([f"{risk.APPROVED} {review.approval_digest}", ""] + lines), parent=old)
     if git.push(f"{note}:{approval_ref}", leases=[(approval_ref, old)]) is not Push.OK:
         raise Stop(8, f"the approval of {branch} changed meanwhile, or {git.remote} can't be reached; try again")

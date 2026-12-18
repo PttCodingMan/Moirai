@@ -14,6 +14,7 @@ plyline status --risk "1a2b3c4d why"               # in the worktree: the reason
 plyline wait                                       # in the worktree: merge once the checks pass
 plyline drop                                       # in the worktree: give the task up
 plyline approve feat/search                        # a person, at a terminal: approve lost tests
+plyline approve feat/search --digest 3f2a9c1d      # an agent: record the approval its person gave in the conversation
 plyline deliver                                    # what the integration branch brings, to send it on
 ```
 
@@ -56,7 +57,11 @@ The other commands end with 0 when they did what they were asked, 1 when the req
 Before it waits for the lock, `plyline wait` looks at what the task itself changes. An agent can turn its own task green by changing the tests or the files the checks run, so these changes go on record, and the plainest of them wait for a person.
 
 - Changes to the risky paths, to repo files a check command names (such as `scripts/gate.sh` in `bash scripts/gate.sh`), and test files that lose lines need a reason. The agent writes it with `plyline status --risk "<digest> <reason>"`, where the digest covers exactly those changes; `wait` ends with 11 until it does. Folders a command names, such as `tests` in `-s tests`, don't count. Files a script reads without the command naming them aren't found either: add them to `plyline.riskPath`.
-- A task that removes more tests than it adds, or adds a marker that skips tests or runs only some, needs a person's approval as well; `wait` ends with 10 until then. Run `plyline approve <branch>` at a terminal: it lists the tests lost and the markers added, and asks for a yes. It refuses to run without a terminal, which keeps an agent from approving its own task by accident, though not on purpose.
+- A task that removes more tests than it adds, or adds a marker that skips tests or runs only some, needs a person's approval as well; `wait` ends with 10 until then. `wait` lists the tests lost and the markers added, and the agent passes them on to you. Approve in either of two ways:
+  - Tell the agent in the conversation. It runs `plyline approve <branch> --digest <digest>` with the digest `wait` printed, which records your yes for exactly the changes you were shown: if the task changes them again, the digest no longer matches and nothing is recorded. The merge commit and `plyline deliver` mark such an approval `relayed by an agent`.
+  - Run `plyline approve <branch>` at a terminal yourself: it lists the same changes and asks for a yes. Without `--digest` it refuses to run without a terminal.
+
+  The rules tell agents to relay only an approval you gave in your own words. Like the other rules, nothing but the agent enforces that.
 - The digests leave out what the task merges in from its integration branch, so neither a reason nor an approval has to be given again after that branch moves. A further change to those files needs both again.
 - Reverts are checked like any other change.
 

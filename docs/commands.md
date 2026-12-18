@@ -44,7 +44,7 @@ The merge commit's message holds the task's title, scope, reason, approval and t
 | 2 | A check failed on the merge. Plyline printed the check, the end of its output and the path of the full log | Merges the integration branch into its own if the failure came from a task merged earlier, fixes it, pushes and waits again |
 | 4 | Timed out after `plyline.timeout` | Tells the person |
 | 5 | The branch conflicts with the integration branch | Merges the integration branch into its own, resolves, tests, pushes and waits again |
-| 8 | Plyline couldn't go on; the message says why, such as commits on the remote branch the worktree lacks, a shallow clone or no check set | Fixes what the message names, or tries once more and then tells the person |
+| 8 | Plyline couldn't go on; the message says why, such as commits on the remote branch the worktree lacks, a shallow clone, no check set, or an integration branch the remote protects from pushes | Fixes what the message names, or tries once more and then tells the person |
 | 10 | The task loses tests or adds markers that skip tests, and no person approved that | Undoes it, or asks the person to approve |
 | 11 | The task changes risky files and its record has no reason for that | Undoes it, or writes the reason |
 

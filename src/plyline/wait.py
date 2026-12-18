@@ -175,8 +175,17 @@ class Waiter:
             return 0
         if detached:
             self.git.run("switch", "-q", self.branch)
+        if pushed is Push.REJECTED and self.unmoved(leases):
+            raise Stop(8, f"{self.git.remote} refused to move {self.base} although nothing changed since it was read:"
+                          f" a protected branch or a ruleset keeps pushes off it, and plyline wait pushes to it"
+                          f" directly. Allow that, or merge into another integration branch")
         print(f"{self.branch}: {self.base}, the branch or the lock moved before the merge landed; queueing again")
         return None
+
+    def unmoved(self, leases):
+        """Whether every ref the push leased is still as read, so the remote turned the push down for another reason"""
+        now = self.git.remote_refs(*[ref for ref, _ in leases])
+        return all(now.get(ref) == sha for ref, sha in leases)
 
     def detach_for_local_merge(self, head):
         """With no remote, git won't delete a branch a worktree has checked out, so this worktree lets go of it"""

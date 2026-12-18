@@ -45,6 +45,8 @@ def build_parser():
 
     approve = commands.add_parser("approve", help="for a person: approve the tests a task loses")
     approve.add_argument("branch")
+    approve.add_argument("--digest", help="for an agent: record the approval its person gave in the conversation"
+                                          " for the changes plyline wait listed with this digest")
 
     commands.add_parser("drop", help="give up the task in this worktree: delete its branch and record")
     commands.add_parser("list", help="show who is doing what, and which tasks stalled")
@@ -95,7 +97,7 @@ def main(argv=None):
                 raise Stop(8, "give a status, --risk, or both")
             tasks.set_status(git, tasks.current_task(git), **fields)
         elif args.command == "approve":
-            approval.approve(git, settings, args.branch)
+            approval.approve(git, settings, args.branch, args.digest)
         elif args.command == "drop":
             tasks.drop(git, tasks.current_task(git))
         elif args.command == "list":

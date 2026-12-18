@@ -100,7 +100,7 @@ plyline status "writing tests"                     # update the status, at least
 plyline wait                                       # done: merge once the checks pass on the merge
 ```
 
-`plyline wait` ends with an exit code that tells the agent what to do next, such as fixing a check that failed on the merge or resolving a conflict. A task that changes risky files, such as CI files or the checks' own scripts, needs a reason from its agent first, and one that loses tests needs your approval: run `plyline approve <branch>` at a terminal. See [Commands and settings](docs/commands.md).
+`plyline wait` ends with an exit code that tells the agent what to do next, such as fixing a check that failed on the merge or resolving a conflict. A task that changes risky files, such as CI files or the checks' own scripts, needs a reason from its agent first, and one that loses tests needs your approval, which you give the agent in the conversation or at a terminal with `plyline approve <branch>`. See [Commands and settings](docs/commands.md).
 
 When you want to send the integration branch on, ask an agent or run:
 

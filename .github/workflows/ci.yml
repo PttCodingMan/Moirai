@@ -96,7 +96,7 @@ jobs:
           gh run view "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" --attempt "$GITHUB_RUN_ATTEMPT" --json jobs \
             --jq '.jobs[] | select(.name | startswith("test-core")) | "\(.conclusion)\t\(.name)"' | tee legs
           test -s legs
-          ! grep -v '^success' legs
+          if grep -v '^success' legs; then exit 1; fi
         env:
           GH_TOKEN: ${{ github.token }}
       # A PR into main must be a version of beta: gh pr create without --base aims at main

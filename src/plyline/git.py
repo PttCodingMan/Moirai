@@ -61,15 +61,20 @@ class Git:
 
     def push(self, *refspecs, leases=()):
         """One atomic push; each lease is (ref, expected sha), None meaning the ref must not exist yet"""
+        return self.push_with_reason(*refspecs, leases=leases)[0]
+
+    def push_with_reason(self, *refspecs, leases=()):
+        """push, along with what git and the remote said when it didn't go through"""
         args = ["push", "--porcelain", "--atomic", "--no-verify",
                 *[f"--force-with-lease={ref}:{sha or ''}" for ref, sha in leases], self.remote, *refspecs]
         result = self.run(*args, check=False)
         if result.returncode == 0:
-            return Push.OK
+            return Push.OK, ""
         # --porcelain marks a ref the remote turned down with "!"; without such a line the push never got there
-        if any(line.startswith("!") for line in result.stdout.splitlines()):
-            return Push.REJECTED
-        return Push.FAILED
+        refused = [line.replace("\t", " ") for line in result.stdout.splitlines() if line.startswith("!")]
+        # git pads the remote's lines with spaces to wipe its progress output
+        reason = "\n".join(refused + [line.rstrip() for line in result.stderr.strip().splitlines()])
+        return (Push.REJECTED if refused else Push.FAILED), reason
 
     def note(self, message, parent=None):
         """A commit with no files whose message is the data"""

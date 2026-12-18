@@ -113,7 +113,11 @@ class Waiter:
         remote = self.git.remote_sha(self.head_ref)
         if remote is None or remote == local:
             return
-        if self.git.push(f"HEAD:{self.head_ref}") is not Push.OK:
+        pushed, reason = self.git.push_with_reason(f"HEAD:{self.head_ref}")
+        if pushed is not Push.OK:
+            if self.git.has(remote) and self.git.is_ancestor(remote, local):
+                raise Stop(8, f"{self.git.remote} didn't take the commits of {self.branch}; git says:\n{reason}\n"
+                              "Fix what it names, then wait again")
             raise Stop(8, f"{self.branch} on {self.git.remote} has commits this worktree lacks; pull them, then"
                           " wait again")
         print(f"Pushed {self.branch} {local[:7]}")

@@ -5,7 +5,7 @@ Part of the [Plyline](../README.md) docs.
 ## Commands
 
 ```bash
-plyline init --base beta --check "npm test"        # write this repo's settings into git config
+plyline init --check "npm test"                    # write this repo's settings into git config
 plyline rules                                      # print the rules agents follow
 plyline list                                       # who is doing what; stalled tasks; who is merging
 plyline start feat/search "Redo search" "search"   # register the task, open its worktree
@@ -19,7 +19,7 @@ plyline deliver                                    # what the integration branch
 
 `status`, `wait` and `drop` work on the task whose worktree you run them in.
 
-`plyline start <branch> <title> <scope>` registers the task and creates its branch from the integration branch, both in one push that goes through only if neither exists yet, so two agents can't take the same branch name. It opens the worktree at `<repo>-worktrees/<branch>`, next to the repo, with `/` in the branch name turned into `-`, and leaves your current directory alone. `--base <branch>` merges this task into another integration branch than `plyline.base`; the worktree remembers it, so `wait` needs nothing more.
+`plyline start <branch> <title> <scope>` registers the task and creates its branch from the integration branch, both in one push that goes through only if neither exists yet, so two agents can't take the same branch name. It refuses names under `plyline/`, which are kept for Plyline, and names git can't keep beside the integration branch: with `feat/big` as the integration branch, neither `feat` nor `feat/big/part` can be a task. Either ends with 1. It opens the worktree at `<repo>-worktrees/<branch>`, next to the repo, with `/` in the branch name turned into `-`, and leaves your current directory alone. `--base <branch>` merges this task into another integration branch than `plyline.base`; the worktree remembers it, so `wait` needs nothing more.
 
 `plyline list` shows one line per task: its branch, its integration branch after the `->`, title, scope, status and how long nothing has changed. A task idle for longer than `plyline.stale` is marked `[stalled ...]`. Agents keep it fresh with `plyline status` or a push. A task being merged shows as `[merging]`.
 
@@ -82,7 +82,7 @@ Settings live in git config, so they stay out of the repo's files. Set a value f
 
 | Setting | Default | Purpose |
 |---|---|---|
-| `plyline.base` | `beta` | The integration branch `start` uses; `--base` overrides it for one task |
+| `plyline.base` | `plyline/beta` | The integration branch `start` uses; `--base` overrides it for one task |
 | `plyline.check` | none | Commands the merge must pass, run in order at the root of the merge; set one or more. `wait` ends with 8 while none is set |
 | `plyline.riskPath` | `.github/` and `.gitlab-ci.yml` at the root, and test runner configs (`conftest.py`, `pytest.ini`, `jest.config.*`, `vitest.config.*`) at any depth | Git pathspecs whose changes need a reason; setting any replaces the defaults |
 | `plyline.remote` | `origin` | Where the refs live; `.` keeps everything in this repo, for agents in worktrees of one clone |

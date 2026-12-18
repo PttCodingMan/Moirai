@@ -2,7 +2,7 @@
 import time
 from pathlib import Path
 
-from support import PlylineTest, git, write
+from support import BASE, PlylineTest, git, write
 
 
 class TasksTest(PlylineTest):
@@ -13,13 +13,13 @@ class TasksTest(PlylineTest):
         self.assertTrue(worktree.is_dir())
         self.assertEqual(worktree.name, "feat-search")
         self.assertEqual(git(worktree, "rev-parse", "--abbrev-ref", "HEAD"), "feat/search")
-        self.assertEqual(self.sha("refs/heads/feat/search"), self.sha("refs/heads/beta"))
+        self.assertEqual(self.sha("refs/heads/feat/search"), self.sha(f"refs/heads/{BASE}"))
         record = self.sha("refs/plyline/work/feat/search")
         message = git(self.store, "log", "-1", "--format=%B", record)
         self.assertIn("Redo search", message)
         self.assertIn("scope: search box and results", message)
-        self.assertIn("base: beta", message)
-        self.assertEqual(git(worktree, "config", "branch.feat/search.plyline-base"), "beta")
+        self.assertIn(f"base: {BASE}", message)
+        self.assertEqual(git(worktree, "config", "branch.feat/search.plyline-base"), BASE)
 
     def test_start_refuses_a_name_another_task_took(self):
         self.start("feat/search")
@@ -43,6 +43,27 @@ class TasksTest(PlylineTest):
                         .out.split("Worktree: ")[1].splitlines()[0])
         self.assertEqual(git(worktree, "config", "branch.part-a.plyline-base"), "feat/big")
 
+    def test_start_without_a_base_set_merges_into_plyline_beta(self):
+        self.assertEqual(git(self.main, "config", "plyline.base", check=False), "")
+        result = self.plyline(self.main, "start", "feat/search", "Redo search", "search")
+        self.assertExit(result, 0)
+        message = git(self.store, "log", "-1", "--format=%B", "refs/plyline/work/feat/search")
+        self.assertIn("base: plyline/beta", message)
+
+    def test_start_refuses_branch_names_under_plyline(self):
+        result = self.plyline(self.main, "start", "plyline/lock/x", "X", "x")
+        self.assertExit(result, 1, "names under plyline/ are kept for plyline")
+        self.assertEqual(self.refs("refs/plyline/work/"), {})
+
+    def test_start_refuses_a_name_git_cant_keep_beside_the_base(self):
+        git(self.main, "branch", "feat/big", self.beta)
+        if not self.SELF:
+            git(self.main, "push", "-q", "origin", "feat/big")
+        for name in ("feat/big/part", "feat"):
+            result = self.plyline(self.main, "start", name, "Part", "part", "--base", "feat/big")
+            self.assertExit(result, 1, f"git can't keep {name} beside the integration branch feat/big")
+        self.assertEqual(self.refs("refs/plyline/work/"), {})
+
     def test_start_explains_a_missing_base(self):
         git(self.main, "config", "plyline.base", "nope")
         self.assertExit(self.plyline(self.main, "start", "x", "X", "x"), 8, "nope doesn't exist")
@@ -56,7 +77,7 @@ class TasksTest(PlylineTest):
         self.assertIn("Task feat/search", line)
         self.assertIn("scope of feat/search", line)
         self.assertIn("writing tests", line)
-        self.assertIn("beta", line)
+        self.assertIn(f"-> {BASE}", line)
         self.assertNotIn("stalled", line)
 
     def test_list_marks_tasks_idle_past_stale_and_a_push_counts_as_activity(self):

@@ -3,7 +3,7 @@ import os
 import re
 import time
 
-from support import JS_TESTS, PYTHON, TESTS, LockHolder, PlylineTest, git, write
+from support import BASE, JS_TESTS, PYTHON, TESTS, LockHolder, PlylineTest, git, write
 
 FEATURE = {"feature_x.py": "def main(): pass\n"}
 WORKFLOW = {".github/workflows/ci.yml": "on: push\n"}
@@ -31,7 +31,7 @@ class RiskTest(Reasons, PlylineTest):
         digest = digest_in(stopped)
         self.assertExit(self.plyline(worktree, "status", "--risk", f"{digest} the job runs the new tests"), 0)
         self.assertExit(self.plyline(worktree, "wait"), 0)
-        message = git(self.store, "log", "-1", "--format=%B", "beta")
+        message = git(self.store, "log", "-1", "--format=%B", BASE)
         self.assertIn(f"risk: {digest} the job runs the new tests", message)
 
     def test_a_reason_without_text_or_for_an_older_change_doesnt_count(self):
@@ -56,9 +56,9 @@ class RiskTest(Reasons, PlylineTest):
         git(self.main, "config", "--add", "plyline.check", f'"{PYTHON}" ./tools/gate.py --strict')
         write(self.main, {"tools/gate.py": "print('ok')\n"}, "add the gate script")
         if self.SELF:
-            git(self.main, "branch", "-f", "beta", "HEAD")
+            git(self.main, "branch", "-f", BASE, "HEAD")
         else:
-            git(self.main, "push", "-q", "origin", "HEAD:beta")
+            git(self.main, "push", "-q", "origin", f"HEAD:{BASE}")
         self.assertExit(self.plyline(self.start("loosen", {"tools/gate.py": "pass\n"}), "wait"), 11, "tools/gate.py")
         self.assertExit(self.plyline(self.start("check", {"check.py": "print('ok')\n"}), "wait"), 11, "check.py")
 
@@ -85,7 +85,7 @@ class RiskTest(Reasons, PlylineTest):
         with LockHolder(self.store, renew=False):
             results = self.concurrently({"wait": lambda: self.plyline(worktree, "wait"), "push": push_later})
         self.assertExit(results["wait"], 11, "tests removed: test_three")
-        self.assertNotIn("feature_x.py", git(self.store, "ls-tree", "--name-only", "beta").split())
+        self.assertNotIn("feature_x.py", git(self.store, "ls-tree", "--name-only", BASE).split())
 
     def test_a_skip_marker_or_a_lost_js_test_needs_a_person(self):
         skipped = TESTS.replace("    def test_one", "    @unittest.skip('flaky')\n    def test_one")
@@ -114,7 +114,7 @@ if hasattr(os, "openpty"):
             approved = self.approve(self.main, "lost")
             self.assertExit(approved, 0, "test_three")
             self.assertExit(self.plyline(worktree, "wait"), 0)
-            message = git(self.store, "log", "-1", "--format=%B", "beta")
+            message = git(self.store, "log", "-1", "--format=%B", BASE)
             self.assertRegex(message, r"approved: [0-9a-f]{8} \(1 test lost\) by \S+")
             self.assertEqual(self.refs("refs/plyline/approved/"), {})
 
@@ -133,9 +133,9 @@ if hasattr(os, "openpty"):
                                   "        self.assertEqual(1, 1)\n\n")
             self.assertExit(self.plyline(self.start("above", {"test_lib.py": above}), "wait"), 0)
             if self.SELF:
-                git(worktree, "merge", "-q", "--no-edit", "beta")
+                git(worktree, "merge", "-q", "--no-edit", BASE)
             else:
-                git(worktree, "pull", "-q", "--no-rebase", "--no-edit", "origin", "beta")
+                git(worktree, "pull", "-q", "--no-rebase", "--no-edit", "origin", BASE)
                 self.push(worktree)
             self.assertExit(self.plyline(worktree, "wait"), 0)
 

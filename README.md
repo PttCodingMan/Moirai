@@ -9,7 +9,7 @@
 
 A flow for several AI agents developing in the same repo at once, with nothing but git.
 
-- **Agents don't block each other or wait for you.** Each agent works on its own branch. When its task is done, `plyline wait` merges it into the integration branch, `beta` by default, as soon as your checks pass on the merge. Only a task that removes more tests than it adds, or skips some, waits for your approval first.
+- **Agents don't block each other or wait for you.** Each agent works on its own branch. When its task is done, `plyline wait` merges it into the integration branch, `plyline/beta` by default, as soon as your checks pass on the merge. Only a task that removes more tests than it adds, or skips some, waits for your approval first.
 - **Everything meets on the integration branch.** Each task is merged with everything merged before it and checked there, one at a time, so the branch always holds all the agents' work combined.
 - **You review once, not once per task.** When the integration branch is ready to go on, `plyline deliver` lists what it brings and marks the changes to read first, such as removed tests and changed CI files.
 
@@ -65,13 +65,13 @@ Either gives you a `plyline` command.
 
 ## Set up a repo
 
-In the repo, name the integration branch and the checks every merge must pass:
+In the repo, set the checks every merge must pass:
 
 ```bash
-plyline init --base beta --check "npm run lint" --check "npm test"
+plyline init --check "npm run lint" --check "npm test"
 ```
 
-The integration branch has to exist first. If you don't have one: `git push origin main:beta`. Agents in worktrees of one clone with no remote can keep everything in the repo itself with `--remote .`.
+The integration branch is `plyline/beta` unless you pick another with `--base`, and it has to exist first: `git push origin main:plyline/beta`. The default has a name of its own so that it doesn't collide with a `beta` the rest of your team uses. Don't pick a branch people push to without Plyline: their commits would reach it unchecked. Agents in worktrees of one clone with no remote can keep everything in the repo itself with `--remote .`.
 
 The checks run on the merge, in a worktree Plyline keeps on your machine. To have CI decide instead, see [CI as a check](docs/ci.md). [Commands and settings](docs/commands.md) lists every setting.
 

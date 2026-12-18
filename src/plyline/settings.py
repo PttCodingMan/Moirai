@@ -7,7 +7,7 @@ from .git import Git
 
 DEFAULTS = {
     "remote": "origin",
-    "base": "beta",
+    "base": "plyline/beta",
     "every": "10",  # seconds between looks at a lock someone else holds
     "turn": "60",  # seconds a lock may go unrenewed before its holder counts as gone
     "stale": "3h",  # idle time after which list marks a task stalled

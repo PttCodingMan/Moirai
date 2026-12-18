@@ -10,6 +10,8 @@ from .settings import Settings
 WORK = "refs/plyline/work/"
 LOCKS = "refs/plyline/lock/"
 STATUS_TRIES = 3
+# git resolves a short name to refs/plyline/<name> before refs/heads/<name>, and the default base lives under plyline/
+RESERVED = "plyline/"
 
 
 class Record(NamedTuple):
@@ -35,6 +37,11 @@ def worktree_path(git: Git, branch):
 def start(git: Git, settings: Settings, branch, title, scope, base):
     if not git.ok("check-ref-format", "--branch", branch):
         raise Stop(1, f"{branch} isn't a valid branch name")
+    if branch.startswith(RESERVED):
+        raise Stop(1, f"{branch}: names under {RESERVED} are kept for plyline; pick another")
+    if branch.startswith(f"{base}/") or base.startswith(f"{branch}/"):
+        raise Stop(1, f"git can't keep {branch} beside the integration branch {base}, since one would be a folder of"
+                      " the other; pick another")
     head_ref, work_ref, base_ref = f"refs/heads/{branch}", f"{WORK}{branch}", f"refs/heads/{base}"
     refs = git.remote_refs(base_ref, head_ref, work_ref)
     base_sha = refs.get(base_ref)

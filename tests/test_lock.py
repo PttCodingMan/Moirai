@@ -2,7 +2,7 @@
 import time
 from pathlib import Path
 
-from support import PYTHON, LockHolder, PlylineTest, git, identify, write
+from support import BASE, PYTHON, LockHolder, PlylineTest, git, identify, write
 
 B = {"feature_b.py": "def main(): pass\n"}
 
@@ -32,7 +32,7 @@ class LockTest(PlylineTest):
         self.assertGreaterEqual(time.monotonic() - began, 4)
 
     def test_checks_longer_than_turn_keep_the_lock_by_renewing_it(self):
-        seeded = self.sha("refs/heads/beta")
+        seeded = self.sha(f"refs/heads/{BASE}")
         trees = {n: self.start(n, {f"feature_{n}.py": "def main(): pass\n", "SLOW": "6"}) for n in ("x", "y")}
         results = self.concurrently({n: (lambda t=t: self.plyline(t, "wait")) for n, t in trees.items()})
         for result in results.values():
@@ -76,7 +76,7 @@ class LockTest(PlylineTest):
         identify(worktree)
         write(worktree, B, "part")
         self.push(worktree)
-        with LockHolder(self.store, base="beta"):
+        with LockHolder(self.store, base=BASE):
             self.assertExit(self.plyline(worktree, "wait"), 0)
         self.assertIn("feature_b.py", git(self.store, "ls-tree", "--name-only", "feat/big").split())
 

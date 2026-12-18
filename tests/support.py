@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 PYTHON = sys.executable
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+# The integration branch, left to the default so every test also checks it
+BASE = "plyline/beta"
 
 # Fails while a file named FAIL exists, sleeps as many seconds as a file named SLOW says, and imports every feature_*.py
 # so that two branches can work alone and break together
@@ -87,7 +89,7 @@ def write(path, files, message):
 
 
 class PlylineTest(unittest.TestCase):
-    """A remote with beta on it, and helpers to run plyline in clones and worktrees of it"""
+    """A remote with the integration branch on it, and helpers to run plyline in clones and worktrees of it"""
     SELF = False  # True: no remote, everything happens in one repo with plyline.remote set to "."
 
     def setUp(self):
@@ -98,9 +100,9 @@ class PlylineTest(unittest.TestCase):
         git(self.tmp, "init", "-q", "-b", "main", str(seed))
         identify(seed, "seed")
         write(seed, SEED, "seed")
-        git(seed, "branch", "beta")
+        git(seed, "branch", BASE)
         if self.SELF:
-            # The person's own repo: main checked out, beta only a branch, agents in worktrees of it
+            # The person's own repo: main checked out, the integration branch only a branch, agents in worktrees of it
             self.main = seed
             self.configure(self.main, {"plyline.remote": "."})
         else:
@@ -108,7 +110,7 @@ class PlylineTest(unittest.TestCase):
             self.main = self.clone("main")
 
     def configure(self, path, extra=None):
-        settings = {"plyline.base": "beta", "plyline.check": CHECK_COMMAND, **FAST, **(extra or {})}
+        settings = {"plyline.check": CHECK_COMMAND, **FAST, **(extra or {})}
         for key, value in settings.items():
             git(path, "config", key, value)
 
@@ -160,8 +162,8 @@ class PlylineTest(unittest.TestCase):
 
     @property
     def beta(self):
-        """beta as the clone the person works in names it"""
-        return "beta" if self.SELF else "origin/beta"
+        """The integration branch as the clone the person works in names it"""
+        return BASE if self.SELF else f"origin/{BASE}"
 
     @property
     def store(self):
@@ -176,22 +178,22 @@ class PlylineTest(unittest.TestCase):
         return self.refs().get(ref)
 
     def merges(self, since):
-        """The first-parent commits beta gained since the given commit, oldest first"""
-        return git(self.store, "rev-list", "--reverse", "--first-parent", f"{since}..beta").split()
+        """The first-parent commits the integration branch gained since the given commit, oldest first"""
+        return git(self.store, "rev-list", "--reverse", "--first-parent", f"{since}..{BASE}").split()
 
     def assertBaseSound(self, since, merged):
-        """beta gained one merge commit per task that merged, each passes the check, and no lock is left"""
+        """The integration branch gained one merge commit per task that merged, each passes the check, and no lock is left"""
         commits = self.merges(since)
         self.assertEqual(len(commits), merged, commits)
         probe = self.tmp / "probe"
         if not probe.exists():
-            git(self.store, "worktree", "add", "-q", "--detach", str(probe), "beta")
+            git(self.store, "worktree", "add", "-q", "--detach", str(probe), BASE)
         for sha in commits:
             git(probe, "checkout", "-q", "--detach", "--force", sha)
             git(probe, "clean", "-fdxq")
             ok = subprocess.run([PYTHON, "check.py"], cwd=probe, capture_output=True,
                                 env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}).returncode == 0
-            self.assertTrue(ok, f"beta commit {sha} fails the check")
+            self.assertTrue(ok, f"{BASE} commit {sha} fails the check")
         self.assertEqual(self.refs("refs/plyline/lock/"), {})
 
     def concurrently(self, jobs):
@@ -206,9 +208,9 @@ class PlylineTest(unittest.TestCase):
 
 
 class LockHolder:
-    """Someone else holding beta's lock: renews it like a live wait does, or not at all like a dead one"""
+    """Someone else holding the integration branch's lock: renews it like a live wait does, or not at all like a dead one"""
 
-    def __init__(self, store, base="beta", renew=True, date=None):
+    def __init__(self, store, base=BASE, renew=True, date=None):
         self.store, self.ref = store, f"refs/plyline/lock/{base}"
         # The holder is another process on another machine; it writes into the remote with an identity of its own
         self.env = {"GIT_AUTHOR_NAME": "someone-else", "GIT_AUTHOR_EMAIL": "someone-else@example.invalid",

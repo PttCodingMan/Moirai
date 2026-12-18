@@ -35,7 +35,9 @@ class ShardTest(unittest.TestCase):
     def ran(self, number, count):
         result = self.shard(str(number), str(count))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        return set(re.findall(r"\(([\w.]+)\) \.\.\. ok", result.stderr))
+        listed = re.findall(r"^  ([\w.]+)$", result.stdout, re.MULTILINE)
+        self.assertIn(f"Ran {len(listed)} test", result.stderr)
+        return set(listed)
 
     def test_the_shares_together_run_every_test_exactly_once(self):
         for count in (1, 2, 3, 5, 7):

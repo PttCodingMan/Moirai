@@ -22,9 +22,12 @@ runs:
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
-        # A run that decides a merge shouldn't fail because the mirror didn't answer once
-        curl -fsSL --connect-timeout 20 --retry 5 --retry-all-errors -o git.tar.xz \
-          "https://mirrors.edge.kernel.org/pub/software/scm/git/git-$GIT_VERSION.tar.xz"
+        # A run that decides a merge shouldn't fail because one host doesn't answer: the mirror refused the
+        # runners for minutes at a time. The checksum fails the step when neither host sent the file
+        for host in mirrors.edge.kernel.org www.kernel.org; do
+          curl -fsSL --connect-timeout 20 --retry 2 --retry-all-errors -o git.tar.xz \
+            "https://$host/pub/software/scm/git/git-$GIT_VERSION.tar.xz" && break
+        done
         echo "$GIT_SHA256  git.tar.xz" | sha256sum -c
         tar xf git.tar.xz
         # Tests use local repos only, so nothing for https, translations or GUIs is needed

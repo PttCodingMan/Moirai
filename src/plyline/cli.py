@@ -71,8 +71,8 @@ def init(git: Git, args):
         git.run("config", "--unset-all", "plyline.check", check=False)
         for command in args.check:
             git.run("config", "--add", "plyline.check", command)
-    for line in git.out("config", "--get-regexp", r"^plyline\.").splitlines():
-        print(line)
+    # git config --get-regexp ends with 1 when nothing matches, as in a repo where init set nothing
+    print(git.run("config", "--get-regexp", r"^plyline\.", check=False).stdout, end="")
     changed = agent_section.update(Path(git.out("rev-parse", "--show-toplevel")), add=first or args.rules)
     if changed:
         print(f"\nWrote the section that points agents to `plyline rules` into {' and '.join(changed)}.")

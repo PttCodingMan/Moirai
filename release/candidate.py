@@ -1,8 +1,9 @@
 """candidate.py [commit]: checks a commit, origin/beta by default, is ready to go to main as a release.
 
 VERSION must be X.Y.Z, above the newest v* tag and not on PyPI yet. The sdist and the wheel are then built from the
-commit with the builder release.yml uses, each is installed with uv tool install, and the commit's tests run against
-the installed wheel's plyline. Needs git, uv and the network (PyPI, and the builder's own dependencies).
+commit with the builder release.yml uses, the wheel's description must have only links that work on PyPI, each is
+installed with uv tool install, and the commit's tests run against the installed wheel's plyline. Needs git, uv and
+the network (PyPI, and the builder's own dependencies).
 """
 import io
 import shutil
@@ -13,7 +14,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from checks import INIT, RULES, ROOT, Tool, clean_env, failures, git, on_pypi, show, version_in, version_problem
+from checks import (INIT, RULES, ROOT, Tool, clean_env, failures, git, on_pypi, readme_problems, show, version_in,
+                    version_problem)
 
 # release.yml runs python3 -m build; this is the same tool, run by uv so the project needs no dependency for it
 BUILD = ["uvx", "--from", "build", "pyproject-build"]
@@ -39,6 +41,13 @@ def wheel_problems(wheel):
     names = zipfile.ZipFile(wheel).namelist()
     stray = [name for name in names if not name.startswith(("plyline/", "plyline-"))]
     return [f"the wheel holds files outside the package: {', '.join(stray)}"] if stray else []
+
+
+def description(wheel):
+    """The description PyPI shows: what follows the headers of the wheel's METADATA"""
+    archive = zipfile.ZipFile(wheel)
+    metadata, = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
+    return archive.read(metadata).decode("utf-8").partition("\n\n")[2]
 
 
 def run_tests(source, executable):
@@ -73,6 +82,8 @@ def main():
     sdist, wheel = build(source, folder / "dist")
     rules = show(sha, RULES)
     problems = wheel_problems(wheel)
+    files = set(git("ls-tree", "-r", "-t", "--name-only", sha).splitlines())
+    problems += readme_problems(description(wheel), version, files)
     tools = {}
     for package in (sdist, wheel):
         tool = tools[package] = Tool(folder / f"{package.name}-install")

@@ -6,7 +6,9 @@ from support import ROOT
 
 # The release scripts live outside the package and outside tests/, so they aren't on the path on their own
 sys.path.insert(0, str(ROOT / "release"))
+sys.path.insert(0, str(ROOT))
 import checks
+import setup
 
 TAGS = ["v0.1.0", "v0.4.0", "v0.5.0"]
 RULES = "## Plyline\n\nOne merge at a time.\n"
@@ -76,6 +78,68 @@ class FailuresTest(unittest.TestCase):
                   "ERROR: test_b (test_risk.RiskTest.test_b)\n------\nRan 5 tests\n\nFAILED (failures=1, errors=1)\n")
         self.assertEqual(checks.failures(output),
                          ["FAIL: test_a (test_wait.WaitTest.test_a)", "ERROR: test_b (test_risk.RiskTest.test_b)"])
+
+
+REPO = "https://github.com/plyline-flow/Plyline"
+RAW = "https://raw.githubusercontent.com/plyline-flow/Plyline"
+
+
+class PypiReadmeTest(unittest.TestCase):
+    def test_an_image_points_at_the_file_as_the_release_tag_has_it(self):
+        self.assertEqual(setup.pypi_readme('<img src="docs/logo-light.svg" width="300">', "0.6.0"),
+                         f'<img src="{RAW}/v0.6.0/docs/logo-light.svg" width="300">')
+
+    def test_a_srcset_is_rewritten_like_a_src(self):
+        self.assertEqual(setup.pypi_readme('<source srcset="docs/logo-dark.svg">', "0.6.0"),
+                         f'<source srcset="{RAW}/v0.6.0/docs/logo-dark.svg">')
+
+    def test_a_link_to_a_doc_points_at_its_page_on_github_and_keeps_its_anchor(self):
+        self.assertEqual(setup.pypi_readme("See [How it works](docs/how-it-works.md#limits).", "0.6.0"),
+                         f"See [How it works]({REPO}/blob/v0.6.0/docs/how-it-works.md#limits).")
+
+    def test_a_link_to_a_folder_points_at_the_folder_on_github(self):
+        self.assertEqual(setup.pypi_readme("Use [`playground/`](playground/).", "0.6.0"),
+                         f"Use [`playground/`]({REPO}/tree/v0.6.0/playground/).")
+
+    def test_an_anchor_in_the_readme_points_at_the_readme_on_github(self):
+        # PyPI gives headings no ids, so an anchor alone leads nowhere there
+        self.assertEqual(setup.pypi_readme("See [Limits](#limits).", "0.6.0"),
+                         f"See [Limits]({REPO}/blob/v0.6.0/README.md#limits).")
+
+    def test_absolute_links_and_code_stay_as_they_are(self):
+        text = ("[uv](https://docs.astral.sh/uv/) [mail](mailto:a@example.com)\n"
+                "`uv tool install git+https://github.com/plyline-flow/Plyline@beta`\n")
+        self.assertEqual(setup.pypi_readme(text, "0.6.0"), text)
+
+
+class ReadmeProblemsTest(unittest.TestCase):
+    FILES = {"README.md", "docs", "docs/logo-light.svg", "docs/commands.md", "playground"}
+
+    def problems(self, text):
+        return checks.readme_problems(text, "0.6.0", self.FILES)
+
+    def test_links_pinned_to_the_release_tag_at_files_it_has_pass(self):
+        text = (f'<img src="{RAW}/v0.6.0/docs/logo-light.svg"> [c]({REPO}/blob/v0.6.0/docs/commands.md#deliver)'
+                f" [p]({REPO}/tree/v0.6.0/playground/) [r]({REPO}/blob/v0.6.0/README.md#limits)"
+                f" [home]({REPO}) [uv](https://docs.astral.sh/uv/)")
+        self.assertEqual(self.problems(text), [])
+
+    def test_a_relative_link_is_a_problem(self):
+        for text in ('<img src="docs/logo-light.svg">', "[c](docs/commands.md)", "[l](#limits)"):
+            with self.subTest(text=text):
+                problems = self.problems(text)
+                self.assertEqual(len(problems), 1)
+                self.assertIn("relative", problems[0])
+
+    def test_a_link_to_a_file_the_release_lacks_is_a_problem(self):
+        problems = self.problems(f"[c]({REPO}/blob/v0.6.0/docs/gone.md)")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("docs/gone.md", problems[0])
+
+    def test_a_link_to_another_ref_than_the_release_tag_is_a_problem(self):
+        problems = self.problems(f'<img src="{RAW}/main/docs/logo-light.svg">')
+        self.assertEqual(len(problems), 1)
+        self.assertIn("v0.6.0", problems[0])
 
 
 if __name__ == "__main__":

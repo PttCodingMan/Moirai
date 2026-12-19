@@ -5,7 +5,7 @@ on:
   push:
     branches: [beta]
     # Nothing the tests, the package or `plyline rules` read; README.md stays out of this list because
-    # pyproject.toml makes it the package's readme, which `pip install .` reads. Pull requests run
+    # setup.py makes it the package's readme, which `pip install .` reads. Pull requests run
     # whatever they change, so a pull request into main always reports tests-passed
     paths-ignore: [docs/**, playground/README.md]
 

@@ -11,8 +11,16 @@ python3 -m unittest discover -s tests        # tests of the plyline command; nee
 python3 -m unittest discover -s playground   # playground tests
 ```
 
-To have `plyline wait` run both on each merge in this repo, with the tests of the `plyline` command split into four shares that run at once:
+In this repo `plyline wait` hands each merge to CI, as [CI as a check](ci.md) describes. It needs the [GitHub CLI](https://cli.github.com/) (`gh`), logged in:
 
 ```bash
-plyline init --check "seq 4 | xargs -P4 -I{} python3 tests/shard.py {} 4" --check "python3 -m unittest discover -s playground"
+plyline init --check "bash scripts/ci-check.sh"
+```
+
+`scripts/ci-check.sh` pushes the merge to `plyline-try/<branch>`, waits for the `ci` workflow on it, and deletes the branch. `beta` then moves to the commit CI ran on, so CI doesn't run again on `beta`. A merge that changes only `docs/` or `playground/README.md` passes without a run. CI runs once more on the pull request that sends `beta` into `main`.
+
+CI has no macOS job, and this check runs nothing on your machine. To run the tests of the `plyline` command there in four shares at once:
+
+```bash
+seq 4 | xargs -P4 -I{} python3 tests/shard.py {} 4
 ```

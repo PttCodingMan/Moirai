@@ -245,6 +245,14 @@ class WaitWithRemoteTest(PlylineTest):
         self.assertExit(result, 8, f"refused to move {BASE}")
         self.assertEqual(self.refs("refs/plyline/lock/"), {})
 
+    def test_a_base_the_remote_protects_shows_what_the_remote_said(self):
+        hook(self.remote / "hooks", "pre-receive",
+             f'while read old new ref; do\n  if [ "$ref" = "refs/heads/{BASE}" ]; then\n'
+             '    echo "rule 7 keeps pushes off the integration branch"\n    exit 1\n  fi\ndone\nexit 0\n')
+        worktree = self.start("protected", B)
+        git(self.main, "config", "plyline.timeout", "30")
+        self.assertExit(self.plyline(worktree, "wait"), 8, "rule 7 keeps pushes off the integration branch")
+
     def test_a_refused_push_of_local_commits_ends_with_8_and_shows_the_remotes_reason(self):
         worktree = self.start("guarded")
         hook(self.remote / "hooks", "pre-receive",

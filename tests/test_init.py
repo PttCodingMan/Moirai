@@ -179,7 +179,7 @@ class FirstTimeMessagesTest(PlylineTest):
         self.assertExit(result, 0, "plyline.remote .")
         write(self.repo, {"README.md": "hello\n"}, "first commit")
         early = self.plyline(self.repo, "start", "task", "Title", "Scope")
-        self.assertExit(early, 8, f"git branch {BASE}")
+        self.assertExit(early, 1, f"git branch {BASE}")
         git(self.repo, "branch", BASE)
         self.assertExit(self.plyline(self.repo, "start", "task", "Title", "Scope"), 0, "Started task")
 

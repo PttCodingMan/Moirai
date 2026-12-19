@@ -218,7 +218,7 @@ class Waiter:
                 refspecs.append(f":{ref}")
                 leases.append((ref, refs[ref]))
         detached = self.detach_for_local_merge(head)
-        pushed = self.git.push(*refspecs, leases=leases)
+        pushed, said = self.git.push_with_reason(*refspecs, leases=leases)
         if pushed is Push.FAILED:
             pushed = self.confirm(merged)
         if pushed is Push.OK:
@@ -230,7 +230,8 @@ class Waiter:
         if pushed is Push.REJECTED and self.unmoved(leases):
             raise Stop(8, f"{self.git.remote} refused to move {self.base} although nothing changed since it was read:"
                           f" a protected branch or a ruleset keeps pushes off it, and plyline wait pushes to it"
-                          f" directly. Allow that, or merge into another integration branch")
+                          f" directly. Allow that, or merge into another integration branch"
+                          + (f"\n{self.git.remote} said:\n{said}" if said else ""))
         print(f"{self.branch}: {self.base}, the branch or the lock moved before the merge landed; queueing again")
         return None
 

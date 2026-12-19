@@ -82,7 +82,7 @@ def approve(git: Git, settings: Settings, branch, digest=None):
     """Records a person's yes for exactly these changes: asked at a terminal, or relayed by their agent with the
     digest of the changes the person was shown"""
     if digest is None and not sys.stdin.isatty():
-        raise Stop(8, "plyline approve needs a person at a terminal, or --digest <digest> when the person approved"
+        raise Stop(1, "plyline approve needs a person at a terminal, or --digest <digest> when the person approved"
                       " in a conversation with their agent")
     head_ref, work_ref, approval_ref = f"refs/heads/{branch}", f"{WORK}{branch}", f"{APPROVALS}{branch}"
     found = git.remote_refs(head_ref, work_ref, approval_ref)

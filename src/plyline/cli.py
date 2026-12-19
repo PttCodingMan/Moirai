@@ -1,0 +1,130 @@
+"""plyline <command>: the one entry point, the same on Linux, macOS and Windows"""
+import argparse
+import sys
+from importlib import resources
+from pathlib import Path
+
+from . import VERSION, agent_section, approval, deliver, settings as settings_module, tasks, wait
+from .errors import Stop
+from .git import Git, GitError
+
+# Exit code for anything plyline itself can't do, so an agent never mistakes it for a red check (2)
+FAILED = 8
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"plyline: {message}", file=sys.stderr)
+        raise SystemExit(FAILED)
+
+
+def build_parser():
+    parser = Parser(prog="plyline", description="Several agents, one integration branch, one merge at a time.")
+    parser.add_argument("--version", action="version", version=f"plyline {VERSION}")
+    commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
+
+    init = commands.add_parser("init", help="write this repo's settings into git config")
+    init.add_argument("--base", help="the integration branch tasks merge into")
+    checks = init.add_mutually_exclusive_group()
+    checks.add_argument("--check", action="append", default=[], help="a command the merge must pass; repeat for more")
+    checks.add_argument("--no-check", action="store_true",
+                        help="merge without checks; each merge records that, and deliver marks it [no check]")
+    init.add_argument("--remote", help='where the refs live: a remote name, or "." for this repo itself')
+    init.add_argument("--rules", action="store_true",
+                      help="add the section that points agents to plyline rules, even if it was deleted")
+
+    commands.add_parser("rules", help="print the rules agents follow")
+
+    start = commands.add_parser("start", help="register a task and open a worktree for it")
+    start.add_argument("branch")
+    start.add_argument("title")
+    start.add_argument("scope")
+    start.add_argument("--base", help="merge into this branch instead of plyline.base")
+
+    status = commands.add_parser("status", help="update the status of the task in this worktree")
+    status.add_argument("text", nargs="?")
+    status.add_argument("--risk", help='"<digest> <reason>": why the task makes the changes plyline wait listed')
+
+    approve = commands.add_parser("approve", help="for a person: approve the tests a task loses")
+    approve.add_argument("branch")
+    approve.add_argument("--digest", help="for an agent: record the approval its person gave in the conversation"
+                                          " for the changes plyline wait listed with this digest")
+
+    commands.add_parser("drop", help="give up the task in this worktree: delete its branch and record")
+    commands.add_parser("list", help="show who is doing what, and which tasks stalled")
+    commands.add_parser("wait", help="merge the task in this worktree into its base once the checks pass")
+
+    send = commands.add_parser("deliver", help="list what the integration branch brings, to send it on")
+    send.add_argument("--base", help="the integration branch, instead of plyline.base")
+    send.add_argument("--into", help="the branch it goes to, instead of the remote's default branch")
+    send.add_argument("--since", help="list from this commit instead of where the base forked from --into")
+    send.add_argument("--until", help="list up to and including this commit instead of up to the tip")
+    return parser
+
+
+def init(git: Git, args):
+    # Only the first init adds the section, so deleting it is how a person says they don't want it
+    first = not git.run("config", "--get-regexp", r"^plyline\.", check=False).stdout.strip()
+    if args.base:
+        git.run("config", "plyline.base", args.base)
+    if args.remote:
+        git.run("config", "plyline.remote", args.remote)
+    commands = [settings_module.NO_CHECK] if args.no_check else args.check
+    if commands:
+        git.run("config", "--unset-all", "plyline.check", check=False)
+        for command in commands:
+            git.run("config", "--add", "plyline.check", command)
+    # git config --get-regexp ends with 1 when nothing matches, as in a repo where init set nothing
+    print(git.run("config", "--get-regexp", r"^plyline\.", check=False).stdout, end="")
+    if not git.config_all("plyline.check"):
+        print('\nNo check is set, so Plyline stays off for agents. Set one with: plyline init --check "<command>"')
+    elif git.config_all("plyline.check") == [settings_module.NO_CHECK]:
+        print("\nplyline.check is none: tasks merge without anything testing them, and plyline deliver marks each [no check]")
+    changed = agent_section.update(Path(git.out("rev-parse", "--show-toplevel")), add=first or args.rules)
+    if changed:
+        print(f"\nWrote the section that points agents to `plyline rules` into {' and '.join(changed)}.")
+        print("To keep it, commit it: agents in task worktrees see it once it is on the integration branch.")
+        print("To leave it out, delete it. plyline init adds it again only with --rules.")
+
+
+def main(argv=None):
+    # Agents often read plyline wait from one pipe or log in the background: a block-buffered stdout would hold back
+    # each step until the end, after the stderr it led to, and leave a long wait looking silent
+    sys.stdout.reconfigure(line_buffering=True)
+    args = build_parser().parse_args(argv)
+    try:
+        if args.command == "rules":
+            print(resources.files("plyline").joinpath("rules.md").read_text(encoding="utf-8"))
+            return 0
+        Git(".").require_version()
+        if not Git(".").ok("rev-parse", "--git-dir"):
+            raise Stop(FAILED, "not a git repository; run git init first")
+        settings = settings_module.load(Git("."))
+        git = Git(".", settings.remote)
+        if args.command == "init":
+            init(git, args)
+        elif args.command == "start":
+            tasks.start(git, settings, args.branch, args.title, args.scope, args.base or settings.base)
+        elif args.command == "status":
+            fields = {key: value for key, value in (("status", args.text), ("risk", args.risk)) if value}
+            if not fields:
+                raise Stop(8, "give a status, --risk, or both")
+            tasks.set_status(git, tasks.current_task(git), **fields)
+        elif args.command == "approve":
+            approval.approve(git, settings, args.branch, args.digest)
+        elif args.command == "drop":
+            tasks.drop(git, tasks.current_task(git))
+        elif args.command == "list":
+            tasks.list_tasks(git, settings)
+        elif args.command == "wait":
+            return wait.run(git, settings)
+        elif args.command == "deliver":
+            deliver.deliver(git, settings, args.base or settings.base, args.since, args.into, args.until)
+        return 0
+    except Stop as stop:
+        print(stop.message, file=sys.stderr if stop.code else sys.stdout)
+        return stop.code
+    except (GitError, ValueError) as error:
+        print(f"plyline failed: {error}", file=sys.stderr)
+        return FAILED

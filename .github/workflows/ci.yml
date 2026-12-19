@@ -1,114 +1,87 @@
 name: ci
 on:
+  # A version of beta on its way into main
   pull_request:
-    branches: [beta, main]
+    branches: [main]
+  # scripts/ci-check.sh pushes the merge plyline wait is checking to such a branch, and beta moves to that commit
+  # only if this run passes. beta itself runs nothing: every commit on it already ran here
   push:
-    branches: [beta]
+    branches: ["plyline-try/**"]
 
-# A newer push to a PR makes its running tests moot. Runs on beta are never cancelled: the scripts judge beta by them
+# A newer push to a PR makes its running tests moot. Runs on a plyline-try branch are never cancelled: each one
+# decides a merge
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Changes that touch only the docs listed below can't break the flow, so they skip the tests; tests-passed still reports
-  changes:
-    runs-on: ubuntu-latest
-    outputs:
-      flow: ${{ steps.diff.outputs.flow }}
+  # Real git and local repos only, so it runs as is on each system agents use
+  test-core:
+    name: test-core (${{ matrix.os }}, shares ${{ matrix.shares }} of ${{ matrix.of }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # A job runs its shares at once. The lock tests mostly wait, so Ubuntu runs all four in one job. Starting git
+        # is slow on Windows and keeps the CPU busy, so there each job runs two, and the rest go to other jobs. More
+        # jobs would leave fewer of the account's concurrent jobs for a second run. macOS is left out for now: its
+        # jobs waited 10 to 15 minutes in the queue for a runner on some runs
+        include:
+          # The oldest Python the package supports, on the Ubuntu that setup-python still builds it for.
+          # The oldest git too: no distro ships 2.31, so it is built from source. Windows keeps the
+          # runner's recent git, which covers the newest end
+          - os: ubuntu-24.04
+            python: "3.9"
+            oldest-git: true
+            shares: "1 2 3 4"
+            of: 4
+          - {os: windows-latest, python: "3.12", shares: "1 2", of: 8}
+          - {os: windows-latest, python: "3.12", shares: "3 4", of: 8}
+          - {os: windows-latest, python: "3.12", shares: "5 6", of: 8}
+          - {os: windows-latest, python: "3.12", shares: "7 8", of: 8}
+    runs-on: ${{ matrix.os }}
+    # A job takes about 2 minutes; without a limit a hung test holds a runner for GitHub's 6 hours
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - id: diff
-        run: |
-          files=$(git diff --name-only "$FROM...$TO")
-          flow=false
-          # An empty list means git found nothing to compare, not that nothing changed
-          [ -z "$files" ] && flow=true
-          while IFS= read -r file; do
-            case "$file" in
-              README.md|docs/*|playground/README.md) ;;
-              *) flow=true ;;
-            esac
-          done <<< "$files"
-          echo "flow=$flow" >> "$GITHUB_OUTPUT"
-          printf 'flow=%s for:\n%s\n' "$flow" "$files"
-        env:
-          FROM: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-          TO: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-
-  test:
-    needs: changes
-    if: needs.changes.outputs.flow == 'true'
-    # setup-python has no Python 3.9 build for newer Ubuntu releases
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      # The oldest Python the scripts support, the one macOS's Command Line Tools ship
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.9"
-      - run: python3 -m unittest discover -s test
-      - run: python3 -m unittest discover -s playground
-      # The tests replace gh; this sends wait.py's queries to the real GitHub once, read-only
-      - run: python3 test/live_queries.py
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-  # Windows users mostly run the scripts from Git Bash; run them there for real
-  test-windows:
-    needs: changes
-    if: needs.changes.outputs.flow == 'true'
-    runs-on: windows-latest
-    # Starting git is slow on Windows, so the tests take 8 to 9 minutes in one job; four shares take a quarter of that
-    strategy:
-      fail-fast: false
-      matrix:
-        share: [1, 2, 3, 4]
-    defaults:
-      run:
+          python-version: ${{ matrix.python }}
+      - if: matrix.oldest-git
+        uses: ./.github/actions/oldest-git
+      # xargs ends with an error when any share fails. On Windows it comes with Git Bash
+      - run: printf '%s\n' ${{ matrix.shares }} | xargs -P4 -I{} python tests/shard.py {} ${{ matrix.of }}
         shell: bash
-    steps:
-      - uses: actions/checkout@v5
-      - run: python3 test/shard.py ${{ matrix.share }} 4
-      # The tests replace gh; this runs the real gh.exe against this repo once, read-only
-      - if: matrix.share == 1
-        run: bin/start.py
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-  # Mac users run the scripts with the Python the Command Line Tools ship, which no other job uses
-  test-macos:
-    needs: changes
-    if: needs.changes.outputs.flow == 'true'
-    runs-on: macos-latest
-    # Starting git is slow on macOS too: the tests take over 4 minutes in one job, longer than any Windows share.
-    # Two shares keep it under them without taking more of the few macOS runners an account may use at once
-    strategy:
-      fail-fast: false
-      matrix:
-        share: [1, 2]
-    steps:
-      - uses: actions/checkout@v5
-      # The tests start the scripts as python3 from PATH, which on the runner is Homebrew's newer Python
-      - run: echo /usr/bin > "$GITHUB_PATH"
-      - run: python3 --version
-      - run: python3 test/shard.py ${{ matrix.share }} 2
+      # The rest is quick, so one job per system runs it
+      - if: startsWith(matrix.shares, '1 ')
+        run: python -m unittest discover -s playground
+      # Installs it the way users do, so the command and the rules shipped with it are checked too
+      - if: startsWith(matrix.shares, '1 ')
+        run: python -m pip install .
+      - if: startsWith(matrix.shares, '1 ')
+        run: plyline rules
 
   tests-passed:
     # If this job were skipped after an upstream failure, GitHub would count it as passing
     if: always()
-    needs: [changes, test, test-windows, test-macos]
+    needs: [test-core]
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     steps:
-      # Skipped tests pass only when the changes job ran and found nothing of the flow
-      - if: >-
-          contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-          || (needs.changes.outputs.flow != 'false' && contains(needs.*.result, 'skipped'))
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         run: exit 1
-      # A PR into main must be a version of beta, or a hotfix: gh pr create without --base aims at main, and main asks for no approval
-      - if: github.event_name == 'pull_request' && github.base_ref == 'main' && !startsWith(github.head_ref, 'hotfix/')
+      # GitHub reports needs.test-core.result as success when a leg was cancelled because no runner took it, even
+      # beside a failed leg (https://github.com/orgs/community/discussions/211624), so each leg is judged on its own
+      - run: |
+          gh run view "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" --attempt "$GITHUB_RUN_ATTEMPT" --json jobs \
+            --jq '.jobs[] | select(.name | startswith("test-core")) | "\(.conclusion)\t\(.name)"' | tee legs
+          test -s legs
+          if grep -v '^success' legs; then exit 1; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # A PR into main must be a version of beta: gh pr create without --base aims at main
+      - if: github.event_name == 'pull_request' && github.base_ref == 'main'
         run: |
           extra=$(gh api "repos/$GITHUB_REPOSITORY/compare/beta...$HEAD" --jq .ahead_by)
           echo "Commits in this PR that are not on beta: $extra"

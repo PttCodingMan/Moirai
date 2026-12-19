@@ -1,0 +1,280 @@
+"""wait: merges the current task into its base once the merge passes the checks, one task at a time per base.
+
+Exit codes: 0 merged  2 a check failed  4 timed out  5 conflict  8 plyline failed or can't go on (the message says why)
+            10 it loses tests or adds skip markers, and no person approved that  11 risky changes have no reason
+"""
+import os
+import signal
+import time
+from pathlib import Path
+from typing import Optional
+
+from . import approval
+from . import gate as gates
+from .approval import APPROVALS, Vetted
+from .errors import Stop
+from .git import Git, GitError, Push
+from .lock import Lock
+from .settings import NO_CHECK, Settings
+from .tasks import WORK, Record, current_task
+
+# Seconds between looks at the remote after a push whose answer never came
+CONFIRM_TRIES = 5
+CONFIRM_WAIT = 2.0
+# How long the remote may stay out of reach while waiting for the lock before the wait gives up with 8
+OUTAGE_LIMIT = 300
+
+
+def merge_message(branch, base, record: Optional[Record], vetted: Vetted, checks):
+    lines = [f"Merge {branch} into {base}", ""]
+    if record is not None:
+        lines += [record.title, ""] + [f"{key}: {value}" for key, value in record.fields.items() if key != "status"]
+    if vetted.approval:
+        lines.append(vetted.approval)
+    lines += [f"check: {command}" for command in checks]
+    return "\n".join(lines)
+
+
+class Waiter:
+    def __init__(self, git: Git, settings: Settings, root):
+        self.git, self.settings = git, settings
+        self.root = Path(root)
+        self.branch = current_task(git)
+        self.base = self.base_ref = None
+        self.head_ref = f"refs/heads/{self.branch}"
+        self.work_ref = f"{WORK}{self.branch}"
+        self.approval_ref = f"{APPROVALS}{self.branch}"
+        self.vetted: Optional[Vetted] = None
+
+    def read(self, lock: Lock):
+        """Everything one look needs, in one read of the remote"""
+        refs = self.git.remote_refs(self.base_ref, self.head_ref, self.work_ref, self.approval_ref, lock.ref)
+        if self.base_ref not in refs:
+            raise Stop(8, f"{self.base} doesn't exist on {self.git.remote}")
+        self.git.fetch(*[ref for ref in (self.base_ref, self.head_ref, self.work_ref, self.approval_ref) if ref in refs])
+        return refs
+
+    def record(self, refs):
+        sha = refs.get(self.work_ref)
+        return Record.parse(self.git.message(sha)) if sha else None
+
+    def vet(self, refs):
+        """Reasons and approvals are settled before taking the lock, so nobody waits on a task that can't merge"""
+        head = refs.get(self.head_ref)
+        if head is None or (self.vetted and self.vetted.head == head):
+            return
+        self.vetted = approval.vet(self.git, self.settings, self.branch, refs[self.base_ref], head, self.record(refs),
+                                   refs.get(self.approval_ref))
+
+    def wait(self):
+        if not self.settings.checks:
+            raise Stop(8, "no check is set, so nothing would test the merge. Set one or more, run in order:\n"
+                          '  git config --add plyline.check "<command that exits 0 when all is well>"\n'
+                          "Or merge without checks, each merge marked as such: plyline init --no-check")
+        if NO_CHECK in self.settings.checks and not self.settings.unchecked:
+            raise Stop(8, f"plyline.check holds {NO_CHECK}, which means no check, beside other checks; keep one or the"
+                          f" other: plyline init --check \"<command>\" or plyline init --no-check")
+        if self.git.out("rev-parse", "--is-shallow-repository") == "true":
+            raise Stop(8, "this clone is shallow, so the task's changes can't be compared with its base:"
+                          " run git fetch --unshallow")
+        if not self.identify():
+            return 0
+        gates.require_free(self.git, self.base)
+        self.require_committed()
+        self.push_local_commits()
+        lock = Lock(self.git, self.base, self.branch, self.settings.turn)
+        end = time.monotonic() + self.settings.timeout
+        waiting_said = False
+        out_of_reach = None
+        while time.monotonic() < end:
+            try:
+                refs = self.read(lock)
+                out_of_reach = None
+            except GitError:
+                # A moment without network shouldn't cost an agent its place; a long outage still ends the wait
+                out_of_reach = out_of_reach or time.monotonic()
+                if time.monotonic() - out_of_reach > OUTAGE_LIMIT:
+                    raise
+                time.sleep(self.settings.every)
+                continue
+            self.vet(refs)
+            if not lock.acquire(refs.get(lock.ref)):
+                if not waiting_said:
+                    print(f"Another task is merging into {self.base}; waiting for the lock")
+                    waiting_said = True
+                time.sleep(self.settings.every)
+                continue
+            try:
+                code = self.attempt(lock)
+            finally:
+                lock.release()
+            if code is not None:
+                return code
+        raise Stop(4, f"timed out after {self.settings.timeout / 60:.0f} minutes waiting to merge {self.branch}")
+
+    def identify(self):
+        """Sets the base the task's record names; False when the task already merged. Without a record the branch
+        isn't a task, and merging it would delete it from the remote"""
+        refs = self.git.remote_refs(self.head_ref, self.work_ref)
+        if self.work_ref in refs:
+            self.git.fetch(self.work_ref)
+            base = self.record(refs).fields.get("base")
+            if not base:
+                raise Stop(8, f"the record of {self.branch} names no integration branch")
+            self.base, self.base_ref = base, f"refs/heads/{base}"
+            return True
+        if self.head_ref not in refs:
+            merged = self.merged_into()
+            if merged:
+                print(f"{self.branch} is already merged into {merged}")
+                return False
+        raise Stop(8, f"{self.branch} isn't a task registered with plyline start, so plyline wait won't merge it:"
+                      f" run plyline wait in the worktree of your task")
+
+    def merged_into(self):
+        """The remote branch that holds the worktree's last commit, if any. The record, and the base it named, went
+        away with the merge, so plyline.base is fetched and looked at first, then the branches whose commits this
+        repo has, such as an integration branch another worktree of it merged into"""
+        local = self.git.out("rev-parse", "HEAD")
+        heads = self.git.remote_refs("refs/heads/*")
+        first = f"refs/heads/{self.settings.base}"
+        if first in heads:
+            self.git.fetch(first)
+        for ref in sorted(heads, key=lambda ref: ref != first):
+            if self.git.is_ancestor(local, heads[ref]):
+                return f"{ref[len('refs/heads/'):]} {heads[ref][:7]}"
+        return None
+
+    def require_committed(self):
+        """wait merges commits only: changes left in the worktree would silently stay out of the merge"""
+        changed = self.git.run("status", "--porcelain", "--untracked-files=no").stdout.splitlines()
+        if changed:
+            listed = "".join(f"\n  {line}" for line in changed)
+            raise Stop(8, f"{self.branch} has changes that aren't committed, and plyline wait merges only commits:"
+                          f"{listed}\nCommit them, or stash them, then run plyline wait again")
+        untracked = self.git.run("ls-files", "--others", "--exclude-standard").stdout.splitlines()
+        if untracked:
+            listed = "".join(f"\n  {name}" for name in untracked)
+            print(f"Left out of the merge, since git doesn't track them:{listed}")
+
+    def push_local_commits(self):
+        """What the agent committed but didn't push yet would otherwise be left out of the merge"""
+        if self.git.local:
+            return
+        local = self.git.out("rev-parse", "HEAD")
+        remote = self.git.remote_sha(self.head_ref)
+        if remote is None or remote == local:
+            return
+        pushed, reason = self.git.push_with_reason(f"HEAD:{self.head_ref}")
+        if pushed is not Push.OK:
+            if self.git.has(remote) and self.git.is_ancestor(remote, local):
+                raise Stop(8, f"{self.git.remote} didn't take the commits of {self.branch}; git says:\n{reason}\n"
+                              "Fix what it names, then wait again")
+            raise Stop(8, f"{self.branch} on {self.git.remote} has commits this worktree lacks; pull them, then"
+                          " wait again")
+        print(f"Pushed {self.branch} {local[:7]}")
+
+    def attempt(self, lock: Lock):
+        """One try while holding the lock: an exit code, or None to queue again"""
+        refs = self.read(lock)
+        base_sha, head = refs[self.base_ref], refs.get(self.head_ref)
+        if head is None:
+            return self.gone(base_sha)
+        if self.vetted is None or self.vetted.head != head:
+            return None  # the branch moved since it was vetted: vet it again before merging
+        record = self.record(refs)
+        message = merge_message(self.branch, self.base, record, self.vetted, self.settings.checks)
+        with gates.Gate(self.git, self.base) as gate:
+            merged = gate.merge(base_sha, head, message)
+            if merged is None:
+                raise Stop(5, f"{self.branch} conflicts with {self.base}: merge {self.base} into it, resolve, test,"
+                              " push, then wait again")
+            if self.settings.unchecked:
+                print(f"Warning: plyline.check is none, so nothing tests {self.branch} {head[:7]} merged with"
+                      f" {self.base} {base_sha[:7]}; the merge records that it ran no check")
+                result = gates.CheckResult(True)
+            else:
+                env = {"PLYLINE_BASE": self.base, "PLYLINE_BRANCH": self.branch, "PLYLINE_BASE_SHA": base_sha,
+                       "PLYLINE_HEAD_SHA": head, "PLYLINE_ROOT": str(self.root)}
+                print(f"Checking {self.branch} {head[:7]} merged with {self.base} {base_sha[:7]}")
+                result = gate.check(self.settings.checks, env, lock.lost, self.branch)
+        if result.lost_lock:
+            print(f"{self.branch}: lost the lock while checking; queueing again")
+            return None
+        if not result.passed:
+            raise Stop(2, f"check failed: {result.command}\nOutput: {result.log}\n{gates.tail(result.log)}")
+        return self.land(lock, refs, merged)
+
+    def gone(self, base_sha):
+        """The branch is no longer there: fine if its last commit is already in the base"""
+        local = self.git.out("rev-parse", "HEAD")
+        if self.git.has(local) and self.git.is_ancestor(local, base_sha):
+            print(f"{self.branch} is already merged into {self.base} {base_sha[:7]}")
+            return 0
+        raise Stop(8, f"{self.branch} is gone from {self.git.remote} without being merged into {self.base}")
+
+    def land(self, lock: Lock, refs, merged):
+        """Moves the base to the checked merge commit, and cleans up, in one push that holds only if nothing moved"""
+        lock.stop_heartbeat()
+        if lock.lost.is_set():
+            print(f"{self.branch}: lost the lock while checking; queueing again")
+            return None
+        head = refs[self.head_ref]
+        refspecs = [f"{merged}:{self.base_ref}", f":{lock.ref}"]
+        leases = [(self.base_ref, refs[self.base_ref]), (lock.ref, lock.sha)]
+        for ref in (self.head_ref, self.work_ref, self.approval_ref):
+            if ref in refs:
+                refspecs.append(f":{ref}")
+                leases.append((ref, refs[ref]))
+        detached = self.detach_for_local_merge(head)
+        pushed, said = self.git.push_with_reason(*refspecs, leases=leases)
+        if pushed is Push.FAILED:
+            pushed = self.confirm(merged)
+        if pushed is Push.OK:
+            lock.sha = None  # the push took the lock away with it
+            print(f"{self.branch} merged into {self.base} as {merged[:7]}")
+            return 0
+        if detached:
+            self.git.run("switch", "-q", self.branch)
+        if pushed is Push.REJECTED and self.unmoved(leases):
+            raise Stop(8, f"{self.git.remote} refused to move {self.base} although nothing changed since it was read:"
+                          f" a protected branch or a ruleset keeps pushes off it, and plyline wait pushes to it"
+                          f" directly. Allow that, or merge into another integration branch"
+                          + (f"\n{self.git.remote} said:\n{said}" if said else ""))
+        print(f"{self.branch}: {self.base}, the branch or the lock moved before the merge landed; queueing again")
+        return None
+
+    def unmoved(self, leases):
+        """Whether every ref the push leased is still as read, so the remote turned the push down for another reason"""
+        now = self.git.remote_refs(*[ref for ref, _ in leases])
+        return all(now.get(ref) == sha for ref, sha in leases)
+
+    def detach_for_local_merge(self, head):
+        """With no remote, git won't delete a branch a worktree has checked out, so this worktree lets go of it"""
+        if not self.git.local or self.git.current_branch() != self.branch:
+            return False
+        if self.git.out("rev-parse", "HEAD") != head:
+            return False  # new commits since the check: the lease on the branch turns this try down anyway
+        self.git.run("switch", "-q", "--detach")
+        return True
+
+    def confirm(self, merged):
+        """The push got no answer: look whether it landed before deciding"""
+        for _ in range(CONFIRM_TRIES):
+            time.sleep(CONFIRM_WAIT)
+            try:
+                return Push.OK if self.git.remote_sha(self.base_ref) == merged else Push.REJECTED
+            except GitError:
+                continue
+        raise GitError(f"can't reach {self.git.remote} to learn whether the merge of {self.branch} landed")
+
+
+def _end(number, _frame):
+    raise SystemExit(128 + number)
+
+
+def run(git: Git, settings: Settings):
+    # Ctrl-C unwinds through the finally blocks that stop the check and give the lock back; a plain kill must too,
+    # or others wait plyline.turn seconds for a lock nobody holds
+    signal.signal(signal.SIGTERM, _end)
+    return Waiter(git, settings, os.getcwd()).wait()

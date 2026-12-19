@@ -2,6 +2,8 @@ name: release
 on:
   push:
     branches: [main]
+    # A release candidate is a tag pushed by hand on a commit that only raises VERSION; see docs/release.md
+    tags: ["v*rc*"]
 
 permissions:
   contents: write
@@ -11,14 +13,53 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      # Repos running Plyline learn of a new version from this release, through start.py
+      # The tag marks the commit each version was built from, so each version on main gets one
       - name: Publish VERSION as a release unless it already is one
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v$(python3 -c 'import sys; sys.path.insert(0, "bin"); import plyline; print(plyline.VERSION)')"
+          version=$(python3 -c 'import sys; sys.path.insert(0, "src"); import plyline; print(plyline.VERSION)')
+          tag="v$version"
+          case "$version" in *rc*) candidate=1 ;; *) candidate= ;; esac
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            # PyPI takes each version once, so a tag that doesn't match what its commit would upload stops here
+            if [ "$GITHUB_REF_NAME" != "$tag" ] || [ -z "$candidate" ]; then
+              echo "::error::the tag $GITHUB_REF_NAME holds VERSION $version: only a release candidate goes out from a tag, as v<VERSION>"
+              exit 1
+            fi
+            options=(--verify-tag --prerelease)
+          else
+            if [ -n "$candidate" ]; then
+              echo "::error::VERSION $version on main is a release candidate: those go out from a tag; see docs/release.md"
+              exit 1
+            fi
+            options=(--target "$GITHUB_SHA")
+          fi
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "$tag already released"
           else
-            gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
+            # Notes written by hand for a version say what generated ones can't; see docs/release.md
+            notes="release/notes/$tag.md"
+            if [ -f "$notes" ]; then
+              options+=(--notes-file "$notes")
+            else
+              options+=(--generate-notes)
+            fi
+            gh release create "$tag" "${options[@]}" --title "$tag"
           fi
+
+  pypi:
+    needs: release
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      # Trusted publishing proves the upload comes from this workflow with an OIDC token, so the repo holds no PyPI token
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m pip install build && python3 -m build
+      # A rerun finds the version already uploaded, and PyPI refuses the same file twice
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true

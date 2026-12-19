@@ -2,71 +2,67 @@
 
 Part of the [Plyline](../README.md) docs.
 
-A release is a version of `beta` promoted to `main` with a higher `VERSION` in `bin/plyline.py`. The release workflow publishes it, and `start.py` offers it to every repo that runs Plyline. CI tests the scripts against a fake `gh` and `glab` only, so before promoting a release, run the checks below on the commit you promote.
+A release is a version of `beta` sent into `main` with a higher `VERSION` in `src/plyline/__init__.py`. The release workflow then tags it `v<VERSION>`, publishes a GitHub release and uploads the package to PyPI, which is where users install it from. The upload uses PyPI's trusted publishing for `release.yml` in the `pypi` environment, so the repo holds no PyPI token.
 
-## Every release
+## Before
 
-1. CI passed on the commit. `tests-passed` covers Ubuntu with Python 3.9, Windows under Git Bash, and macOS with the Python the Command Line Tools ship.
-2. The release check passes on GitHub:
+When a person asks an agent to release, the agent runs `release/candidate.py` before and `release/smoke.py` after the release itself, and passes on what they printed.
+
+1. `VERSION` is raised, without a `.dev` suffix: the workflow releases whatever `VERSION` reaches `main`. PyPI takes each version once, so a release that went out wrong can only be fixed by a higher one. If users have to do anything by hand to update, [Moving from the scripts](upgrading.md) or the [release notes](#release-notes) say what.
+2. CI passed on the `beta` commit you send. `tests-passed` covers the tests on Ubuntu with Python 3.9 and on Windows, the playground's tests, and installing the package. `plyline wait` runs it on each merge before `beta` moves to it, except a merge that changes only `docs/` or `playground/README.md`; the pull request into `main` runs it again on the commit you send.
+3. When the release changes how `plyline` talks to a remote (pushes, fetches, the refs under `refs/plyline/`, the lock), run `release/remote.py` on GitHub and on GitLab. The tests run against a bare repo on disk, so this is the only check of what a real forge does: accept and list the refs under `refs/plyline/`, renew the lock under real latency, and refuse a push to a protected base. It runs nine scenarios from two clones: start, list and drop, two tasks waiting at once with a conflict, a red check, a risk reason, a lost test approved at a terminal, a check longer than `plyline.turn` with another task queued behind it, an unpushed and a stalled task, `plyline deliver`, and a base the forge protects. It prints PASS or FAIL with the time for each and ends with 0 only when all pass.
+
+   It tests the `plyline` on `PATH`, or the executable `--plyline` names, such as the one `uv tool install` put in a throwaway `UV_TOOL_BIN_DIR`. Each run makes its own base and deliver target, named after the time it started, and touches no other branch. At the end it deletes every branch and ref it made and removes the protection it added, also when a scenario fails. It takes about five minutes on GitHub and two on GitLab, most of it in the slow check.
+
+   On GitHub the repo is `plyline-flow/Plyline-e2e`, or the one `PLYLINE_E2E_GITHUB_REPO` names. `gh` has to be logged in with admin rights on it, to add and delete a ruleset, and git has to push to it over HTTPS, such as through `gh auth setup-git`:
 
    ```bash
-   python3 test/release/check.py github <commit>
+   python3 release/remote.py github --plyline "$UV_TOOL_BIN_DIR/plyline"
    ```
 
-3. The release check passes on GitLab. `gitlab_env.py` starts a GitLab for it and deletes it afterwards:
+   On GitLab, `gitlab_env.py` starts GitLab CE 18.5 in the Kubernetes namespace `plyline-release` and deletes the namespace afterwards. It needs `kubectl` with `$KUBECONFIG` pointing at a cluster whose NodePorts answer on localhost, such as k3s, and about 8 GiB of memory. `PLYLINE_GITLAB_NAMESPACE` and `PLYLINE_GITLAB_PORT` set another namespace and port. `up` keeps root's token in `~/.cache/plyline-release`, or the folder `PLYLINE_GITLAB_DIR` names, and `down` deletes it:
 
    ```bash
-   python3 test/release/gitlab_env.py up      # about five minutes; prints the line below
-   export FORGE=gitlab GITLAB_HOST=http://localhost:30929 GLAB_CONFIG_DIR=~/.cache/plyline-release/glab
-   python3 test/release/check.py gitlab <commit>
-   python3 test/release/gitlab_env.py down
+   python3 release/gitlab_env.py up      # a few minutes
+   python3 release/remote.py gitlab --plyline "$UV_TOOL_BIN_DIR/plyline"
+   python3 release/gitlab_env.py down
    ```
 
-4. If users have to do anything by hand to update to this release, [Updating from older versions](upgrading.md) says what.
+4. Run `python3 release/candidate.py` in a clone of the repo. It needs git, uv and the network. It checks `origin/beta`, or the commit you name: `VERSION` must be X.Y.Z, or X.Y.ZrcN for a [release candidate](#release-candidates), above the newest `v*` tag, release candidates included, and not on PyPI yet. A release candidate counts below its release: `0.6.0rc2` comes after `0.6.0rc1` and before `0.6.0`. It then builds the sdist and the wheel from that commit with the builder `release.yml` uses, and checks the description PyPI will show: `setup.py` points the README's relative links at the files as the tag `v<VERSION>` will have them, and each must be pinned to that tag and name a file or folder the commit has. It installs each package with `uv tool install` into a throwaway folder, checks that `plyline --version` and `plyline rules` print the commit's version and `rules.md`, and runs the commit's tests against the installed wheel's `plyline`, which takes about five minutes. It ends with `pass`, or lists what failed and keeps its files to look at. The tests run against any installed `plyline` the same way when `PLYLINE_EXECUTABLE` holds its path.
 
-`check.py` ends with 0 only when every scenario passes. It prints the folder of the run at the start; `scripts.log` there holds the output of every script it ran. The first failure stops the run and leaves the test repo as it is, for a look. The next run starts it over.
+## Release notes
 
-### The release check
+The workflow generates the notes of a release from the pull requests since the previous release. Write them by hand instead when readers have to do something the pull request titles don't say, such as moving from the scripts. Put them in `release/notes/v<VERSION>.md` before the release reaches `main`, or before the tag of a release candidate; the workflow publishes that file when it exists. It only reads the file when it creates the release, so a release that is already published keeps its notes: change them with `gh release edit v<VERSION> --notes-file <file>`.
 
-`check.py` serves the commit as the latest release from a local folder, through `update.py`'s `PLYLINE_LATEST_URL` and `PLYLINE_ARCHIVES_URL`, so the commit needs no release yet. The release before it is the newest `v*` tag. Then it runs these scenarios in order on one test repo, the way agents would work there:
+Links in the notes lead from the release page, so make them absolute, pinned to the tag, as for the README. Link `docs/upgrading.md` rather than describe the steps, and add a compare link from the previous release: the generated "Full Changelog" link is wrong when that release isn't an ancestor of the new one.
 
-| Scenario | What has to happen |
-|---|---|
-| `version` | `VERSION` is above the latest release |
-| `install_previous` | The previous release is installed as its users have it: with its `update.py`, or for releases before `update.py`, copied into `scripts/` with the rules pasted into `AGENTS.md`. After `beta`'s CI passed, its `setup.py --dry-run` and `setup.py` end with 0 and protect `beta` and `main` |
-| `upgrade` | An agent opens a PR with the previous `start.py` and updates there, with `plyline/update.py` or, before it existed, the install command from [Set up](setup.md#set-up). `plyline/` then holds exactly the release's `bin/`, `scripts/` none of the old scripts, and `AGENTS.md` the project's own text and the release's rules with the previous settings. `wait.py` ends with 11, then with 0 once the Risk line is set. `setup.py` run again changes no protection |
-| `merge` | `start.py` lists the PR with its scope and status; `wait.py` ends with 0 and `beta` holds the PR |
-| `queue` | Two PRs wait at once; both end with 0, and one was updated from `beta` |
-| `behind_red` | README's example: a PR renames a function and merges, and a PR that still calls it is updated and ends with 2 |
-| `conflict` | Two PRs change the same line; the second ends with 5 |
-| `red_beta` | A PR that breaks only `beta`'s CI ends with 3, and `start.py` shows `beta` red. A PR merged meanwhile ends with 9. A fix started with `FROM_TIP=1` ends with 0, and so does `wait.py --wait-red` on the PR merged meanwhile |
-| `approval` | A PR that removes a test ends with 11, then with 10 once its Risk line is set, then with 0 once a person's approval comment is on it |
-| `promote` | `promote.py` marks the update and the removed test in its list, with the update's reason, and `main` gets `beta`'s tip |
-| `hotfix` | `hotfix.py` merges a hotfix into `main` after a `y`, and `wait.py` on the PR it opens brings `main` into `beta` |
-| `promote_again` | A second promotion, onto the commits the first one and the hotfix left on `main` |
+## Sending it
 
-On GitHub the test repo is `plyline-flow/Plyline-e2e`, or the one `PLYLINE_E2E_REPO` names. You need admin rights on it. `check.py` creates it if it is missing, public, since rulesets in a private repo need a paid plan. Each run starts it over: it deletes the rulesets and every branch but `main` and `beta`, closes open PRs and issues, and force-pushes a new history to `main` and `beta`.
+Open a pull request from `beta` into `main` and merge it with a merge commit. A squash would make the two branches diverge, and the next release would conflict. `tests-passed` refuses a pull request into `main` with commits `beta` doesn't have.
 
-On GitLab each run makes a new project on the GitLab `gitlab_env.py` started: GitLab CE 18.5, the version the GitLab support was built against, and a shell runner with Python, in the Kubernetes namespace `plyline-release`. It needs `kubectl` with `$KUBECONFIG` pointing at a cluster whose NodePorts answer on localhost, such as k3s, and about 8 GiB of memory. `PLYLINE_GITLAB_NAMESPACE` and `PLYLINE_GITLAB_PORT` set another namespace and port.
+## After
 
-## When the release changes these
+Once the release workflow has finished, run `python3 release/smoke.py <VERSION>`. It needs git, gh signed in to GitHub, uv and the network. It installs `plyline==<VERSION>` from PyPI as users do, into a throwaway folder, and retries for up to 10 minutes (`--wait` changes that) because PyPI can take a few minutes to serve a new upload. It checks that `--version` prints that version and `plyline rules` prints `rules.md` as the tag `v<VERSION>` has it, that the tag holds that `VERSION` and that GitHub has the release `v<VERSION>`.
 
-`check.py` doesn't cover the optional setups. When the release changes one of them, try it by hand as its page describes:
+If the upload to PyPI failed, rerun the release workflow: it skips the GitHub release and any file PyPI already has.
 
-| Changed | Try |
-|---|---|
-| The merge queue: `queue_step`, `after_removal` or `has_merge_queue` in `wait.py`, or `setup.py --merge-queue` | On `plyline-flow/Plyline-mq-test`: PRs queued, a failure and a conflict in the queue, several PRs merged together. See [Merge queue](merge-queue.md) |
-| `watch.py` | The [watch workflow](watch.md) opens its issue for a `beta` red over an hour with no fix PR, and reports a stalled PR in it once |
-| PRs from forks: `start.py` on a fork, `Waiter.branch`, the `can_push` paths in `wait.py` | A PR from a fork, with and without write access. See [Contributions from forks](forks.md) |
-| The `rc` branch | A promotion into `rc` and a PR from `rc` to `main`. See [With an rc branch before main](rc-branch.md) |
-| `setup.py --base-only` or the feature branch setup | The flow on a feature branch. See [On a feature branch](feature-branch.md) |
+## Release candidates
 
-## After the release
+A release candidate puts what `beta` holds on PyPI for people to try before the release, without changing `beta` or `main`. Its version is the coming release's with `rc<N>`, such as `0.6.0rc1`. `pip install plyline` and `uv tool install plyline` skip it once a release is on PyPI, and install it only when asked for, such as `uv tool install plyline==0.6.0rc1`. While PyPI has no release yet, both take the newest release candidate.
 
-Once the release workflow has published the release, install it as a new user does:
+It goes out from a tag on a commit of its own, made on top of `beta`, that only changes `VERSION`. The commit is on no branch, so `beta` keeps the coming release's `VERSION`. In a clone of the repo:
 
 ```bash
-python3 test/release/smoke.py
+git fetch origin
+git worktree add --detach ../plyline-rc origin/beta
+cd ../plyline-rc
+# set VERSION = "0.6.0rc1" in src/plyline/__init__.py
+git commit -am "Release 0.6.0rc1"
+python3 release/candidate.py HEAD
+git tag v0.6.0rc1
+git push origin v0.6.0rc1
 ```
 
-It runs the install command from README.md in an empty folder and checks that the latest release, `VERSION` on `main` and the installed scripts name the same version, that `AGENTS.md` got the rules, and that `start.py` offers no newer release.
+Pushing the tag starts the release workflow. It ends with an error, and uploads nothing, unless the tag is `v<VERSION>` of the commit it is on and that `VERSION` is a release candidate; for the same reason, a release candidate's `VERSION` that reaches `main` ends the workflow with an error. It publishes the GitHub release as a pre-release, so the latest release stays the one before, and uploads the package to PyPI as for a release. Then run `python3 release/smoke.py 0.6.0rc1`, which also checks that GitHub shows it as a pre-release, and remove the worktree.
+
+The release that follows the candidates is sent into `main` as usual, with the `VERSION` that `beta` has.

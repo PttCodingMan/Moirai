@@ -1,0 +1,129 @@
+"""Running git, and the few remote operations everything else is built from"""
+import enum
+import os
+import re
+import subprocess
+
+from .errors import Stop
+
+# git's well-known empty tree: notes such as task records and locks are commits that carry no files
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+# rev-parse --path-format needs it; an older git prints the option back instead of failing, which garbles the path
+OLDEST = (2, 31)
+
+
+class GitError(Exception):
+    """A git command failed in a way the caller can't act on; the wait ends with 8"""
+
+
+class Push(enum.Enum):
+    OK = "ok"
+    REJECTED = "rejected"  # a lease didn't hold or the remote refused a ref: someone else moved it
+    FAILED = "failed"  # the remote couldn't be reached; whether anything changed is unknown
+
+
+class Git:
+    def __init__(self, cwd, remote="origin"):
+        self.cwd = str(cwd)
+        self.remote = remote
+
+    def run(self, *args, check=True, env=None):
+        result = subprocess.run(["git", *args], cwd=self.cwd, capture_output=True, text=True,
+                                env={**os.environ, **env} if env else None)
+        if check and result.returncode:
+            raise GitError(f"git {' '.join(args)} failed:\n{result.stderr.strip()}")
+        return result
+
+    def out(self, *args):
+        return self.run(*args).stdout.strip()
+
+    def ok(self, *args):
+        return self.run(*args, check=False).returncode == 0
+
+    def require_version(self):
+        version = self.out("--version")  # such as "git version 2.39.5 (Apple Git-154)" or "git version 2.47.1.windows.1"
+        match = re.search(r"(\d+)\.(\d+)", version)
+        if match and tuple(map(int, match.groups())) < OLDEST:
+            raise Stop(8, f"plyline needs git {'.'.join(map(str, OLDEST))} or later; this is {version}")
+
+    @property
+    def local(self):
+        """Whether the refs live in this repo itself, with no remote in between"""
+        return self.remote == "."
+
+    def missing_remote(self):
+        """Whether the remote is a plain name that this repo has no remote of, rather than a URL or path git can't reach"""
+        return bool(re.fullmatch(r"[\w.-]+", self.remote)) and self.remote not in self.out("remote").splitlines()
+
+    def remote_refs(self, *patterns):
+        """{ref: sha} on the remote; ls-remote, so nothing local such as FETCH_HEAD is written or read"""
+        result = self.run("ls-remote", self.remote, *patterns, check=False)
+        if result.returncode:
+            reason = f"can't read {self.remote}:\n{result.stderr.strip()}"
+            if self.missing_remote():
+                reason += (f"\nThere is no remote named {self.remote}. Add it with git remote add {self.remote} <url>,"
+                           " or run plyline init --remote . for a repo without a remote.")
+            raise GitError(reason)
+        return {ref: sha for sha, ref in (line.split("\t") for line in result.stdout.splitlines())}
+
+    def remote_sha(self, ref):
+        return self.remote_refs(ref).get(ref)
+
+    def fetch(self, *refs):
+        """Brings the refs' objects over without touching any ref or FETCH_HEAD, which other worktrees share"""
+        if self.local or not refs:
+            return True
+        return self.ok("fetch", "-q", "--no-write-fetch-head", "--no-tags", "--refmap=", self.remote, *refs)
+
+    def has(self, sha):
+        return self.ok("cat-file", "-e", f"{sha}^{{commit}}")
+
+    def push(self, *refspecs, leases=()):
+        """One atomic push; each lease is (ref, expected sha), None meaning the ref must not exist yet"""
+        return self.push_with_reason(*refspecs, leases=leases)[0]
+
+    def push_with_reason(self, *refspecs, leases=()):
+        """push, along with what git and the remote said when it didn't go through"""
+        args = ["push", "--porcelain", "--atomic", "--no-verify",
+                *[f"--force-with-lease={ref}:{sha or ''}" for ref, sha in leases], self.remote, *refspecs]
+        result = self.run(*args, check=False)
+        if result.returncode == 0:
+            return Push.OK, ""
+        # --porcelain marks a ref the remote turned down with "!"; without such a line the push never got there
+        refused = [line.replace("\t", " ") for line in result.stdout.splitlines() if line.startswith("!")]
+        # git pads the remote's lines with spaces to wipe its progress output
+        reason = "\n".join(refused + [line.rstrip() for line in result.stderr.strip().splitlines()])
+        return (Push.REJECTED if refused else Push.FAILED), reason
+
+    def note(self, message, parent=None):
+        """A commit with no files whose message is the data"""
+        return self.out("commit-tree", EMPTY_TREE, "-m", message, *(["-p", parent] if parent else []))
+
+    def message(self, sha):
+        return self.out("log", "-1", "--format=%B", sha)
+
+    def commit_time(self, sha):
+        return int(self.out("log", "-1", "--format=%ct", sha))
+
+    def is_ancestor(self, older, newer):
+        return self.ok("merge-base", "--is-ancestor", older, newer)
+
+    def config(self, key, default=None):
+        result = self.run("config", "--get", key, check=False)
+        return result.stdout.strip() if result.returncode == 0 else default
+
+    def config_all(self, key):
+        return self.run("config", "--get-all", key, check=False).stdout.splitlines()
+
+    def common_dir(self):
+        """The repo's .git, shared by all its worktrees"""
+        return self.out("rev-parse", "--path-format=absolute", "--git-common-dir")
+
+    def current_branch(self):
+        result = self.run("symbolic-ref", "-q", "--short", "HEAD", check=False)
+        return result.stdout.strip() or None
+
+    def checked_out(self):
+        """The branches some worktree of this repo has checked out"""
+        lines = self.out("worktree", "list", "--porcelain").splitlines()
+        return {line[len("branch refs/heads/"):] for line in lines if line.startswith("branch refs/heads/")}

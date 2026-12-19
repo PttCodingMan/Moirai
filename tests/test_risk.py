@@ -1,0 +1,220 @@
+"""Changes an agent could turn a task green with: they need a reason on record, or a person's approval"""
+import os
+import re
+import time
+
+from support import BASE, JS_TESTS, PYTHON, TESTS, LockHolder, PlylineTest, git, write
+
+FEATURE = {"feature_x.py": "def main(): pass\n"}
+WORKFLOW = {".github/workflows/ci.yml": "on: push\n"}
+DROP_THREE = TESTS.replace("    def test_three(self):\n        self.assertEqual(1, 1)\n\n", "")
+DROP_TWO_AND_THREE = DROP_THREE.replace("    def test_two(self):\n        self.assertEqual(1, 1)\n\n", "")
+
+
+def digest_in(result):
+    return re.search(r'--risk "([0-9a-f]{8}) <reason>"', result.out)[1]
+
+
+class Reasons:
+    def give_reason(self, worktree):
+        """What an agent does on 11: it writes why, with the digest wait printed"""
+        stopped = self.plyline(worktree, "wait")
+        self.assertExit(stopped, 11)
+        self.assertExit(self.plyline(worktree, "status", "--risk", f"{digest_in(stopped)} it no longer applies"), 0)
+
+
+class RiskTest(Reasons, PlylineTest):
+    def test_a_risky_path_needs_a_reason_with_its_digest_which_goes_into_the_merge(self):
+        worktree = self.start("ci", {**FEATURE, **WORKFLOW})
+        stopped = self.plyline(worktree, "wait")
+        self.assertExit(stopped, 11, ".github/workflows/ci.yml")
+        digest = digest_in(stopped)
+        self.assertExit(self.plyline(worktree, "status", "--risk", f"{digest} the job runs the new tests"), 0)
+        self.assertExit(self.plyline(worktree, "wait"), 0)
+        message = git(self.store, "log", "-1", "--format=%B", BASE)
+        self.assertIn(f"risk: {digest} the job runs the new tests", message)
+
+    def test_a_reason_without_text_or_for_an_older_change_doesnt_count(self):
+        worktree = self.start("ci", {**FEATURE, **WORKFLOW})
+        digest = digest_in(self.plyline(worktree, "wait"))
+        self.plyline(worktree, "status", "--risk", digest)
+        self.assertExit(self.plyline(worktree, "wait"), 11)
+        self.plyline(worktree, "status", "--risk", f"{digest} first version")
+        write(worktree, {".github/workflows/ci.yml": "on: [push, pull_request]\n"}, "change the workflow again")
+        self.push(worktree)
+        again = self.plyline(worktree, "wait")
+        self.assertExit(again, 11)
+        self.assertNotEqual(digest_in(again), digest)
+
+    def test_risky_paths_come_from_git_config_and_replace_the_defaults(self):
+        git(self.main, "config", "--add", "plyline.riskPath", "migrations/")
+        self.assertExit(self.plyline(self.start("db", {"migrations/001.sql": "create table t (id int);\n"}), "wait"),
+                        11, "migrations/001.sql")
+        self.assertExit(self.plyline(self.start("ci", WORKFLOW), "wait"), 0)
+
+    def test_files_a_check_command_names_are_risky(self):
+        git(self.main, "config", "--add", "plyline.check", f'"{PYTHON}" ./tools/gate.py --strict')
+        write(self.main, {"tools/gate.py": "print('ok')\n"}, "add the gate script")
+        if self.SELF:
+            git(self.main, "branch", "-f", BASE, "HEAD")
+        else:
+            git(self.main, "push", "-q", "origin", f"HEAD:{BASE}")
+        self.assertExit(self.plyline(self.start("loosen", {"tools/gate.py": "pass\n"}), "wait"), 11, "tools/gate.py")
+        self.assertExit(self.plyline(self.start("check", {"check.py": "print('ok')\n"}), "wait"), 11, "check.py")
+
+    def test_a_folder_a_check_command_names_is_not_risky(self):
+        git(self.main, "config", "--add", "plyline.check", f'"{PYTHON}" check.py tools')
+        write(self.main, {"tools/helper.py": "VALUE = 1\n"}, "add a folder the check names")
+        if self.SELF:
+            git(self.main, "branch", "-f", BASE, "HEAD")
+        else:
+            git(self.main, "push", "-q", "origin", f"HEAD:{BASE}")
+        self.assertExit(self.plyline(self.start("helper", {"tools/helper.py": "VALUE = 2\n"}), "wait"), 0)
+
+    def test_a_file_named_none_is_not_risky_when_check_is_none(self):
+        git(self.main, "config", "--replace-all", "plyline.check", "none")
+        write(self.main, {"none": "notes\n"}, "add a file named none")
+        if self.SELF:
+            git(self.main, "branch", "-f", BASE, "HEAD")
+        else:
+            git(self.main, "push", "-q", "origin", f"HEAD:{BASE}")
+        self.assertExit(self.plyline(self.start("notes", {"none": "more notes\n"}), "wait"), 0)
+
+    def test_a_test_file_losing_assertions_needs_a_reason(self):
+        hollow = TESTS.replace("self.assertEqual(1, 1)", "pass", 1)
+        worktree = self.start("hollow", {"test_lib.py": hollow})
+        self.assertExit(self.plyline(worktree, "wait"), 11, "test lines removed")
+
+    def test_checks_for_lost_tests_and_reasons_come_before_the_lock(self):
+        worktree = self.start("lost", {"test_lib.py": DROP_THREE})
+        with LockHolder(self.store):
+            self.assertExit(self.plyline(worktree, "wait"), 11, "tests removed: test_three")
+            self.give_reason(worktree)
+            self.assertExit(self.plyline(worktree, "wait"), 10, "test_three")
+
+    def test_a_lost_test_pushed_while_waiting_for_the_lock_is_caught_before_the_merge(self):
+        worktree = self.start("sneaky", FEATURE)
+
+        def push_later():
+            time.sleep(2)
+            write(worktree, {"test_lib.py": DROP_THREE}, "drop a test")
+            self.push(worktree)
+
+        with LockHolder(self.store, renew=False):
+            results = self.concurrently({"wait": lambda: self.plyline(worktree, "wait"), "push": push_later})
+        self.assertExit(results["wait"], 11, "tests removed: test_three")
+        self.assertNotIn("feature_x.py", git(self.store, "ls-tree", "--name-only", BASE).split())
+
+    def test_a_skip_marker_or_a_lost_js_test_needs_a_person(self):
+        skipped = TESTS.replace("    def test_one", "    @unittest.skip('flaky')\n    def test_one")
+        fewer = JS_TESTS.split("\n\n")[0] + "\n"
+        for name, files, shown in (("skip", {"test_lib.py": skipped}, "@unittest.skip"),
+                                   ("js", {"web/sum.test.js": fewer}, "subtracts")):
+            worktree = self.start(name, files)
+            self.give_reason(worktree)
+            self.assertExit(self.plyline(worktree, "wait"), 10, shown)
+
+    def test_approve_refuses_without_a_person_at_a_terminal(self):
+        self.start("lost", {"test_lib.py": DROP_THREE})
+        refused = self.plyline(self.main, "approve", "lost", input="y\n")
+        self.assertExit(refused, 1, "terminal")
+        self.assertNotIn("refs/plyline/approved/lost", self.refs())
+
+    def test_an_agent_relays_a_persons_approval_with_the_digest_wait_printed_and_the_merge_says_so(self):
+        worktree = self.start("lost", {"test_lib.py": DROP_THREE})
+        self.give_reason(worktree)
+        stopped = self.plyline(worktree, "wait")
+        self.assertExit(stopped, 10, "test_three")
+        digest = re.search(r"plyline approve lost --digest ([0-9a-f]{8})", stopped.out)[1]
+        self.assertExit(self.plyline(worktree, "approve", "lost", "--digest", digest), 0, "test_three")
+        self.assertExit(self.plyline(worktree, "wait"), 0)
+        message = git(self.store, "log", "-1", "--format=%B", BASE)
+        self.assertRegex(message, rf"approved: {digest} \(1 test lost\) by \S+ relayed by an agent")
+        self.assertIn("relayed by an agent", self.plyline(self.main, "deliver", "--into", "main").out)
+
+    def test_a_reason_request_for_a_lost_test_also_says_a_person_approves_and_prints_the_approve_commands(self):
+        worktree = self.start("lost", {"test_lib.py": DROP_THREE})
+        stopped = self.plyline(worktree, "wait")
+        self.assertExit(stopped, 11)
+        self.assertRegex(stopped.out, r"a person (also )?approves")
+        self.assertIn("Tests removed:\n  test_lib.py: test_three", stopped.out)
+        approve_digest = re.search(r"plyline approve lost --digest ([0-9a-f]{8})", stopped.out)[1]
+        self.assertIn("plyline approve lost\n", stopped.out)
+        # The agent writes the reason and asks the person in the same turn; the person's yes then matches the next run
+        self.assertExit(self.plyline(worktree, "status", "--risk", f"{digest_in(stopped)} it no longer applies"), 0)
+        stopped = self.plyline(worktree, "wait")
+        self.assertExit(stopped, 10, f"plyline approve lost --digest {approve_digest}")
+        self.assertExit(self.plyline(worktree, "approve", "lost", "--digest", approve_digest), 0)
+        self.assertExit(self.plyline(worktree, "wait"), 0)
+
+    def test_a_reason_request_for_risky_files_without_lost_tests_says_nothing_of_an_approval(self):
+        stopped = self.plyline(self.start("ci", {**FEATURE, **WORKFLOW}), "wait")
+        self.assertExit(stopped, 11, ".github/workflows/ci.yml")
+        self.assertNotIn("approve", stopped.out)
+
+    def test_a_relayed_approval_of_another_digest_approves_nothing(self):
+        worktree = self.start("lost", {"test_lib.py": DROP_THREE})
+        self.give_reason(worktree)
+        refused = self.plyline(worktree, "approve", "lost", "--digest", "0123abcd")
+        self.assertExit(refused, 1, "0123abcd")
+        self.assertNotIn("refs/plyline/approved/lost", self.refs())
+        self.assertExit(self.plyline(worktree, "wait"), 10)
+
+
+if hasattr(os, "openpty"):
+    class ApprovalTest(Reasons, PlylineTest):
+        """A person approves at a terminal; Windows has no pseudo terminal to drive one from a test"""
+
+        def test_a_person_approves_a_lost_test_and_the_merge_records_it(self):
+            worktree = self.start("lost", {"test_lib.py": DROP_THREE})
+            self.give_reason(worktree)
+            self.assertExit(self.plyline(worktree, "wait"), 10, "plyline approve lost")
+            approved = self.approve(self.main, "lost")
+            self.assertExit(approved, 0, "test_three")
+            self.assertExit(self.plyline(worktree, "wait"), 0)
+            message = git(self.store, "log", "-1", "--format=%B", BASE)
+            self.assertRegex(message, r"approved: [0-9a-f]{8} \(1 test lost\) by \S+")
+            self.assertNotIn("relayed", message)
+            self.assertEqual(self.refs("refs/plyline/approved/"), {})
+
+        def test_no_leaves_nothing_approved(self):
+            self.start("lost", {"test_lib.py": DROP_THREE})
+            self.assertExit(self.approve(self.main, "lost", answer="n"), 1, "Not approved")
+            self.assertEqual(self.refs("refs/plyline/approved/"), {})
+
+        def test_ctrl_d_at_the_approve_prompt_is_a_no(self):
+            self.start("lost", {"test_lib.py": DROP_THREE})
+            declined = self.approve(self.main, "lost", answer=None)
+            self.assertExit(declined, 1, "Not approved")
+            self.assertNotIn("Traceback", declined.out)
+            self.assertEqual(self.refs("refs/plyline/approved/"), {})
+
+        def test_the_approval_holds_after_beta_moves_and_is_merged_in_but_not_after_more_tests_go(self):
+            worktree = self.start("lost", {"test_lib.py": DROP_THREE})
+            self.give_reason(worktree)
+            self.approve(self.main, "lost")
+            # Another task adds a test above the lost one, so every line number of the lost test's hunk moves
+            above = TESTS.replace("class LibTest(unittest.TestCase):\n",
+                                  "class LibTest(unittest.TestCase):\n    def test_zero(self):\n"
+                                  "        self.assertEqual(1, 1)\n\n")
+            self.assertExit(self.plyline(self.start("above", {"test_lib.py": above}), "wait"), 0)
+            if self.SELF:
+                git(worktree, "merge", "-q", "--no-edit", BASE)
+            else:
+                git(worktree, "pull", "-q", "--no-rebase", "--no-edit", "origin", BASE)
+                self.push(worktree)
+            self.assertExit(self.plyline(worktree, "wait"), 0)
+
+            more = self.start("more", {"test_lib.py": DROP_THREE})
+            self.approve(self.main, "more")
+            write(more, {"test_lib.py": DROP_TWO_AND_THREE}, "drop another")
+            self.push(more)
+            self.give_reason(more)
+            self.assertExit(self.plyline(more, "wait"), 10, "test_two")
+
+    class ApprovalInOneRepoTest(ApprovalTest):
+        SELF = True
+
+
+class RiskInOneRepoTest(RiskTest):
+    SELF = True

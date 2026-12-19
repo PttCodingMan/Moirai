@@ -86,6 +86,7 @@ def main(argv=None):
         if args.command == "rules":
             print(resources.files("plyline").joinpath("rules.md").read_text(encoding="utf-8"))
             return 0
+        Git(".").require_version()
         settings = settings_module.load(Git("."))
         git = Git(".", settings.remote)
         if args.command == "init":

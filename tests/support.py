@@ -140,13 +140,14 @@ class PlylineTest(unittest.TestCase):
         return Result(result.returncode, result.stdout + result.stderr)
 
     def approve(self, cwd, branch, answer="y"):
-        """A person runs plyline approve at a terminal and answers; there is no pseudo terminal on Windows"""
+        """A person runs plyline approve at a terminal and answers, or with answer=None presses Ctrl-D; there is no
+        pseudo terminal on Windows"""
         master, slave = os.openpty()
         command, environ = plyline_command("approve", branch)
         process = subprocess.Popen(command, cwd=cwd, env=environ, stdin=slave,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         os.close(slave)
-        os.write(master, f"{answer}\n".encode())
+        os.write(master, b"\x04" if answer is None else f"{answer}\n".encode())
         out, _ = process.communicate(timeout=120)
         os.close(master)
         return Result(process.returncode, out)

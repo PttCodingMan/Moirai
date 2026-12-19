@@ -15,7 +15,7 @@ from .approval import APPROVALS, Vetted
 from .errors import Stop
 from .git import Git, GitError, Push
 from .lock import Lock
-from .settings import Settings
+from .settings import NO_CHECK, Settings
 from .tasks import WORK, Record, current_task
 
 # Seconds between looks at the remote after a push whose answer never came
@@ -69,7 +69,11 @@ class Waiter:
     def wait(self):
         if not self.settings.checks:
             raise Stop(8, "no check is set, so nothing would test the merge. Set one or more, run in order:\n"
-                          '  git config --add plyline.check "<command that exits 0 when all is well>"')
+                          '  git config --add plyline.check "<command that exits 0 when all is well>"\n'
+                          "Or merge without checks, each merge marked as such: plyline init --no-check")
+        if NO_CHECK in self.settings.checks and not self.settings.unchecked:
+            raise Stop(8, f"plyline.check holds {NO_CHECK}, which means no check, beside other checks; keep one or the"
+                          f" other: plyline init --check \"<command>\" or plyline init --no-check")
         if self.git.out("rev-parse", "--is-shallow-repository") == "true":
             raise Stop(8, "this clone is shallow, so the task's changes can't be compared with its base:"
                           " run git fetch --unshallow")
@@ -185,10 +189,15 @@ class Waiter:
             if merged is None:
                 raise Stop(5, f"{self.branch} conflicts with {self.base}: merge {self.base} into it, resolve, test,"
                               " push, then wait again")
-            env = {"PLYLINE_BASE": self.base, "PLYLINE_BRANCH": self.branch, "PLYLINE_BASE_SHA": base_sha,
-                   "PLYLINE_HEAD_SHA": head, "PLYLINE_ROOT": str(self.root)}
-            print(f"Checking {self.branch} {head[:7]} merged with {self.base} {base_sha[:7]}")
-            result = gate.check(self.settings.checks, env, lock.lost, self.branch)
+            if self.settings.unchecked:
+                print(f"Warning: plyline.check is none, so nothing tests {self.branch} {head[:7]} merged with"
+                      f" {self.base} {base_sha[:7]}; the merge records that it ran no check")
+                result = gates.CheckResult(True)
+            else:
+                env = {"PLYLINE_BASE": self.base, "PLYLINE_BRANCH": self.branch, "PLYLINE_BASE_SHA": base_sha,
+                       "PLYLINE_HEAD_SHA": head, "PLYLINE_ROOT": str(self.root)}
+                print(f"Checking {self.branch} {head[:7]} merged with {self.base} {base_sha[:7]}")
+                result = gate.check(self.settings.checks, env, lock.lost, self.branch)
         if result.lost_lock:
             print(f"{self.branch}: lost the lock while checking; queueing again")
             return None

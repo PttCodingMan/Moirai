@@ -46,7 +46,7 @@ def approve_commands(branch, digest):
 def vet(git: Git, settings: Settings, branch, base_sha, head, record: Optional[Record], approved_sha):
     """Ends with 11 when risky changes have no reason with their digest, with 10 when lost tests or new markers have
     no approval of their digest; otherwise what the merge records about it"""
-    review = risk.review(git, base_sha, head, settings.risk_paths, settings.checks)
+    review = risk.review(git, base_sha, head, settings.risk_paths, settings.commands)
     reason = record.fields.get("risk") if record else None
     wanted = f"{risk.APPROVED} {review.approval_digest}"
     needs_approval = bool(review.approval_digest) and (
@@ -94,7 +94,7 @@ def approve(git: Git, settings: Settings, branch, digest=None):
     base_ref = f"refs/heads/{base}"
     base_sha = git.remote_sha(base_ref)
     git.fetch(base_ref)
-    review = risk.review(git, base_sha, found[head_ref], settings.risk_paths, settings.checks)
+    review = risk.review(git, base_sha, found[head_ref], settings.risk_paths, settings.commands)
     if not review.approval_digest:
         raise Stop(1, f"{branch} loses no tests and adds no markers, so there is nothing to approve")
     print(f"{branch}: {record.title}\n{summary(review.tests)}{listing(review.tests)}")

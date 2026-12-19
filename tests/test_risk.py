@@ -71,6 +71,15 @@ class RiskTest(Reasons, PlylineTest):
             git(self.main, "push", "-q", "origin", f"HEAD:{BASE}")
         self.assertExit(self.plyline(self.start("helper", {"tools/helper.py": "VALUE = 2\n"}), "wait"), 0)
 
+    def test_a_file_named_none_is_not_risky_when_check_is_none(self):
+        git(self.main, "config", "--replace-all", "plyline.check", "none")
+        write(self.main, {"none": "notes\n"}, "add a file named none")
+        if self.SELF:
+            git(self.main, "branch", "-f", BASE, "HEAD")
+        else:
+            git(self.main, "push", "-q", "origin", f"HEAD:{BASE}")
+        self.assertExit(self.plyline(self.start("notes", {"none": "more notes\n"}), "wait"), 0)
+
     def test_a_test_file_losing_assertions_needs_a_reason(self):
         hollow = TESTS.replace("self.assertEqual(1, 1)", "pass", 1)
         worktree = self.start("hollow", {"test_lib.py": hollow})

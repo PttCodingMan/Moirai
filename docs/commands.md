@@ -26,7 +26,7 @@ plyline deliver                                    # what the integration branch
 
 `plyline drop` deletes the task's branch and record on the remote. Remove the worktree afterwards from outside it with `git worktree remove <worktree>`, then delete the local branch with `git branch -D <branch>` if it is still there. The worktree has it checked out, so `plyline drop` can't delete it. Until it is gone, `plyline start` refuses the name and says it is a local branch.
 
-`plyline init` writes `--base`, `--check` and `--remote` into `plyline.base`, `plyline.check` and `plyline.remote`, then prints every `plyline.*` setting. `--check` replaces every check set before. The first `plyline init` in a repo, while no `plyline.*` setting exists yet, also writes a section between `<!-- plyline:start -->` and `<!-- plyline:end -->` that points agents to `plyline rules`. It goes at the end of `AGENTS.md` and `CLAUDE.md` at the root of the repo, whichever exist, or into a new `AGENTS.md`, and skips a `CLAUDE.md` that imports `@AGENTS.md` when `AGENTS.md` exists. Without an `AGENTS.md`, the import leads nowhere, so the section goes into `CLAUDE.md`. Later runs only rewrite the section where it already is, so a deleted section stays deleted until you pass `--rules`. `init` runs no git command: commit the section or delete it yourself, as [Tell your agents](../README.md#tell-your-agents) describes.
+`plyline init` writes `--base`, `--check` and `--remote` into `plyline.base`, `plyline.check` and `plyline.remote`, then prints every `plyline.*` setting. `--check` replaces every check set before. `--no-check` sets `plyline.check` to `none` instead, and can't go with `--check`; see [Merging without checks](#merging-without-checks). The first `plyline init` in a repo, while no `plyline.*` setting exists yet, also writes a section between `<!-- plyline:start -->` and `<!-- plyline:end -->` that points agents to `plyline rules`. It goes at the end of `AGENTS.md` and `CLAUDE.md` at the root of the repo, whichever exist, or into a new `AGENTS.md`, and skips a `CLAUDE.md` that imports `@AGENTS.md` when `AGENTS.md` exists. Without an `AGENTS.md`, the import leads nowhere, so the section goes into `CLAUDE.md`. Later runs only rewrite the section where it already is, so a deleted section stays deleted until you pass `--rules`. `init` runs no git command: commit the section or delete it yourself, as [Tell your agents](../README.md#tell-your-agents) describes.
 
 ## What wait does
 
@@ -69,9 +69,9 @@ Tests are counted in Python, JavaScript and TypeScript, Go, Rust, Ruby, Java and
 
 ## Deliver
 
-`plyline deliver` lists what the integration branch brings since it forked from the remote's default branch, one entry per commit on its first-parent line. The first line names the branch, the commit the list ends at, and how many tasks and other commits it holds. The `check set here` lines under it show your `plyline.check` commands, or say that none is set.
+`plyline deliver` lists what the integration branch brings since it forked from the remote's default branch, one entry per commit on its first-parent line. The first line names the branch, the commit the list ends at, and how many tasks and other commits it holds. The `check set here` lines under it show your `plyline.check` commands, or say that none is set or that it is `none`.
 
-- Each merge made by `plyline wait`, with its title, branch, scope, reason and approval. It is marked `[risk]` when it changes risky paths, files the checks name or tests, and the files to read first follow. When the checks it ran aren't the same commands in the same order as yours, it is marked `[checks differ]` and lists them. With no check set, every merge lists its checks and none is marked.
+- Each merge made by `plyline wait`, with its title, branch, scope, reason and approval. It is marked `[risk]` when it changes risky paths, files the checks name or tests, and the files to read first follow. When it ran no check, it is marked `[no check]`, and the first line counts it. When the checks it ran aren't the same commands in the same order as yours, it is marked `[checks differ]` and lists them. With no check set, every merge lists its checks and none is marked.
 - Each commit that reached the branch without `plyline wait`, marked `[without plyline wait]`: no check vouches for it. Besides a direct push, that covers a commit with the subject of a plyline merge but without the two parents and the `check:` lines that `plyline wait` always writes.
 
 | Option | Purpose |
@@ -125,7 +125,7 @@ Settings live in git config, so they stay out of the repo's files. Set a value f
 | Setting | Default | Purpose |
 |---|---|---|
 | `plyline.base` | `plyline/beta` | The integration branch `start` uses; `--base` overrides it for one task |
-| `plyline.check` | none | Commands the merge must pass, run in order at the root of the merge; set one or more. `wait` ends with 8 while none is set |
+| `plyline.check` | none | Commands the merge must pass, run in order at the root of the merge; set one or more, or `none` to merge without checks (`plyline init --no-check`). `wait` ends with 8 while none is set |
 | `plyline.riskPath` | `.github/` and `.gitlab-ci.yml` at the root, and test runner configs (`conftest.py`, `pytest.ini`, `jest.config.*`, `vitest.config.*`) at any depth | Git pathspecs whose changes need a reason; setting any replaces the defaults |
 | `plyline.remote` | `origin` | Where the refs live; `.` keeps everything in this repo, for agents in worktrees of one clone |
 | `plyline.turn` | `60` | Seconds a lock may go unrenewed before its holder counts as gone |
@@ -166,3 +166,9 @@ plyline init --check '{ cmp -s package-lock.json node_modules/.plyline-lock || {
 A long check is easier to keep in a script in the repo, such as `bash scripts/check.sh`. The script is then a file the check names, so a task that changes it needs a reason, see [Reasons and approvals](#reasons-and-approvals). The same goes for any file written in the command, such as `requirements.txt` and `package-lock.json` above, so a dependency bump needs one too. A script keeps those out of the command: files it reads without the command naming them don't count.
 
 With `plyline.remote` set to `.`, git won't move a branch that a worktree has checked out, so keep the integration branch checked out nowhere.
+
+### Merging without checks
+
+A new repo may have no tests yet. `plyline init --no-check` sets `plyline.check` to `none`, so `plyline wait` merges tasks one at a time without running anything. It still stops a task that conflicts with the integration branch, and still asks for a reason or an approval as for any merge. Each such merge prints a warning and records `check: none`, and `plyline deliver` marks it `[no check]`, so nobody takes it for a tested one. Nothing stops two tasks that break each other from both merging. Once the repo has tests, set them with `plyline init --check "<command>"`, which replaces `none`.
+
+`none` means no check only while it is the only value of `plyline.check`: next to other checks, `plyline wait` ends with 8 and asks for one or the other. A file named `none` in the repo isn't taken for a file the checks name.

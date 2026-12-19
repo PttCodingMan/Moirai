@@ -92,6 +92,29 @@ class DeliverTest(PlylineTest):
         self.assertIn(f"check: {CHECK_COMMAND}", out[out.index("First task"):out.index("Second task")])
         self.assertIn(f"check: {other}", out[out.index("Second task"):])
 
+    def test_a_merge_that_ran_no_check_is_marked_and_counted(self):
+        self.merge("checked", {"feature_checked.py": "def main(): pass\n"}, title="Checked task")
+        git(self.main, "config", "--replace-all", "plyline.check", "none")
+        self.merge("unchecked", {"feature_unchecked.py": "def main(): pass\n"}, title="Unchecked task")
+        git(self.main, "config", "--replace-all", "plyline.check", CHECK_COMMAND)
+        result = self.plyline(self.main, "deliver")
+        self.assertExit(result, 0, "2 tasks, 1 without checks")
+        out = result.out
+        checked, unchecked = out[out.index("Checked task"):out.index("Unchecked task")], out[out.index("Unchecked task"):]
+        self.assertNotIn("[no check]", checked)
+        line = unchecked.splitlines()[0]
+        self.assertIn("[no check]", line)
+        self.assertNotIn("[checks differ]", line)
+        self.assertNotIn("[without plyline wait]", line)
+        self.assertNotIn("check: none", unchecked)
+
+    def test_a_reader_with_check_none_is_told_merges_here_run_no_check(self):
+        git(self.main, "config", "--replace-all", "plyline.check", "none")
+        self.merge("unchecked", {"feature_unchecked.py": "def main(): pass\n"}, title="Unchecked task")
+        out = self.plyline(self.main, "deliver").out
+        self.assertIn("plyline.check is none here", out[:out.index("Unchecked task")])
+        self.assertNotIn("check set here: none", out)
+
     def test_until_ends_the_list_at_a_commit_on_the_first_parent_line(self):
         for name in ("first", "second", "third"):
             self.merge(name, {f"feature_{name}.py": "def main(): pass\n"}, title=f"{name.title()} task")

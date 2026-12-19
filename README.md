@@ -81,7 +81,7 @@ plyline init --check "npm run lint" --check "npm test"
 
 The integration branch is `plyline/beta` unless you pick another with `--base`, and it has to exist first: `git push origin main:plyline/beta`. The default has a name of its own so that it doesn't collide with a `beta` the rest of your team uses. Don't pick a branch people push to without Plyline: their commits would reach it unchecked. Agents in worktrees of one clone with no remote can keep everything in the repo itself with `--remote .`. In a repo with no commits, make the first commit and then create the integration branch with `git branch plyline/beta`.
 
-The checks run on the merge, in a worktree Plyline keeps on your machine. To have CI decide instead, see [CI as a check](docs/ci.md). [Commands and settings](docs/commands.md) lists every setting.
+A repo with no tests yet can start with `plyline init --no-check`: tasks then merge one at a time without anything testing them, and each merge is marked as unchecked; see [Merging without checks](docs/commands.md#merging-without-checks). The checks run on the merge, in a worktree Plyline keeps on your machine. To have CI decide instead, see [CI as a check](docs/ci.md). [Commands and settings](docs/commands.md) lists every setting.
 
 ## Tell your agents
 
@@ -118,7 +118,7 @@ When you want to send the integration branch on, ask an agent or run:
 plyline deliver
 ```
 
-It lists each task merged since the branch forked from the remote's default branch, with its title, scope, reason and approval, and marks the ones to read first, including merges whose checks differ from yours. Commits that reached the branch without `plyline wait`, such as a direct push, are marked too.
+It lists each task merged since the branch forked from the remote's default branch, with its title, scope, reason and approval, and marks the ones to read first, including merges that ran no check and merges whose checks differ from yours. Commits that reached the branch without `plyline wait`, such as a direct push, are marked too.
 
 ## Ways to use it
 

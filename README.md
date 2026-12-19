@@ -19,6 +19,13 @@ Plyline needs no GitHub or GitLab, no rulesets and no CI. Its settings live in g
 
 Two branches can each pass their tests and still break when combined. Without Plyline both merge, and every agent after that builds on a broken branch. With Plyline the second task is merged with the first and checked before the integration branch moves, so its agent finds the break and fixes it.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/flow-dark.svg">
+    <img src="docs/flow-light.svg" width="1000" alt="Without Plyline: branch A renames f to g, branch B still calls f, each passes on its own and both merge into main; main breaks, every agent builds on it, and nobody owns the fix. With Plyline: each agent checks who is doing what, registers its task with plyline start and works alone in its own worktree. plyline wait asks for a reason, or a person's approval for lost tests, takes the lock, merges the task with the latest plyline/beta and runs the checks there. B fails because f is gone, so plyline/beta doesn't move; B's agent fixes it and waits again. A person reviews what plyline deliver lists and sends A and B on to main">
+  </picture>
+</p>
+
 | | Without Plyline | With Plyline |
 |---|---|---|
 | Who is doing what | Agents work blind and often pick the same task | `plyline start` registers each task before any code; `plyline list` shows scopes, statuses and stalled tasks |

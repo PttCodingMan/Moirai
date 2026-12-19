@@ -8,7 +8,7 @@ A release is a version of `beta` sent into `main` with a higher `VERSION` in `sr
 
 When a person asks an agent to release, the agent runs `release/candidate.py` before and `release/smoke.py` after the release itself, and passes on what they printed.
 
-1. `VERSION` is raised, without a `.dev` suffix: the workflow releases whatever `VERSION` reaches `main`. PyPI takes each version once, so a release that went out wrong can only be fixed by a higher one. If users have to do anything by hand to update, [Moving from the scripts](upgrading.md) or the release notes say what.
+1. `VERSION` is raised, without a `.dev` suffix: the workflow releases whatever `VERSION` reaches `main`. PyPI takes each version once, so a release that went out wrong can only be fixed by a higher one. If users have to do anything by hand to update, [Moving from the scripts](upgrading.md) or the [release notes](#release-notes) say what.
 2. CI passed on the `beta` commit you send. `tests-passed` covers the tests on Ubuntu with Python 3.9 and on Windows, the playground's tests, and installing the package. A push to `beta` that changes only `docs/` or `playground/README.md` doesn't run CI; the pull request into `main` still runs it on that commit.
 3. When the release changes how `plyline` talks to a remote (pushes, fetches, the refs under `refs/plyline/`, the lock), run `release/remote.py` on GitHub and on GitLab. The tests run against a bare repo on disk, so this is the only check of what a real forge does: accept and list the refs under `refs/plyline/`, renew the lock under real latency, and refuse a push to a protected base. It runs nine scenarios from two clones: start, list and drop, two tasks waiting at once with a conflict, a red check, a risk reason, a lost test approved at a terminal, a check longer than `plyline.turn` with another task queued behind it, an unpushed and a stalled task, `plyline deliver`, and a base the forge protects. It prints PASS or FAIL with the time for each and ends with 0 only when all pass.
 
@@ -29,6 +29,12 @@ When a person asks an agent to release, the agent runs `release/candidate.py` be
    ```
 
 4. Run `python3 release/candidate.py` in a clone of the repo. It needs git, uv and the network. It checks `origin/beta`, or the commit you name: `VERSION` must be X.Y.Z, or X.Y.ZrcN for a [release candidate](#release-candidates), above the newest `v*` tag, release candidates included, and not on PyPI yet. A release candidate counts below its release: `0.6.0rc2` comes after `0.6.0rc1` and before `0.6.0`. It then builds the sdist and the wheel from that commit with the builder `release.yml` uses, and checks the description PyPI will show: `setup.py` points the README's relative links at the files as the tag `v<VERSION>` will have them, and each must be pinned to that tag and name a file or folder the commit has. It installs each package with `uv tool install` into a throwaway folder, checks that `plyline --version` and `plyline rules` print the commit's version and `rules.md`, and runs the commit's tests against the installed wheel's `plyline`, which takes about five minutes. It ends with `pass`, or lists what failed and keeps its files to look at. The tests run against any installed `plyline` the same way when `PLYLINE_EXECUTABLE` holds its path.
+
+## Release notes
+
+The workflow generates the notes of a release from the pull requests since the previous release. Write them by hand instead when readers have to do something the pull request titles don't say, such as moving from the scripts. Put them in `release/notes/v<VERSION>.md` before the release reaches `main`, or before the tag of a release candidate; the workflow publishes that file when it exists. It only reads the file when it creates the release, so a release that is already published keeps its notes: change them with `gh release edit v<VERSION> --notes-file <file>`.
+
+Links in the notes lead from the release page, so make them absolute, pinned to the tag, as for the README. Link `docs/upgrading.md` rather than describe the steps, and add a compare link from the previous release: the generated "Full Changelog" link is wrong when that release isn't an ancestor of the new one.
 
 ## Sending it
 

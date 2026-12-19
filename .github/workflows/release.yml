@@ -38,7 +38,14 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "$tag already released"
           else
-            gh release create "$tag" "${options[@]}" --title "$tag" --generate-notes
+            # Notes written by hand for a version say what generated ones can't; see docs/release.md
+            notes="release/notes/$tag.md"
+            if [ -f "$notes" ]; then
+              options+=(--notes-file "$notes")
+            else
+              options+=(--generate-notes)
+            fi
+            gh release create "$tag" "${options[@]}" --title "$tag"
           fi
 
   pypi:

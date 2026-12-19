@@ -1,8 +1,15 @@
 """The decisions release/candidate.py and release/smoke.py make, without building, installing or the network"""
+import os
+import re
+import shutil
+import subprocess
 import sys
+import tempfile
+import textwrap
 import unittest
+from pathlib import Path
 
-from support import ROOT
+from support import PYTHON, ROOT
 
 # The release scripts live outside the package and outside tests/, so they aren't on the path on their own
 sys.path.insert(0, str(ROOT / "release"))
@@ -169,6 +176,44 @@ class ReadmeProblemsTest(unittest.TestCase):
         problems = self.problems(f'<img src="{RAW}/main/docs/logo-light.svg">')
         self.assertEqual(len(problems), 1)
         self.assertIn("v0.6.0", problems[0])
+
+
+class ReleaseNotesTest(unittest.TestCase):
+    """What the release job passes to `gh release create`, by running its script with a stand-in for `gh`"""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp(prefix="plyline-notes-"))
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        (self.folder / "src" / "plyline").mkdir(parents=True)
+        (self.folder / "src" / "plyline" / "__init__.py").write_text('VERSION = "0.6.0"\n')
+
+    def release(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        script = re.search(r"^ +run: \|\n((?: {10}.*\n|\n)+)", workflow.partition("Publish VERSION")[2], re.M)[1]
+        # Functions come before programs on PATH, so the script needs no gh and no python3 command of its own
+        prelude = ('gh() { if [ "$1 $2" = "release view" ]; then return 1; fi; echo "$*" > calls; }\n'
+                   'python3() { "$PYTHON" "$@"; }\n')
+        env = dict(os.environ, PYTHON=PYTHON, GITHUB_REF_TYPE="branch", GITHUB_REF_NAME="main", GITHUB_SHA="abc123")
+        subprocess.run(["bash", "-c", prelude + textwrap.dedent(script)], cwd=self.folder, env=env, check=True)
+        return (self.folder / "calls").read_text()
+
+    def test_a_release_without_a_notes_file_gets_generated_notes(self):
+        calls = self.release()
+        self.assertIn("release create v0.6.0", calls)
+        self.assertIn("--generate-notes", calls)
+        self.assertNotIn("--notes-file", calls)
+
+    def test_a_release_uses_the_notes_file_written_for_its_tag(self):
+        (self.folder / "release" / "notes").mkdir(parents=True)
+        (self.folder / "release" / "notes" / "v0.6.0.md").write_text("Moved to `plyline`.\n")
+        (self.folder / "release" / "notes" / "v0.7.0.md").write_text("Not this one.\n")
+        calls = self.release()
+        self.assertIn("--notes-file release/notes/v0.6.0.md", calls)
+        self.assertNotIn("--generate-notes", calls)
+
+    def test_the_notes_of_0_6_0_in_the_repo_reach_the_release(self):
+        shutil.copytree(ROOT / "release" / "notes", self.folder / "release" / "notes")
+        self.assertIn("--notes-file release/notes/v0.6.0.md", self.release())
 
 
 if __name__ == "__main__":

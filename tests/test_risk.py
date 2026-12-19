@@ -123,6 +123,26 @@ class RiskTest(Reasons, PlylineTest):
         self.assertRegex(message, rf"approved: {digest} \(1 test lost\) by \S+ relayed by an agent")
         self.assertIn("relayed by an agent", self.plyline(self.main, "deliver", "--into", "main").out)
 
+    def test_a_reason_request_for_a_lost_test_also_says_a_person_approves_and_prints_the_approve_commands(self):
+        worktree = self.start("lost", {"test_lib.py": DROP_THREE})
+        stopped = self.plyline(worktree, "wait")
+        self.assertExit(stopped, 11)
+        self.assertRegex(stopped.out, r"a person (also )?approves")
+        self.assertIn("Tests removed:\n  test_lib.py: test_three", stopped.out)
+        approve_digest = re.search(r"plyline approve lost --digest ([0-9a-f]{8})", stopped.out)[1]
+        self.assertIn("plyline approve lost\n", stopped.out)
+        # The agent writes the reason and asks the person in the same turn; the person's yes then matches the next run
+        self.assertExit(self.plyline(worktree, "status", "--risk", f"{digest_in(stopped)} it no longer applies"), 0)
+        stopped = self.plyline(worktree, "wait")
+        self.assertExit(stopped, 10, f"plyline approve lost --digest {approve_digest}")
+        self.assertExit(self.plyline(worktree, "approve", "lost", "--digest", approve_digest), 0)
+        self.assertExit(self.plyline(worktree, "wait"), 0)
+
+    def test_a_reason_request_for_risky_files_without_lost_tests_says_nothing_of_an_approval(self):
+        stopped = self.plyline(self.start("ci", {**FEATURE, **WORKFLOW}), "wait")
+        self.assertExit(stopped, 11, ".github/workflows/ci.yml")
+        self.assertNotIn("approve", stopped.out)
+
     def test_a_relayed_approval_of_another_digest_approves_nothing(self):
         worktree = self.start("lost", {"test_lib.py": DROP_THREE})
         self.give_reason(worktree)
@@ -151,6 +171,13 @@ if hasattr(os, "openpty"):
         def test_no_leaves_nothing_approved(self):
             self.start("lost", {"test_lib.py": DROP_THREE})
             self.assertExit(self.approve(self.main, "lost", answer="n"), 1, "Not approved")
+            self.assertEqual(self.refs("refs/plyline/approved/"), {})
+
+        def test_ctrl_d_at_the_approve_prompt_is_a_no(self):
+            self.start("lost", {"test_lib.py": DROP_THREE})
+            declined = self.approve(self.main, "lost", answer=None)
+            self.assertExit(declined, 1, "Not approved")
+            self.assertNotIn("Traceback", declined.out)
             self.assertEqual(self.refs("refs/plyline/approved/"), {})
 
         def test_the_approval_holds_after_beta_moves_and_is_merged_in_but_not_after_more_tests_go(self):

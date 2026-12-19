@@ -55,7 +55,7 @@ def start(git: Git, settings: Settings, branch, title, scope, base):
     base_sha = refs.get(base_ref)
     if base_sha is None:
         hint = f"commit first if the repo has no commits, then git branch {base}" if git.local else "create it first"
-        raise Stop(8, f"{base} doesn't exist on {git.remote}; {hint}, or pass --base")
+        raise Stop(1, f"{base} doesn't exist on {git.remote}; {hint}, or pass --base")
     taken = f"{branch} is taken: another task or branch already has that name; pick another"
     # Where the name was found decides what the agent can do about it
     local = head_ref in refs if git.local else git.ok("rev-parse", "--verify", "-q", head_ref)

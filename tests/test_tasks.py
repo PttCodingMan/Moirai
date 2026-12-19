@@ -80,7 +80,7 @@ class TasksTest(PlylineTest):
 
     def test_start_explains_a_missing_base(self):
         git(self.main, "config", "plyline.base", "nope")
-        self.assertExit(self.plyline(self.main, "start", "x", "X", "x"), 8, "nope doesn't exist")
+        self.assertExit(self.plyline(self.main, "start", "x", "X", "x"), 1, "nope doesn't exist")
 
     def test_status_updates_the_record_and_list_shows_it(self):
         worktree = self.start("feat/search")

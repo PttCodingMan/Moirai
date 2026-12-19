@@ -108,7 +108,7 @@ class RiskTest(Reasons, PlylineTest):
     def test_approve_refuses_without_a_person_at_a_terminal(self):
         self.start("lost", {"test_lib.py": DROP_THREE})
         refused = self.plyline(self.main, "approve", "lost", input="y\n")
-        self.assertExit(refused, 8, "terminal")
+        self.assertExit(refused, 1, "terminal")
         self.assertNotIn("refs/plyline/approved/lost", self.refs())
 
     def test_an_agent_relays_a_persons_approval_with_the_digest_wait_printed_and_the_merge_says_so(self):

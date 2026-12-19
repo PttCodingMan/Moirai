@@ -86,7 +86,7 @@ Without the section, put one line in your global agent instructions instead, for
 
 > In a repo where `git config plyline.check` is set, run `plyline rules` first and follow them.
 
-After that, give your agents tasks; the rules tell them the rest.
+After that, give your agents tasks; the rules tell them the rest. [Ways to run your agents](docs/dispatch.md) covers one agent per task, a lead agent with subagents, and a board.
 
 ## Day to day
 
@@ -130,6 +130,7 @@ It lists each task merged since the branch forked from the remote's default bran
 
 - [Commands and settings](docs/commands.md), with every exit code
 - [How it works](docs/how-it-works.md): design choices and limits
+- [Ways to run your agents](docs/dispatch.md): one agent per task, a lead with subagents, or a board
 - [CI as a check](docs/ci.md): letting GitHub Actions or GitLab CI decide
 - [Moving from the scripts](docs/upgrading.md): for repos that ran Plyline's scripts in `plyline/`
 - [Status and tests](docs/status.md)

@@ -26,7 +26,10 @@ def build_parser():
 
     init = commands.add_parser("init", help="write this repo's settings into git config")
     init.add_argument("--base", help="the integration branch tasks merge into")
-    init.add_argument("--check", action="append", default=[], help="a command the merge must pass; repeat for more")
+    checks = init.add_mutually_exclusive_group()
+    checks.add_argument("--check", action="append", default=[], help="a command the merge must pass; repeat for more")
+    checks.add_argument("--no-check", action="store_true",
+                        help="merge without checks; each merge records that, and deliver marks it [no check]")
     init.add_argument("--remote", help='where the refs live: a remote name, or "." for this repo itself')
     init.add_argument("--rules", action="store_true",
                       help="add the section that points agents to plyline rules, even if it was deleted")
@@ -67,14 +70,17 @@ def init(git: Git, args):
         git.run("config", "plyline.base", args.base)
     if args.remote:
         git.run("config", "plyline.remote", args.remote)
-    if args.check:
+    commands = [settings_module.NO_CHECK] if args.no_check else args.check
+    if commands:
         git.run("config", "--unset-all", "plyline.check", check=False)
-        for command in args.check:
+        for command in commands:
             git.run("config", "--add", "plyline.check", command)
     # git config --get-regexp ends with 1 when nothing matches, as in a repo where init set nothing
     print(git.run("config", "--get-regexp", r"^plyline\.", check=False).stdout, end="")
     if not git.config_all("plyline.check"):
         print('\nNo check is set, so Plyline stays off for agents. Set one with: plyline init --check "<command>"')
+    elif git.config_all("plyline.check") == [settings_module.NO_CHECK]:
+        print("\nplyline.check is none: tasks merge without anything testing them, and plyline deliver marks each [no check]")
     changed = agent_section.update(Path(git.out("rev-parse", "--show-toplevel")), add=first or args.rules)
     if changed:
         print(f"\nWrote the section that points agents to `plyline rules` into {' and '.join(changed)}.")

@@ -155,6 +155,27 @@ class FirstTimeMessagesTest(PlylineTest):
         self.plyline(self.repo, "init", "--check", "true")
         self.assertNotIn("no check", self.plyline(self.repo, "init").out.lower())
 
+    def test_init_with_no_check_sets_check_to_none_and_says_merges_go_unchecked(self):
+        git(self.repo, "init", "-q")
+        self.plyline(self.repo, "init", "--check", "true")
+        result = self.plyline(self.repo, "init", "--no-check")
+        self.assertExit(result, 0, "plyline.check none")
+        self.assertIn("[no check]", result.out)
+        self.assertEqual(git(self.repo, "config", "--get-all", "plyline.check"), "none")
+        self.assertTrue((self.repo / "AGENTS.md").exists())
+
+    def test_init_with_a_check_after_no_check_replaces_none(self):
+        git(self.repo, "init", "-q")
+        self.assertExit(self.plyline(self.repo, "init", "--no-check"), 0)
+        self.assertExit(self.plyline(self.repo, "init", "--check", "true"), 0)
+        self.assertEqual(git(self.repo, "config", "--get-all", "plyline.check"), "true")
+
+    def test_init_with_both_check_and_no_check_ends_with_8_and_sets_nothing(self):
+        git(self.repo, "init", "-q")
+        result = self.plyline(self.repo, "init", "--check", "true", "--no-check")
+        self.assertExit(result, 8, "not allowed with")
+        self.assertEqual(git(self.repo, "config", "--get-all", "plyline.check", check=False), "")
+
     def test_a_missing_remote_says_how_to_add_it_or_to_do_without(self):
         git(self.repo, "init", "-q")
         for args in (("list",), ("start", "task", "Title", "Scope")):

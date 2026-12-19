@@ -22,7 +22,7 @@ The person who set this up chose the checks. Plyline runs on your machine and ca
 **Merge**
 
 - When the task is done and tested, run `plyline wait` in its worktree, in the background if you can. It pushes what you committed, and ends with 8 while tracked files have uncommitted changes, so commit everything first. It looks at what the task does to tests and risky files, waits its turn, merges and checks. Act on its exit code:
-  - 0: merged. Tell the person who gave you the task what to try. Then remove the worktree from outside it: `git worktree remove <worktree>`, and `git branch -D <branch>` if the branch is still there.
+  - 0: merged. Tell the person who gave you the task what to try. If `plyline wait` warned that `plyline.check` is none, tell them too that nothing tested the merge. Then remove the worktree from outside it: `git worktree remove <worktree>`, and `git branch -D <branch>` if the branch is still there.
   - 2: a check failed on the merge; plyline printed the check, the end of its output and the path of the full log.
     - If the failure comes from your change or from a task that merged before yours, fix it, test, commit, push, and run `plyline wait` again. When it comes from a task that merged before yours, merge the integration branch into yours before you fix it: `git pull --no-rebase origin <integration branch>`, or `git merge <integration branch>` when `git config plyline.remote` is `.`.
     - If the failure looks unrelated to any change, such as a flaky test or one that depends on the machine, run `plyline wait` once more without changing anything. If it fails again, tell the person who gave you the task and include the output. Don't change other tasks' tests to get through.
@@ -39,7 +39,7 @@ The person who set this up chose the checks. Plyline runs on your machine and ca
 
 **Deliver**
 
-- A person decides when the integration branch goes on, and how. When they ask what it brings, run `plyline deliver` and pass on all of it, including the entries marked `[risk]`, `[checks differ]` and `[without plyline wait]`. Never merge it into another branch yourself.
+- A person decides when the integration branch goes on, and how. When they ask what it brings, run `plyline deliver` and pass on all of it, including the entries marked `[risk]`, `[no check]`, `[checks differ]` and `[without plyline wait]`. Never merge it into another branch yourself.
 
 **Never**
 

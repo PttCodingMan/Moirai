@@ -133,6 +133,38 @@ class WaitTest(PlylineTest):
         git(self.main, "config", "--unset-all", "plyline.check")
         worktree = self.start("x", B)
         self.assertExit(self.plyline(worktree, "wait"), 8, "git config --add plyline.check")
+        self.assertIn("plyline init --no-check", self.plyline(worktree, "wait").out)
+
+    def test_with_check_none_it_merges_without_running_anything_and_records_it(self):
+        git(self.main, "config", "--replace-all", "plyline.check", "none")
+        seeded = self.sha(f"refs/heads/{BASE}")
+        worktree = self.start("unchecked", {"FAIL": "x"})
+        result = self.plyline(worktree, "wait")
+        self.assertExit(result, 0, f"merged into {BASE}")
+        self.assertIn("no check", result.out.lower())
+        self.assertNotIn("Checking unchecked", result.out)
+        self.assertEqual(len(self.merges(seeded)), 1)
+        message = git(self.store, "log", "-1", "--format=%B", BASE)
+        self.assertIn("check: none", message)
+
+    def test_with_check_none_a_conflict_still_ends_with_5(self):
+        git(self.main, "config", "--replace-all", "plyline.check", "none")
+        c = self.start("c", C)
+        a = self.start("a", A)
+        self.assertExit(self.plyline(c, "wait"), 0)
+        self.assertExit(self.plyline(a, "wait"), 5, "conflict")
+
+    def test_with_check_none_risky_changes_still_need_a_reason(self):
+        git(self.main, "config", "--replace-all", "plyline.check", "none")
+        worktree = self.start("ci", {".github/workflows/ci.yml": "on: push\n"})
+        self.assertExit(self.plyline(worktree, "wait"), 11, ".github/workflows/ci.yml")
+
+    def test_none_beside_a_real_check_ends_with_8_and_moves_nothing(self):
+        git(self.main, "config", "--add", "plyline.check", "none")
+        seeded = self.sha(f"refs/heads/{BASE}")
+        worktree = self.start("mixed", B)
+        self.assertExit(self.plyline(worktree, "wait"), 8, "none")
+        self.assertEqual(self.sha(f"refs/heads/{BASE}"), seeded)
 
     def test_a_push_during_the_check_is_merged_too_never_lost(self):
         # The check pushes another commit to the branch the first time it runs, as an agent still at work would

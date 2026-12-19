@@ -14,6 +14,9 @@ DEFAULTS = {
     "timeout": "90m",  # how long wait waits at most
 }
 UNITS = {"": 1, "s": 1, "m": 60, "h": 3600}
+# plyline.check set to this alone: the person chose to merge without checks, and each merge records that. It stays a
+# value of plyline.check so that the setting agents look for still says Plyline is on
+NO_CHECK = "none"
 
 
 def seconds(text):
@@ -32,6 +35,15 @@ class Settings(NamedTuple):
     turn: float
     stale: float
     timeout: float
+
+    @property
+    def unchecked(self):
+        return self.checks == [NO_CHECK]
+
+    @property
+    def commands(self):
+        """The check commands, without the none that only marks a merge unchecked, so no file named none counts"""
+        return [command for command in self.checks if command != NO_CHECK]
 
 
 def load(git: Git):

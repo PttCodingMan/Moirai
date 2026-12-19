@@ -8,7 +8,7 @@ import re
 from . import risk
 from .errors import Stop
 from .git import Git, GitError
-from .settings import Settings
+from .settings import NO_CHECK, Settings
 
 MERGE_SUBJECT = re.compile(r"Merge (\S+) into (\S+)$")
 # Lines the merge commit carries from the task's record and the wait that made it
@@ -62,7 +62,7 @@ def fields(body):
 def marks(git: Git, settings: Settings, commit):
     """The changes a person reads first, from the base before this commit to after it"""
     parent = f"{commit}^1"
-    paths = list(settings.risk_paths) + risk.check_files(git, (parent, commit), settings.checks)
+    paths = list(settings.risk_paths) + risk.check_files(git, (parent, commit), settings.commands)
     return risk.describe(risk.hits(git, parent, commit, paths), risk.test_changes(git, parent, commit))
 
 
@@ -74,22 +74,28 @@ def entry(git: Git, settings: Settings, commit):
     parents = git.out("log", "-1", "--format=%P", commit).split()
     # wait always merges with two parents and records the checks it ran; a subject alone is easy to write by hand
     merged = MERGE_SUBJECT.match(subject) if len(parents) == 2 and found.get("check") else None
+    unchecked = bool(merged) and found["check"] == [NO_CHECK]
     lines = []
     if merged:
         title = next((line for line in body.splitlines() if line.strip()), merged[1])
         checks = found.get("check", [])
-        differ = "  [checks differ]" if settings.checks and checks != settings.checks else ""
+        if unchecked:
+            differ = "  [no check]"
+        elif settings.checks and checks != settings.checks:
+            differ = "  [checks differ]"
+        else:
+            differ = ""
         lines.append(f"{commit[:7]} {title} ({merged[1]}){differ}{flag}")
         lines += [f"    scope: {scope}" for scope in found.get("scope", [])]
         # The digest told the agent which changes the reason covers; it tells the person nothing
         lines += [f"    Risk: {reason.partition(' ')[2]}" for reason in found.get("risk", [])]
         lines += [f"    approved: {approved}" for approved in found.get("approved", [])]
-        if checks != settings.checks:
+        if checks != settings.checks and not unchecked:
             lines += [f"    check: {check}" for check in checks]
     else:
         lines.append(f"{commit[:7]} [without plyline wait] {subject}{flag}")
     lines += [f"    {hit}" for hit in hits]
-    return bool(merged), lines
+    return bool(merged), unchecked, lines
 
 
 def deliver(git: Git, settings: Settings, base, since=None, into=None, until=None):
@@ -111,16 +117,21 @@ def deliver(git: Git, settings: Settings, base, since=None, into=None, until=Non
         print(f"{base} {base_sha[:7]} has nothing to deliver since {described}")
         return
     entries = [entry(git, settings, commit) for commit in commits]
-    tasks = sum(merged for merged, _ in entries)
+    tasks = sum(merged for merged, _, _ in entries)
+    unchecked = sum(unchecked for _, unchecked, _ in entries)
     around = len(entries) - tasks
     counts = [f"{tasks} task{'' if tasks == 1 else 's'}"]
+    if unchecked:
+        counts[0] += f", {unchecked} without checks"
     if around:
         counts.append(f"{around} commit{'' if around == 1 else 's'} without plyline wait")
     print(f"{base} {end[:7]} since {described}: {', '.join(counts)}")
     # Checks the reader trusts; a merge that ran others lists them, so a check loosened to get a task through shows
-    if settings.checks:
+    if settings.unchecked:
+        print("plyline.check is none here, so merges made here run no check")
+    elif settings.checks:
         print("\n".join(f"check set here: {command}" for command in settings.checks))
     else:
         print("no plyline.check set here, so each merge lists the checks it ran")
-    for _, lines in entries:
+    for _, _, lines in entries:
         print("\n".join(f"  {line}" for line in lines))

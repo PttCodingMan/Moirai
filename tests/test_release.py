@@ -178,6 +178,8 @@ class ReadmeProblemsTest(unittest.TestCase):
         self.assertIn("v0.6.0", problems[0])
 
 
+@unittest.skipIf(sys.platform == "win32", "the release job runs its script on Ubuntu; the bash a test reaches on Windows"
+                                          " doesn't run it the same way")
 class ReleaseNotesTest(unittest.TestCase):
     """What the release job passes to `gh release create`, by running its script with a stand-in for `gh`"""
 

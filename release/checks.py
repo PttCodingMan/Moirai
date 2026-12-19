@@ -12,6 +12,11 @@ RULES = "src/plyline/rules.md"
 VERSION_LINE = re.compile(r'^VERSION = "([^"]*)"', re.M)
 RELEASE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 PYPI = "https://pypi.org/pypi/plyline/{}/json"
+REPO = "https://github.com/plyline-flow/Plyline"
+# Where the README's links into the repo go: images to the raw file, docs and folders to their page
+INTO_REPO = (f"{REPO}/blob/", f"{REPO}/tree/", "https://raw.githubusercontent.com/plyline-flow/Plyline/")
+README_LINK = re.compile(r'\]\(([^)\s]+)|\b(?:src|srcset|href)="([^"\s]+)"')
+SCHEME = re.compile(r"[a-z][a-z0-9+.-]*:", re.I)
 
 
 def git(*args):
@@ -73,6 +78,28 @@ def installed_problems(version, rules, version_output, rules_output):
     # rules prints rules.md with print(), which adds a newline
     if rules_output != rules + "\n":
         problems.append(f"plyline rules doesn't print {RULES} as the release has it")
+    return problems
+
+
+def readme_problems(description, version, files):
+    """What would lead nowhere on the release's PyPI page: a relative link, or a link into the repo that isn't
+    pinned to the release's tag or names a file or folder the release doesn't have"""
+    tag = f"v{version}"
+    problems = []
+    for found in README_LINK.finditer(description):
+        target = found[1] or found[2]
+        if not SCHEME.match(target):
+            problems.append(f"the PyPI description has a relative link, which leads nowhere there: {target}")
+            continue
+        prefix = next((prefix for prefix in INTO_REPO if target.startswith(prefix)), None)
+        if prefix is None:
+            continue
+        ref, _, path = target[len(prefix):].partition("/")
+        path = path.partition("#")[0].rstrip("/")
+        if ref != tag:
+            problems.append(f"the PyPI description links to {ref}, not to {tag}: {target}")
+        elif path not in files:
+            problems.append(f"the PyPI description links to {path}, which {tag} won't have: {target}")
     return problems
 
 

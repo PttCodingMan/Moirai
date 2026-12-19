@@ -5,9 +5,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "plyline"
-dynamic = ["version"]
+# setup.py gives the readme, with its links made absolute for PyPI
+dynamic = ["version", "readme"]
 description = "Several AI agents, one integration branch, one merge at a time, with nothing but git"
-readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
 license-files = ["LICENSE"]

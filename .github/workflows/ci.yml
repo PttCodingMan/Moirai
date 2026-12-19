@@ -1,15 +1,15 @@
 name: ci
 on:
+  # A version of beta on its way into main
   pull_request:
-    branches: [beta, main]
+    branches: [main]
+  # scripts/ci-check.sh pushes the merge plyline wait is checking to such a branch, and beta moves to that commit
+  # only if this run passes. beta itself runs nothing: every commit on it already ran here
   push:
-    branches: [beta]
-    # Nothing the tests, the package or `plyline rules` read; README.md stays out of this list because
-    # setup.py makes it the package's readme, which `pip install .` reads. Pull requests run
-    # whatever they change, so a pull request into main always reports tests-passed
-    paths-ignore: [docs/**, playground/README.md]
+    branches: ["plyline-try/**"]
 
-# A newer push to a PR makes its running tests moot. Runs on beta are never cancelled: each one checks a merge
+# A newer push to a PR makes its running tests moot. Runs on a plyline-try branch are never cancelled: each one
+# decides a merge
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

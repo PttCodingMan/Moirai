@@ -72,7 +72,7 @@ In the repo, set the checks every merge must pass:
 plyline init --check "npm run lint" --check "npm test"
 ```
 
-The integration branch is `plyline/beta` unless you pick another with `--base`, and it has to exist first: `git push origin main:plyline/beta`. The default has a name of its own so that it doesn't collide with a `beta` the rest of your team uses. Don't pick a branch people push to without Plyline: their commits would reach it unchecked. Agents in worktrees of one clone with no remote can keep everything in the repo itself with `--remote .`.
+The integration branch is `plyline/beta` unless you pick another with `--base`, and it has to exist first: `git push origin main:plyline/beta`. The default has a name of its own so that it doesn't collide with a `beta` the rest of your team uses. Don't pick a branch people push to without Plyline: their commits would reach it unchecked. Agents in worktrees of one clone with no remote can keep everything in the repo itself with `--remote .`. In a repo with no commits, make the first commit and then create the integration branch with `git branch plyline/beta`.
 
 The checks run on the merge, in a worktree Plyline keeps on your machine. To have CI decide instead, see [CI as a check](docs/ci.md). [Commands and settings](docs/commands.md) lists every setting.
 

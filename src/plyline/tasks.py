@@ -54,7 +54,8 @@ def start(git: Git, settings: Settings, branch, title, scope, base):
     refs = git.remote_refs(base_ref, head_ref, work_ref)
     base_sha = refs.get(base_ref)
     if base_sha is None:
-        raise Stop(8, f"{base} doesn't exist on {git.remote}; create it first, or pass --base")
+        hint = f"commit first if the repo has no commits, then git branch {base}" if git.local else "create it first"
+        raise Stop(8, f"{base} doesn't exist on {git.remote}; {hint}, or pass --base")
     taken = f"{branch} is taken: another task or branch already has that name; pick another"
     if head_ref in refs or work_ref in refs or (not git.local and git.ok("rev-parse", "--verify", "-q", head_ref)):
         raise Stop(1, taken)

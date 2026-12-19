@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import PlylineTest, _remove_read_only, git
+from support import BASE, PlylineTest, _remove_read_only, git, identify, write
 
 START = "<!-- plyline:start -->"
 END = "<!-- plyline:end -->"
@@ -122,6 +122,66 @@ class InitSectionTest(PlylineTest):
         self.assertExit(self.init(), 0)
         self.assertEqual(git(self.repo, "rev-list", "--all"), "")
         self.assertIn("?? AGENTS.md", git(self.repo, "status", "--porcelain"))
+
+
+class FirstTimeMessagesTest(PlylineTest):
+    """What a person meets in a new folder, each case ending in what to do next"""
+
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp(prefix="plyline-first-"))
+        self.addCleanup(shutil.rmtree, self.repo, onerror=_remove_read_only)
+
+    def test_commands_outside_a_git_repo_say_to_run_git_init_and_write_nothing(self):
+        for args in (("init",), ("init", "--check", "true"), ("list",), ("start", "task", "Title", "Scope")):
+            with self.subTest(args=args):
+                result = self.plyline(self.repo, *args)
+                self.assertExit(result, 8, "not a git repository; run git init first")
+                self.assertNotIn("failed", result.out)
+        self.assertEqual(list(self.repo.iterdir()), [])
+
+    def test_init_without_a_check_says_none_is_set_and_shows_how_to_set_one(self):
+        git(self.repo, "init", "-q")
+        result = self.plyline(self.repo, "init")
+        self.assertExit(result, 0, 'plyline init --check "<command>"')
+        self.assertIn("no check is set", result.out.lower())
+        self.assertTrue((self.repo / "AGENTS.md").exists())
+
+    def test_init_with_a_check_does_not_say_none_is_set(self):
+        git(self.repo, "init", "-q")
+        self.assertNotIn("no check", self.plyline(self.repo, "init", "--check", "true").out.lower())
+
+    def test_init_again_without_options_stays_quiet_about_a_check_set_before(self):
+        git(self.repo, "init", "-q")
+        self.plyline(self.repo, "init", "--check", "true")
+        self.assertNotIn("no check", self.plyline(self.repo, "init").out.lower())
+
+    def test_a_missing_remote_says_how_to_add_it_or_to_do_without(self):
+        git(self.repo, "init", "-q")
+        for args in (("list",), ("start", "task", "Title", "Scope")):
+            with self.subTest(args=args):
+                result = self.plyline(self.repo, *args)
+                self.assertExit(result, 8, "git remote add origin")
+                self.assertIn("plyline init --remote .", result.out)
+
+    def test_an_unreachable_remote_that_exists_gets_no_hint_about_adding_it(self):
+        git(self.repo, "init", "-q")
+        git(self.repo, "remote", "add", "origin", str(self.repo / "nowhere.git"))
+        result = self.plyline(self.repo, "list")
+        self.assertExit(result, 8, "can't read origin")
+        self.assertNotIn("git remote add", result.out)
+
+    def test_a_first_repo_goes_from_git_init_to_a_started_task(self):
+        git(self.repo, "init", "-q", "-b", "main")
+        identify(self.repo)
+        hint = self.plyline(self.repo, "init")
+        self.assertExit(hint, 0, "--check")
+        result = self.plyline(self.repo, "init", "--remote", ".", "--check", "true")
+        self.assertExit(result, 0, "plyline.remote .")
+        write(self.repo, {"README.md": "hello\n"}, "first commit")
+        early = self.plyline(self.repo, "start", "task", "Title", "Scope")
+        self.assertExit(early, 8, f"git branch {BASE}")
+        git(self.repo, "branch", BASE)
+        self.assertExit(self.plyline(self.repo, "start", "task", "Title", "Scope"), 0, "Started task")
 
 
 if __name__ == "__main__":

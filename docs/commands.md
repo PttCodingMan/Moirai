@@ -50,7 +50,7 @@ The merge commit's message holds the task's title, scope, reason, approval and t
 | 10 | The task loses tests or adds markers that skip tests, and no person approved that | Undoes it, or asks the person to approve |
 | 11 | The task changes risky files and its record has no reason for that | Undoes it, or writes the reason |
 
-The other commands end with 0 when they did what they were asked, 1 when the request can't be done, such as a branch name already taken, no task registered for the branch or an integration branch that doesn't exist, and 8 when Plyline itself failed or can't reach the remote. `plyline rules` gives the agents the full instructions for each code.
+The other commands end with 0 when they did what they were asked, 1 when the request can't be done, such as a branch name already taken, no task registered for the branch or, for `start`, an integration branch that doesn't exist, and 8 when Plyline itself failed or can't reach the remote. `plyline rules` gives the agents the full instructions for each code.
 
 ## Reasons and approvals
 

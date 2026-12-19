@@ -81,6 +81,9 @@ def init(git: Git, args):
 
 
 def main(argv=None):
+    # Agents often read plyline wait from one pipe or log in the background: a block-buffered stdout would hold back
+    # each step until the end, after the stderr it led to, and leave a long wait looking silent
+    sys.stdout.reconfigure(line_buffering=True)
     args = build_parser().parse_args(argv)
     try:
         if args.command == "rules":

@@ -285,7 +285,7 @@ def lost_test_approval(r: Run):
     digest = re.search(r'plyline status --risk "([0-9a-f]+) <reason>"', out)[1]
     expect(r.ply(w, "status", "--risk", f"{digest} test_three duplicates test_one"), 0)
     expect(r.ply(w, "wait"), 10, f"plyline approve {branch}")
-    expect(r.ply(r.a, "approve", branch), 8, "terminal")
+    expect(r.ply(r.a, "approve", branch), 1, "terminal")
     expect(approve_at_terminal(r.a, r.plyline, branch, r.env), 0, "test_three")
     assert r.remote_sha(f"refs/plyline/approved/{branch}"), "the approval isn't on the remote"
     expect(r.ply(w, "wait"), 0)

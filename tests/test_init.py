@@ -103,6 +103,16 @@ class InitSectionTest(PlylineTest):
         self.assertExit(result, 0, "AGENTS.md")
         self.assertOneSection("AGENTS.md")
 
+    def test_first_init_with_no_option_writes_the_section(self):
+        result = self.plyline(self.repo, "init")
+        self.assertExit(result, 0, "AGENTS.md")
+        self.assertOneSection("AGENTS.md")
+
+    def test_init_with_only_rules_writes_the_section_in_a_repo_with_no_settings(self):
+        result = self.plyline(self.repo, "init", "--rules")
+        self.assertExit(result, 0, "AGENTS.md")
+        self.assertOneSection("AGENTS.md")
+
     def test_first_init_says_how_to_keep_or_drop_the_section(self):
         result = self.init()
         self.assertExit(result, 0, "commit")

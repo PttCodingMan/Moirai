@@ -1,4 +1,4 @@
-"""Runs one share of the tests, so CI can run the shares in parallel jobs: shard.py <share> <shares> [directory]
+"""Runs one share of the tests, so CI can run the shares in parallel: shard.py <share> <shares> [directory]
 
 Starting processes is slow on Windows and every test starts dozens of git processes, so one Windows job takes
 several times as long as the same tests on Linux. The tests are sorted by name and dealt out in turn, so each runs

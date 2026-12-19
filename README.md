@@ -53,7 +53,7 @@ Only one task merges into an integration branch at a time, and each waits for th
 
 ## Install
 
-Python 3.9 or later and git 2.31 or later. With [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/):
+Python 3.9 or later and git 2.31 or later. Plyline needs no other Python packages. CI tests it on Linux and Windows, but not on macOS yet. With [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/):
 
 ```bash
 uv tool install plyline

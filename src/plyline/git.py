@@ -1,10 +1,15 @@
 """Running git, and the few remote operations everything else is built from"""
 import enum
 import os
+import re
 import subprocess
+
+from .errors import Stop
 
 # git's well-known empty tree: notes such as task records and locks are commits that carry no files
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+# rev-parse --path-format needs it; an older git prints the option back instead of failing, which garbles the path
+OLDEST = (2, 31)
 
 
 class GitError(Exception):
@@ -34,6 +39,12 @@ class Git:
 
     def ok(self, *args):
         return self.run(*args, check=False).returncode == 0
+
+    def require_version(self):
+        version = self.out("--version")  # such as "git version 2.39.5 (Apple Git-154)" or "git version 2.47.1.windows.1"
+        match = re.search(r"(\d+)\.(\d+)", version)
+        if match and tuple(map(int, match.groups())) < OLDEST:
+            raise Stop(8, f"plyline needs git {'.'.join(map(str, OLDEST))} or later; this is {version}")
 
     @property
     def local(self):

@@ -11,3 +11,8 @@ python3 -m unittest discover -s tests        # tests of the plyline command; nee
 python3 -m unittest discover -s playground   # playground tests
 ```
 
+To have `plyline wait` run both on each merge in this repo, with the tests of the `plyline` command split into four shares that run at once:
+
+```bash
+plyline init --check "seq 4 | xargs -P4 -I{} python3 tests/shard.py {} 4" --check "python3 -m unittest discover -s playground"
+```

@@ -1,6 +1,6 @@
-"""candidate.py [commit]: checks a commit, origin/beta by default, is ready to go to main as a release.
+"""candidate.py [commit]: checks a commit, origin/beta by default, can go out as a release or a release candidate.
 
-VERSION must be X.Y.Z, above the newest v* tag and not on PyPI yet. The sdist and the wheel are then built from the
+VERSION must be X.Y.Z, or X.Y.ZrcN for a release candidate, above the newest v* tag and not on PyPI yet. The sdist and the wheel are then built from the
 commit with the builder release.yml uses, the wheel's description must have only links that work on PyPI, each is
 installed with uv tool install, and the commit's tests run against the installed wheel's plyline. Needs git, uv and
 the network (PyPI, and the builder's own dependencies).

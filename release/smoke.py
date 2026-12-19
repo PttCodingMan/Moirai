@@ -1,9 +1,10 @@
 """smoke.py <version> [--wait SECONDS]: after a release, installs plyline==<version> from PyPI and checks it.
 
-The tag v<version> must hold that VERSION and have a GitHub release, and the installed plyline must print that version
-and the tag's rules.md. Needs git, gh, uv and the network.
+The tag v<version> must hold that VERSION and have a GitHub release, a pre-release for a release candidate, and the
+installed plyline must print that version and the tag's rules.md. Needs git, gh, uv and the network.
 """
 import argparse
+import json
 import shutil
 import subprocess
 import sys
@@ -11,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from checks import INIT, RULES, ROOT, Tool, git, show, version_in
+from checks import INIT, RULES, ROOT, Tool, git, github_release_problem, numbers, show, version_in
 
 # PyPI's index can lag behind an upload for a few minutes, and uv caches what it saw, so each try refreshes it
 RETRY = 30
@@ -41,11 +42,14 @@ def main():
     parser.add_argument("--wait", type=int, default=600, help="how long to wait for PyPI, in seconds (600)")
     args = parser.parse_args()
     version, tag = args.version, f"v{args.version}"
+    if numbers(version) is None:
+        sys.exit(f"FAIL: {version} isn't X.Y.Z or X.Y.ZrcN")
 
     git("fetch", "-q", "--tags", "origin")
     if subprocess.run(["git", "-C", str(ROOT), "rev-parse", "-q", "--verify", f"refs/tags/{tag}"],
                       stdout=subprocess.DEVNULL).returncode:
-        sys.exit(f"FAIL: origin has no tag {tag}: the release workflow tags VERSION once it reaches main")
+        sys.exit(f"FAIL: origin has no tag {tag}: the release workflow tags VERSION once it reaches main, and a"
+                 " release candidate's tag is pushed by hand")
 
     problems = []
     init = tagged_file(tag, INIT)
@@ -53,9 +57,14 @@ def main():
         problems.append(f"{tag} has no {INIT}: it isn't a release of the package")
     elif version_in(init) != version:
         problems.append(f"{tag} has VERSION {version_in(init)} in {INIT}")
-    if subprocess.run(["gh", "release", "view", tag], cwd=ROOT, stdout=subprocess.DEVNULL,
-                      stderr=subprocess.DEVNULL).returncode:
+    release = subprocess.run(["gh", "release", "view", tag, "--json", "isPrerelease"], cwd=ROOT, text=True,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if release.returncode:
         problems.append(f"GitHub has no release {tag}")
+    else:
+        problem = github_release_problem(version, json.loads(release.stdout)["isPrerelease"])
+        if problem:
+            problems.append(problem)
 
     folder = Path(tempfile.mkdtemp(prefix="plyline-smoke-"))
     tool = Tool(folder)

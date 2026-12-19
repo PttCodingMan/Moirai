@@ -2,6 +2,8 @@ name: release
 on:
   push:
     branches: [main]
+    # A release candidate is a tag pushed by hand on a commit that only raises VERSION; see docs/release.md
+    tags: ["v*rc*"]
 
 permissions:
   contents: write
@@ -16,11 +18,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v$(python3 -c 'import sys; sys.path.insert(0, "src"); import plyline; print(plyline.VERSION)')"
+          version=$(python3 -c 'import sys; sys.path.insert(0, "src"); import plyline; print(plyline.VERSION)')
+          tag="v$version"
+          case "$version" in *rc*) candidate=1 ;; *) candidate= ;; esac
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            # PyPI takes each version once, so a tag that doesn't match what its commit would upload stops here
+            if [ "$GITHUB_REF_NAME" != "$tag" ] || [ -z "$candidate" ]; then
+              echo "::error::the tag $GITHUB_REF_NAME holds VERSION $version: only a release candidate goes out from a tag, as v<VERSION>"
+              exit 1
+            fi
+            options=(--verify-tag --prerelease)
+          else
+            if [ -n "$candidate" ]; then
+              echo "::error::VERSION $version on main is a release candidate: those go out from a tag; see docs/release.md"
+              exit 1
+            fi
+            options=(--target "$GITHUB_SHA")
+          fi
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "$tag already released"
           else
-            gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
+            gh release create "$tag" "${options[@]}" --title "$tag" --generate-notes
           fi
 
   pypi:

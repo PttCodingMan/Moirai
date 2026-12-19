@@ -25,6 +25,10 @@ class VersionTest(unittest.TestCase):
     def test_newest_tag_compares_numbers_and_ignores_tags_that_are_no_release(self):
         self.assertEqual(checks.newest(["v0.9.0", "v0.10.0", "v0.2.0", "v1.0.0-rc1", "vnext", "0.11.0"]), "0.10.0")
 
+    def test_newest_tag_puts_a_release_after_its_release_candidates(self):
+        self.assertEqual(checks.newest(["v0.5.0", "v0.6.0rc2", "v0.6.0", "v0.6.0rc10"]), "0.6.0")
+        self.assertEqual(checks.newest(["v0.5.0", "v0.6.0rc2", "v0.6.0rc10"]), "0.6.0rc10")
+
     def test_no_release_tag_means_no_newest(self):
         self.assertIsNone(checks.newest(["vnext"]))
 
@@ -43,7 +47,7 @@ class VersionProblemTest(unittest.TestCase):
         self.assertIn("isn't X.Y.Z", checks.version_problem("0.6.0.dev1", TAGS, published=False))
 
     def test_a_version_of_another_form_is_refused(self):
-        for version in ("0.6", "0.6.0rc1", "v0.6.0", "0.6.0 "):
+        for version in ("0.6", "0.6.0-rc1", "0.6.0a1", "0.6.0rc", "v0.6.0", "0.6.0 "):
             with self.subTest(version=version):
                 self.assertIn("isn't X.Y.Z", checks.version_problem(version, TAGS, published=False))
 
@@ -55,6 +59,31 @@ class VersionProblemTest(unittest.TestCase):
 
     def test_a_version_already_on_pypi_is_refused(self):
         self.assertIn("already on PyPI", checks.version_problem("0.6.0", TAGS, published=True))
+
+    def test_a_release_candidate_above_the_newest_tag_can_be_released(self):
+        self.assertIsNone(checks.version_problem("0.6.0rc1", TAGS, published=False))
+
+    def test_a_release_candidate_counts_below_its_release(self):
+        self.assertIn("isn't above v0.6.0", checks.version_problem("0.6.0rc2", TAGS + ["v0.6.0"], published=False))
+
+    def test_a_release_follows_its_release_candidates(self):
+        self.assertIsNone(checks.version_problem("0.6.0", TAGS + ["v0.6.0rc1", "v0.6.0rc2"], published=False))
+
+    def test_the_next_release_candidate_counts_its_number(self):
+        self.assertIsNone(checks.version_problem("0.6.0rc10", TAGS + ["v0.6.0rc9"], published=False))
+        self.assertIn("isn't above v0.6.0rc2", checks.version_problem("0.6.0rc2", TAGS + ["v0.6.0rc2"], published=False))
+
+
+class GitHubReleaseProblemTest(unittest.TestCase):
+    def test_a_release_candidate_is_a_prerelease_and_a_release_is_not(self):
+        self.assertIsNone(checks.github_release_problem("0.6.0rc1", prerelease=True))
+        self.assertIsNone(checks.github_release_problem("0.6.0", prerelease=False))
+
+    def test_a_release_candidate_shown_as_a_release_is_a_problem(self):
+        self.assertIn("pre-release", checks.github_release_problem("0.6.0rc1", prerelease=False))
+
+    def test_a_release_shown_as_a_prerelease_is_a_problem(self):
+        self.assertIn("pre-release", checks.github_release_problem("0.6.0", prerelease=True))
 
 
 class InstalledProblemsTest(unittest.TestCase):

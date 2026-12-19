@@ -28,7 +28,7 @@ When a person asks an agent to release, the agent runs `release/candidate.py` be
    python3 release/gitlab_env.py down
    ```
 
-4. Run `python3 release/candidate.py` in a clone of the repo. It needs git, uv and the network. It checks `origin/beta`, or the commit you name: `VERSION` must be X.Y.Z, above the newest `v*` tag and not on PyPI yet. It then builds the sdist and the wheel from that commit with the builder `release.yml` uses, and checks the description PyPI will show: `setup.py` points the README's relative links at the files as the tag `v<VERSION>` will have them, and each must be pinned to that tag and name a file or folder the commit has. It installs each package with `uv tool install` into a throwaway folder, checks that `plyline --version` and `plyline rules` print the commit's version and `rules.md`, and runs the commit's tests against the installed wheel's `plyline`, which takes about five minutes. It ends with `pass`, or lists what failed and keeps its files to look at. The tests run against any installed `plyline` the same way when `PLYLINE_EXECUTABLE` holds its path.
+4. Run `python3 release/candidate.py` in a clone of the repo. It needs git, uv and the network. It checks `origin/beta`, or the commit you name: `VERSION` must be X.Y.Z, or X.Y.ZrcN for a [release candidate](#release-candidates), above the newest `v*` tag, release candidates included, and not on PyPI yet. A release candidate counts below its release: `0.6.0rc2` comes after `0.6.0rc1` and before `0.6.0`. It then builds the sdist and the wheel from that commit with the builder `release.yml` uses, and checks the description PyPI will show: `setup.py` points the README's relative links at the files as the tag `v<VERSION>` will have them, and each must be pinned to that tag and name a file or folder the commit has. It installs each package with `uv tool install` into a throwaway folder, checks that `plyline --version` and `plyline rules` print the commit's version and `rules.md`, and runs the commit's tests against the installed wheel's `plyline`, which takes about five minutes. It ends with `pass`, or lists what failed and keeps its files to look at. The tests run against any installed `plyline` the same way when `PLYLINE_EXECUTABLE` holds its path.
 
 ## Sending it
 
@@ -39,3 +39,24 @@ Open a pull request from `beta` into `main` and merge it with a merge commit. A 
 Once the release workflow has finished, run `python3 release/smoke.py <VERSION>`. It needs git, gh signed in to GitHub, uv and the network. It installs `plyline==<VERSION>` from PyPI as users do, into a throwaway folder, and retries for up to 10 minutes (`--wait` changes that) because PyPI can take a few minutes to serve a new upload. It checks that `--version` prints that version and `plyline rules` prints `rules.md` as the tag `v<VERSION>` has it, that the tag holds that `VERSION` and that GitHub has the release `v<VERSION>`.
 
 If the upload to PyPI failed, rerun the release workflow: it skips the GitHub release and any file PyPI already has.
+
+## Release candidates
+
+A release candidate puts what `beta` holds on PyPI for people to try before the release, without changing `beta` or `main`. Its version is the coming release's with `rc<N>`, such as `0.6.0rc1`. `pip install plyline` and `uv tool install plyline` skip it once a release is on PyPI, and install it only when asked for, such as `uv tool install plyline==0.6.0rc1`. While PyPI has no release yet, both take the newest release candidate.
+
+It goes out from a tag on a commit of its own, made on top of `beta`, that only changes `VERSION`. The commit is on no branch, so `beta` keeps the coming release's `VERSION`. In a clone of the repo:
+
+```bash
+git fetch origin
+git worktree add --detach ../plyline-rc origin/beta
+cd ../plyline-rc
+# set VERSION = "0.6.0rc1" in src/plyline/__init__.py
+git commit -am "Release 0.6.0rc1"
+python3 release/candidate.py HEAD
+git tag v0.6.0rc1
+git push origin v0.6.0rc1
+```
+
+Pushing the tag starts the release workflow. It ends with an error, and uploads nothing, unless the tag is `v<VERSION>` of the commit it is on and that `VERSION` is a release candidate; for the same reason, a release candidate's `VERSION` that reaches `main` ends the workflow with an error. It publishes the GitHub release as a pre-release, so the latest release stays the one before, and uploads the package to PyPI as for a release. Then run `python3 release/smoke.py 0.6.0rc1`, which also checks that GitHub shows it as a pre-release, and remove the worktree.
+
+The release that follows the candidates is sent into `main` as usual, with the `VERSION` that `beta` has.

@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parent.parent
 INIT = "src/plyline/__init__.py"
 RULES = "src/plyline/rules.md"
 VERSION_LINE = re.compile(r'^VERSION = "([^"]*)"', re.M)
-RELEASE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+# X.Y.Z, or X.Y.ZrcN for a release candidate, which goes out from a tag rather than from main
+RELEASE = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?")
 PYPI = "https://pypi.org/pypi/plyline/{}/json"
 REPO = "https://github.com/plyline-flow/Plyline"
 # Where the README's links into the repo go: images to the raw file, docs and folders to their page
@@ -37,13 +38,21 @@ def version_in(init):
 
 
 def numbers(version):
-    """(X, Y, Z) of a release version, or None for anything else"""
+    """A key that orders release versions as PyPI does, each candidate of X.Y.Z below X.Y.Z; None for anything else"""
     found = RELEASE.fullmatch(version)
-    return tuple(map(int, found.groups())) if found else None
+    if not found:
+        return None
+    major, minor, patch, candidate = found.groups()
+    final = (1, 0) if candidate is None else (0, int(candidate))
+    return (int(major), int(minor), int(patch), *final)
+
+
+def is_candidate(version):
+    return RELEASE.fullmatch(version)[4] is not None
 
 
 def newest(tags):
-    """The version of the newest v<X.Y.Z> tag, or None when there is none"""
+    """The version of the newest v<X.Y.Z> or v<X.Y.ZrcN> tag, or None when there is none"""
     versions = [tag[1:] for tag in tags if tag.startswith("v") and numbers(tag[1:])]
     return max(versions, key=numbers, default=None)
 
@@ -51,13 +60,22 @@ def newest(tags):
 def version_problem(version, tags, published):
     """Why VERSION can't be released, or None"""
     if not numbers(version):
-        return f"VERSION {version!r} isn't X.Y.Z: a release has no .dev or other suffix"
+        return f"VERSION {version!r} isn't X.Y.Z or X.Y.ZrcN: a release has no .dev or other suffix"
     before = newest(tags)
     if before and numbers(version) <= numbers(before):
         return f"VERSION {version} isn't above v{before}, the newest release tag: raise it in {INIT}"
     if published:
         return f"plyline {version} is already on PyPI, which takes each version only once: raise VERSION in {INIT}"
     return None
+
+
+def github_release_problem(version, prerelease):
+    """Why the GitHub release is shown wrong, or None: a release candidate is a pre-release, a release isn't"""
+    if prerelease == is_candidate(version):
+        return None
+    if prerelease:
+        return f"GitHub shows the release v{version} as a pre-release"
+    return f"GitHub shows the release candidate v{version} as a release, not a pre-release"
 
 
 def on_pypi(version):

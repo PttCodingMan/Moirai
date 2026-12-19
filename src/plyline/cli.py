@@ -73,6 +73,8 @@ def init(git: Git, args):
             git.run("config", "--add", "plyline.check", command)
     # git config --get-regexp ends with 1 when nothing matches, as in a repo where init set nothing
     print(git.run("config", "--get-regexp", r"^plyline\.", check=False).stdout, end="")
+    if not git.config_all("plyline.check"):
+        print('\nNo check is set, so Plyline stays off for agents. Set one with: plyline init --check "<command>"')
     changed = agent_section.update(Path(git.out("rev-parse", "--show-toplevel")), add=first or args.rules)
     if changed:
         print(f"\nWrote the section that points agents to `plyline rules` into {' and '.join(changed)}.")
@@ -90,6 +92,8 @@ def main(argv=None):
             print(resources.files("plyline").joinpath("rules.md").read_text(encoding="utf-8"))
             return 0
         Git(".").require_version()
+        if not Git(".").ok("rev-parse", "--git-dir"):
+            raise Stop(FAILED, "not a git repository; run git init first")
         settings = settings_module.load(Git("."))
         git = Git(".", settings.remote)
         if args.command == "init":

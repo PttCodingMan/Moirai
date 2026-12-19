@@ -51,11 +51,19 @@ class Git:
         """Whether the refs live in this repo itself, with no remote in between"""
         return self.remote == "."
 
+    def missing_remote(self):
+        """Whether the remote is a plain name that this repo has no remote of, rather than a URL or path git can't reach"""
+        return bool(re.fullmatch(r"[\w.-]+", self.remote)) and self.remote not in self.out("remote").splitlines()
+
     def remote_refs(self, *patterns):
         """{ref: sha} on the remote; ls-remote, so nothing local such as FETCH_HEAD is written or read"""
         result = self.run("ls-remote", self.remote, *patterns, check=False)
         if result.returncode:
-            raise GitError(f"can't read {self.remote}:\n{result.stderr.strip()}")
+            reason = f"can't read {self.remote}:\n{result.stderr.strip()}"
+            if self.missing_remote():
+                reason += (f"\nThere is no remote named {self.remote}. Add it with git remote add {self.remote} <url>,"
+                           " or run plyline init --remote . for a repo without a remote.")
+            raise GitError(reason)
         return {ref: sha for sha, ref in (line.split("\t") for line in result.stdout.splitlines())}
 
     def remote_sha(self, ref):

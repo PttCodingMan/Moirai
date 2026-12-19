@@ -24,7 +24,23 @@ class TasksTest(PlylineTest):
         self.start("feat/search")
         other = self.main if self.SELF else self.clone("other")
         result = self.plyline(other, "start", "feat/search", "Same name", "anything")
-        self.assertExit(result, 1, "feat/search is taken")
+        self.assertExit(result, 1, "feat/search is taken: another task has that name")
+
+    def test_start_names_a_leftover_local_branch_and_how_to_delete_it(self):
+        git(self.main, "branch", "leftover", self.beta)
+        result = self.plyline(self.main, "start", "leftover", "Again", "anything")
+        self.assertExit(result, 1, "a local branch with that name exists")
+        self.assertIn("git branch -D leftover", result.out)
+
+    def test_start_says_when_the_name_is_a_branch_on_the_remote(self):
+        git(self.store, "branch", "elsewhere", BASE)
+        result = self.plyline(self.main, "start", "elsewhere", "Again", "anything")
+        if self.SELF:
+            # The person's own repo is the remote, so the branch is a local one
+            self.assertExit(result, 1, "a local branch with that name exists")
+        else:
+            self.assertExit(result, 1, "a branch with that name exists on origin")
+            self.assertNotIn("git branch -D", result.out)
 
     def test_start_refuses_a_branch_that_already_exists(self):
         git(self.main, "branch", "old", self.beta)
@@ -118,6 +134,25 @@ class TasksTest(PlylineTest):
         git(self.main, "worktree", "remove", "--force", str(worktree))
         git(self.main, "branch", "-D", "given-up", check=False)
         self.start("given-up")
+
+    def test_drop_tells_how_to_delete_the_local_branch_the_worktree_keeps(self):
+        worktree = self.start("given-up")
+        out = self.plyline(worktree, "drop").out
+        if self.SELF:
+            # Dropping in the person's own repo deletes the branch itself
+            self.assertNotIn("git branch -D", out)
+        else:
+            self.assertIn("git branch -D given-up", out)
+
+    def test_a_dropped_task_name_can_be_started_again_after_following_what_drop_printed(self):
+        worktree = self.start("feat/x", {"feature_x.py": "def main(): pass\n"})
+        out = self.plyline(worktree, "drop").out
+        steps = [line.strip() for line in out.splitlines() if line.strip().startswith("git ")]
+        self.assertTrue(steps, out)
+        for step in steps:
+            git(self.main, *step.split()[1:])
+        self.assertEqual(git(self.main, "branch", "--list", "feat/x"), "")
+        self.start("feat/x")
 
     def test_drop_on_a_branch_that_isnt_a_task_ends_with_1_and_leaves_it(self):
         git(self.main, "switch", "-q", "-c", "develop", self.beta)

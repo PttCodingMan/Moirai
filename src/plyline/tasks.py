@@ -57,8 +57,15 @@ def start(git: Git, settings: Settings, branch, title, scope, base):
         hint = f"commit first if the repo has no commits, then git branch {base}" if git.local else "create it first"
         raise Stop(8, f"{base} doesn't exist on {git.remote}; {hint}, or pass --base")
     taken = f"{branch} is taken: another task or branch already has that name; pick another"
-    if head_ref in refs or work_ref in refs or (not git.local and git.ok("rev-parse", "--verify", "-q", head_ref)):
-        raise Stop(1, taken)
+    # Where the name was found decides what the agent can do about it
+    local = head_ref in refs if git.local else git.ok("rev-parse", "--verify", "-q", head_ref)
+    if work_ref in refs:
+        raise Stop(1, f"{branch} is taken: another task has that name; pick another")
+    if head_ref in refs and not git.local:
+        raise Stop(1, f"{branch} is taken: a branch with that name exists on {git.remote}; pick another")
+    if local:
+        raise Stop(1, f"{branch} is taken: a local branch with that name exists; if it is a leftover, delete it with"
+                      f" git branch -D {branch}, or pick another")
     path = worktree_path(git, branch)
     if path.exists():
         raise Stop(1, f"{path} already exists; remove it or pick another branch name")
@@ -113,7 +120,11 @@ def drop(git: Git, branch):
         if git.local:
             git.run("switch", "-q", branch)
         raise Stop(8, f"{branch} changed while dropping it, or {git.remote} can't be reached; try again")
-    print(f"Dropped {branch}. Remove the worktree from outside it: git worktree remove {git.out('rev-parse', '--show-toplevel')}")
+    print(f"Dropped {branch}. From outside the worktree, run:")
+    print(f"  git worktree remove {git.out('rev-parse', '--show-toplevel')}")
+    if not git.local:
+        # The worktree still has the local branch checked out, so it can only be deleted after the worktree is gone
+        print(f"  git branch -D {branch}")
 
 
 def current_task(git: Git):

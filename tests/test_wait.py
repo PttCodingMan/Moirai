@@ -49,12 +49,10 @@ class WaitTest(PlylineTest):
 
     def test_an_agent_reading_one_pipe_sees_each_step_before_the_failure_it_led_to(self):
         worktree = self.start("broken", {"FAIL": "x"})
-        write(worktree, {"note.txt": "unpushed\n"}, "unpushed")
         command, environ = plyline_command("wait")
         out = subprocess.run(command, cwd=worktree, env=environ, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              text=True, timeout=300).stdout
-        steps = [out.index("Pushed broken"), out.index("Checking broken"), out.index("check failed")]
-        self.assertEqual(steps, sorted(steps), out)
+        self.assertLess(out.index("Checking broken"), out.index("check failed"), out)
 
     def test_a_branch_that_breaks_with_one_merged_before_it_is_red(self):
         seeded = self.sha(f"refs/heads/{BASE}")

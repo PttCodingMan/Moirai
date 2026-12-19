@@ -1,0 +1,18 @@
+name: git-cache
+# A run reads only the caches its own branch saved and the ones main saved. The ci workflow runs on plyline-try
+# branches and on pull requests into main, which are new each time, so without a cache from main every run
+# would build git again
+on:
+  push:
+    branches: [main]
+  # GitHub drops a cache nobody read for a week
+  workflow_dispatch:
+
+jobs:
+  oldest-git:
+    # The image the ci workflow builds git on
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/oldest-git

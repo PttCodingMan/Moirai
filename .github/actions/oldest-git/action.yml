@@ -1,0 +1,40 @@
+name: oldest-git
+description: Puts the oldest git Plyline supports first on PATH. No distro ships it, so it is built from source and cached
+inputs:
+  version:
+    description: The oldest git Plyline supports
+    default: "2.31.8"
+  sha256:
+    description: Of that version's git-<version>.tar.xz on kernel.org
+    default: c7a0c77fa63de669494b10a6b2a7f85d1e9ba69add501c89e035a36ded14d1d5
+runs:
+  using: composite
+  steps:
+    # A build links against the runner image's libraries, so each image gets its own
+    - id: key
+      shell: bash
+      run: echo "key=git-${{ inputs.version }}-$ImageOS" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@v6
+      with:
+        path: ~/git-${{ inputs.version }}
+        key: ${{ steps.key.outputs.key }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        # A run that decides a merge shouldn't fail because the mirror didn't answer once
+        curl -fsSL --connect-timeout 20 --retry 5 --retry-all-errors -o git.tar.xz \
+          "https://mirrors.edge.kernel.org/pub/software/scm/git/git-$GIT_VERSION.tar.xz"
+        echo "$GIT_SHA256  git.tar.xz" | sha256sum -c
+        tar xf git.tar.xz
+        # Tests use local repos only, so nothing for https, translations or GUIs is needed
+        make -C "git-$GIT_VERSION" -j"$(nproc)" prefix="$HOME/git-$GIT_VERSION" \
+          NO_OPENSSL=1 NO_CURL=1 NO_EXPAT=1 NO_GETTEXT=1 NO_TCLTK=1 NO_PERL=1 NO_PYTHON=1 install
+      env:
+        GIT_VERSION: ${{ inputs.version }}
+        GIT_SHA256: ${{ inputs.sha256 }}
+    - shell: bash
+      run: echo "$HOME/git-${{ inputs.version }}/bin" >> "$GITHUB_PATH"
+    # A wrong PATH would quietly test the runner's git instead
+    - shell: bash
+      run: test "$(git --version)" = "git version ${{ inputs.version }}"

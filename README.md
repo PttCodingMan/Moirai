@@ -86,7 +86,7 @@ Without the section, put one line in your global agent instructions instead, for
 
 > In a repo where `git config plyline.check` is set, run `plyline rules` first and follow them.
 
-After that, give your agents tasks; the rules tell them the rest. [Ways to run your agents](docs/dispatch.md) covers one agent per task, a lead agent with subagents, and a board.
+After that, give your agents tasks; the rules tell them the rest.
 
 ## Day to day
 
@@ -113,6 +113,15 @@ plyline deliver
 
 It lists each task merged since the branch forked from the remote's default branch, with its title, scope, reason and approval, and marks the ones to read first, including merges whose checks differ from yours. Commits that reached the branch without `plyline wait`, such as a direct push, are marked too.
 
+## Ways to use it
+
+| Way | When | For example |
+|---|---|---|
+| [One agent per task](docs/dispatch.md#one-agent-per-task) | You hand out tasks as you think of them | A terminal per agent, Conductor, Claude Squad |
+| [One agent that splits a task among subagents](docs/dispatch.md#one-agent-that-splits-a-task-among-subagents) | A long task has parts that don't depend on each other | Claude Code subagents |
+| [From a board](docs/dispatch.md#from-a-board) | You assign issues and the agents run in the background | Multica, which nobody has tried with Plyline yet |
+| [Across several repos](docs/multi-repo.md) | A change in one repo can break another | A check that fetches the other repo, or an umbrella repo with submodules |
+
 ## Limits
 
 - One review means fewer rounds, not less code.
@@ -131,6 +140,7 @@ It lists each task merged since the branch forked from the remote's default bran
 - [Commands and settings](docs/commands.md), with every exit code
 - [How it works](docs/how-it-works.md): design choices and limits
 - [Ways to run your agents](docs/dispatch.md): one agent per task, a lead with subagents, or a board
+- [Across several repos](docs/multi-repo.md): a check against the other repo, or an umbrella repo
 - [CI as a check](docs/ci.md): letting GitHub Actions or GitLab CI decide
 - [Moving from the scripts](docs/upgrading.md): for repos that ran Plyline's scripts in `plyline/`
 - [Status and tests](docs/status.md)

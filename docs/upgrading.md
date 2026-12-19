@@ -18,3 +18,5 @@ The scripts' branch rules keep everyone off the integration branch, `plyline wai
 6. [Install](../README.md#install) the `plyline` command, run `plyline init --base <base> --check "<command>"` with the integration branch you used, and [tell your agents](../README.md#tell-your-agents).
 
 `plyline wait` ends with a merge commit on the integration branch, as the scripts did, so `main` can keep receiving that branch the way it did.
+
+Until the integration branch next goes into `main`, `plyline deliver` marks the merges the scripts made on it `[without plyline wait]`, because no `plyline wait` checked them. They passed CI on their pull requests, so you can deliver them as before. Once that branch is in `main`, `plyline deliver` no longer lists them.
